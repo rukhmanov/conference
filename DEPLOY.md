@@ -94,6 +94,15 @@ server {
 4. **Фронт и API только по HTTPS.** В `environment.prod.ts` все URL должны быть `https://`. Запросы на `http://` с HTTPS-страницы дают mixed content.
 5. **Бэкенд по HTTPS.** Если API на поддомене (`api.parsefal.ru`), у него тоже должен быть валидный сертификат и `https://`.
 
+#### Автообновление сертификатов Let's Encrypt
+
+Скрипт `scripts/setup-parsefal.sh` после получения сертификата настраивает автоматическое продление:
+
+- **Deploy-hook:** в `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh` копируется скрипт из `scripts/letsencrypt-renewal-hook-reload-nginx.sh`. После каждого успешного продления certbot вызывает его, и Nginx перезагружается с новыми сертификатами.
+- **Таймер:** на серверах с пакетом `certbot` (Debian/Ubuntu) включается `certbot.timer` — он дважды в день запускает `certbot renew`. Если таймера нет, в cron добавляется задача на 3:00 и 15:00.
+
+Проверка вручную: `sudo certbot renew --dry-run`. Убедиться, что таймер включён: `systemctl is-enabled certbot.timer`.
+
 ### LiveKit на сервере (опционально)
 
 Если поднимаете LiveKit на том же сервере, можно добавить в `docker-compose.yml` (или использовать уже имеющийся файл) и запустить:

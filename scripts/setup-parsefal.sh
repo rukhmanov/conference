@@ -30,6 +30,26 @@ echo "→ LIVEKIT_URL на wss://$DOMAIN (без /rtc — путь добавл�
 sed -i "s|LIVEKIT_URL=.*|LIVEKIT_URL=wss://$DOMAIN|" /var/www/chat/backend/.env
 pm2 restart chat-backend --update-env
 
+echo "→ Настройка автообновления сертификатов..."
+mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+HOOK=/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+cp /var/www/chat/scripts/letsencrypt-renewal-hook-reload-nginx.sh "$HOOK"
+chmod +x "$HOOK"
+
+# На Debian/Ubuntu certbot ставит systemd-таймер; включаем его
+if systemctl list-unit-files certbot.timer 2>/dev/null | grep -q certbot.timer; then
+  systemctl enable certbot.timer
+  systemctl start certbot.timer
+  echo "   Таймер certbot.timer включён (проверка продления 2 раза в день)."
+else
+  # Fallback: cron дважды в день (например 3:00 и 15:00)
+  (crontab -l 2>/dev/null | grep -v 'certbot renew'; echo "0 3,15 * * * certbot renew --quiet") | crontab -
+  echo "   В cron добавлено: certbot renew в 3:00 и 15:00."
+fi
+
+echo "→ Проверка продления (dry-run)..."
+certbot renew --dry-run --quiet || true
+
 echo ""
 echo "Готово. Чат: https://$DOMAIN"
-echo "Продление сертификата: certbot renew (можно добавить в cron)."
+echo "Сертификаты продлеваются автоматически (таймер certbot или cron + deploy-hook перезагружает nginx)."
