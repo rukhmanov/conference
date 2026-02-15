@@ -43,10 +43,10 @@ nano .env
 
 Перед первым деплоем замените плейсхолдеры в **`client/src/environments/environment.prod.ts`** на реальные URL:
 
-- `API_URL` — адрес бэкенда (например `https://api.yourdomain.com/api`)
-- `redirectUri.web` для Google и Yandex — URL вашего фронтенда (например `https://yourdomain.com/google-callback`, `https://yourdomain.com/yandex-callback`)
+- `API_BASE` / `API_URL` — адрес бэкенда (например `https://api.parsefal.ru` и `https://api.parsefal.ru/api`). **Не оставляйте плейсхолдер вроде `your-parsifal-backend.com`** — иначе запросы (в т.ч. `POST /api/livekit/token`) пойдут не на ваш бэкенд, а на несуществующий домен.
+- `FRONTEND_ORIGIN` / `redirectUri.web` для Google и Yandex — URL вашего фронтенда (например `https://parsefal.ru`, `https://parsefal.ru/google-callback`).
 
-После изменений закоммитьте и запушьте в `main` — деплой подхватит новый `environment.prod.ts`.
+После изменений закоммитьте и запушьте в `main` — деплой подхватит новый `environment.prod.ts`. При сборке используется именно `environment.prod.ts` (fileReplacements в `angular.json`).
 
 ### Nginx (пример)
 
@@ -83,6 +83,16 @@ server {
 ```
 
 После настройки: `sudo nginx -t && sudo systemctl reload nginx`.
+
+### HTTPS и предупреждение «Not Secure»
+
+Если браузер показывает **«Your connection to this site is not secure»** (как на parsefal.ru по HTTP):
+
+1. **Сайт должен открываться по HTTPS.** Пользователь должен заходить на `https://parsefal.ru`, а не `http://parsefal.ru`. Если открыт HTTP — браузер помечает соединение как небезопасное.
+2. **Редирект HTTP → HTTPS в Nginx.** Обязательно настройте блок `listen 80` с `return 301 https://$host$request_uri;` и отдельный блок `listen 443 ssl` с сертификатами. Готовый пример: `scripts/nginx-parsefal.conf`. После правок: `sudo nginx -t && sudo systemctl reload nginx`.
+3. **Сертификат на сервере.** Для parsefal.ru используйте `scripts/setup-parsefal.sh` (Let's Encrypt). Убедитесь, что в Nginx подключён именно конфиг с SSL (например `nginx-parsefal.conf`), а не только HTTP-вариант.
+4. **Фронт и API только по HTTPS.** В `environment.prod.ts` все URL должны быть `https://`. Запросы на `http://` с HTTPS-страницы дают mixed content.
+5. **Бэкенд по HTTPS.** Если API на поддомене (`api.parsefal.ru`), у него тоже должен быть валидный сертификат и `https://`.
 
 ### LiveKit на сервере (опционально)
 
