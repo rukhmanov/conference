@@ -1,8 +1,8 @@
-// Продакшен: реальный бэкенд. НЕ использовать плейсхолдеры вроде your-parsifal-backend.com —
-// иначе запросы (в т.ч. /api/livekit/token) уйдут не туда и Referrer/HTTPS будут ломаться.
-const API_BASE = 'https://api.parsefal.ru';
-const API_URL = `${API_BASE}/api`;
+// Продакшен: API на том же домене (parsefal.ru), Nginx проксирует /api/ на бэкенд.
+// Поддомен api.parsefal.ru не используется — для него нет DNS, был ERR_NAME_NOT_RESOLVED.
 const FRONTEND_ORIGIN = 'https://parsefal.ru';
+const API_BASE = FRONTEND_ORIGIN;
+const API_URL = `${API_BASE}/api`;
 
 export const environment = {
   production: true,
