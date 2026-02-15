@@ -160,3 +160,15 @@ mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var
 - Убедитесь, что в `environment.prod.ts` прописаны правильные домены и callback URL для OAuth (Google/Yandex).
 
 Если что-то падает — смотрите логи PM2: `pm2 logs chat-backend`, и логи Nginx.
+
+### Если 502 на POST /api/livekit/token
+
+502 Bad Gateway при создании чата обычно значит, что Nginx не получил ответ от бэкенда. Проверьте по шагам:
+
+1. **Бэкенд запущен:** на сервере выполните `pm2 list` и убедитесь, что `chat-backend` в статусе `online`. При необходимости: `cd /var/www/chat/backend && pm2 restart chat-backend --update-env`.
+2. **Переменные LiveKit на проде:** в `.env` бэкенда на сервере должны быть заданы реальные значения (не плейсхолдеры):
+   - `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET` — те же, что у вашего LiveKit-сервера.
+   - `LIVEKIT_URL` — URL для клиента (например `wss://conference.parsefal.ru/rtc`, если LiveKit проксируется через Nginx по `/rtc`).
+   После смены `.env`: `pm2 restart chat-backend --update-env`.
+3. **Логи бэкенда:** `pm2 logs chat-backend --lines 100`. При ошибке выдачи токена там появится сообщение «LiveKit token error» и стек. По нему можно понять, не падает ли приложение из-за неверных ключей или SDK.
+4. **Прокси Nginx:** в конфиге для `conference.parsefal.ru` блок `location /api/` должен проксировать на `http://127.0.0.1:3000` (или ваш `PORT`). Проверка: `curl -X POST https://conference.parsefal.ru/api/livekit/token -H "Content-Type: application/json" -d '{"roomName":"test"}'` — в ответ должен прийти JSON с полями `token` и `serverUrl` или 4xx/5xx с телом, а не пустая 502.
