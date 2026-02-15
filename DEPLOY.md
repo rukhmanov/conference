@@ -23,9 +23,9 @@ git clone <URL вашего репозитория> .
 git checkout main
 ```
 
-### Backend: переменные окружения
+### Backend: переменные окружения (обязательно на проде)
 
-В каталоге `backend` создайте `.env` (или настройте через systemd/PM2):
+**Без `backend/.env` приложение не запустится** (ошибка «JWT_SECRET is not set» в логах PM2). Создайте файл на сервере **до первого деплоя** или вручную:
 
 ```bash
 cd /var/www/chat/backend
@@ -38,6 +38,8 @@ nano .env
 - `PORT=3000`
 - `JWT_SECRET` — тот же секрет, что и у Parsifal (если используете общую авторизацию)
 - `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_URL` — для LiveKit (на проде укажите ваш wss-URL, если LiveKit на том же сервере — см. раздел про LiveKit ниже)
+
+PM2 запускается через `backend/ecosystem.config.cjs` (рабочая директория — `backend/`), поэтому подхватывается именно `backend/.env`.
 
 ### Frontend: продакшен-URL
 
@@ -146,7 +148,7 @@ cd /var/www/chat
 git pull origin main
 
 cd backend && npm ci && npm run build
-pm2 restart chat-backend --update-env
+pm2 reload ecosystem.config.cjs --update-env
 
 cd ../client && npm ci && npm run build
 mkdir -p /var/www/html/chat && cp -r www/* /var/www/html/chat/
@@ -161,14 +163,18 @@ mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var
 
 Если что-то падает — смотрите логи PM2: `pm2 logs chat-backend`, и логи Nginx.
 
-### Если 502 на POST /api/livekit/token
+### Если 502 на POST /api/livekit/token или бэкенд не поднимается
 
-502 Bad Gateway при создании чата обычно значит, что Nginx не получил ответ от бэкенда. Проверьте по шагам:
+502 Bad Gateway при создании чата обычно значит, что Nginx не получил ответ от бэкенда. В логах PM2 могут быть:
 
-1. **Бэкенд запущен:** на сервере выполните `pm2 list` и убедитесь, что `chat-backend` в статусе `online`. При необходимости: `cd /var/www/chat/backend && pm2 restart chat-backend --update-env`.
+- **«JWT_SECRET is not set»** или **«Cannot find module .../dist/main.js»** — приложение не стартует. Решение: создать на сервере `backend/.env` с `JWT_SECRET`, `LIVEKIT_*` и т.д. (см. раздел «Backend: переменные окружения» выше), затем перезапустить: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`. Убедитесь, что перед этим выполнен `npm run build` в `backend/` (деплой делает это автоматически).
+
+Проверка по шагам:
+
+1. **Бэкенд запущен:** на сервере выполните `pm2 list` и убедитесь, что `chat-backend` в статусе `online`. При необходимости: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`.
 2. **Переменные LiveKit на проде:** в `.env` бэкенда на сервере должны быть заданы реальные значения (не плейсхолдеры):
    - `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET` — те же, что у вашего LiveKit-сервера.
    - `LIVEKIT_URL` — URL для клиента (например `wss://conference.parsefal.ru/rtc`, если LiveKit проксируется через Nginx по `/rtc`).
-   После смены `.env`: `pm2 restart chat-backend --update-env`.
+   После смены `.env`: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`.
 3. **Логи бэкенда:** `pm2 logs chat-backend --lines 100`. При ошибке выдачи токена там появится сообщение «LiveKit token error» и стек. По нему можно понять, не падает ли приложение из-за неверных ключей или SDK.
 4. **Прокси Nginx:** в конфиге для `conference.parsefal.ru` блок `location /api/` должен проксировать на `http://127.0.0.1:3000` (или ваш `PORT`). Проверка: `curl -X POST https://conference.parsefal.ru/api/livekit/token -H "Content-Type: application/json" -d '{"roomName":"test"}'` — в ответ должен прийти JSON с полями `token` и `serverUrl` или 4xx/5xx с телом, а не пустая 502.

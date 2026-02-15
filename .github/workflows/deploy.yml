@@ -41,7 +41,7 @@ jobs:
             cd "$REPO_PATH/backend"
             npm ci
             npm run build
-            pm2 restart chat-backend --update-env 2>/dev/null || pm2 start dist/main.js --name chat-backend
+            pm2 reload ecosystem.config.cjs --update-env 2>/dev/null || pm2 start ecosystem.config.cjs
             pm2 save
 
             echo "→ Client: install, build (production)..."

@@ -10,7 +10,11 @@ import { AuthService } from './auth.service';
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => {
         const secret = config.get<string>('JWT_SECRET');
-        if (!secret) throw new Error('JWT_SECRET is not set');
+        if (!secret) {
+          throw new Error(
+            'JWT_SECRET is not set. Create backend/.env on the server with JWT_SECRET=... (see DEPLOY.md)',
+          );
+        }
         return { secret };
       },
       inject: [ConfigService],
