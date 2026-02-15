@@ -55,6 +55,11 @@ export class CurrentUserService {
     return `https://avatars.yandex.net/get-yapic/${avatarId}/islands-200`;
   }
 
+  /** Есть ли в приложении авторизованный пользователь (OAuth или локальный). */
+  hasUser(): boolean {
+    return this.authService.getCurrentUser() !== null || this.localAuth.getCurrentUser() !== null;
+  }
+
   /** Синхронное получение URL аватара текущего пользователя (или null). */
   getAvatarUrl(): string | null {
     const local = this.localAuth.getCurrentUser();

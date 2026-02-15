@@ -332,7 +332,9 @@ export class RoomPage implements OnDestroy {
       const audioTrack = stream.getAudioTracks()[0] ?? null;
 
       const res = await firstValueFrom(
-        this.livekit.getToken(room, identity, name)
+        this.livekit.getToken(room, identity, name, {
+          skipAuth: !this.currentUserService.hasUser(),
+        })
       );
       if (!res) throw new Error('No token');
       const r = new Room();

@@ -15,13 +15,24 @@ export class LivekitService {
 
   /**
    * Запрашивает токен LiveKit у чат-бэкенда.
-   * Authorization: Bearer <JWT> добавляется интерцептором (тот же JWT от Parsifal).
+   * При skipAuth: true заголовок Authorization не добавляется (вход в комнату как гость).
    */
-  getToken(roomName: string, participantIdentity: string, participantName?: string) {
-    return this.http.post<TokenResponse>(`${this.api}/livekit/token`, {
-      roomName,
-      participantIdentity,
-      participantName: participantName ?? participantIdentity,
-    });
+  getToken(
+    roomName: string,
+    participantIdentity: string,
+    participantName?: string,
+    options?: { skipAuth?: boolean }
+  ) {
+    const headers: Record<string, string> = {};
+    if (options?.skipAuth) headers['X-Skip-Auth'] = 'true';
+    return this.http.post<TokenResponse>(
+      `${this.api}/livekit/token`,
+      {
+        roomName,
+        participantIdentity,
+        participantName: participantName ?? participantIdentity,
+      },
+      { headers: Object.keys(headers).length ? headers : undefined }
+    );
   }
 }
