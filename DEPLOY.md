@@ -46,7 +46,13 @@ PM2 запускается через `backend/ecosystem.config.cjs` (рабоч
 Перед первым деплоем замените плейсхолдеры в **`client/src/environments/environment.prod.ts`** на реальные URL:
 
 - `API_BASE` / `API_URL` — адрес бэкенда (для parsefal: `https://conference.parsefal.ru` и `/api` на том же домене). **Не оставляйте плейсхолдер** — иначе запросы (в т.ч. `POST /api/livekit/token`) пойдут не на ваш бэкенд.
-- `FRONTEND_ORIGIN` / `redirectUri.web` для Google и Yandex — URL фронтенда приложения (например `https://conference.parsefal.ru`, `https://conference.parsefal.ru/google-callback`).
+- `FRONTEND_ORIGIN` / `redirectUri.web` для Google и Yandex — URL фронтенда приложения (например `https://conference.parsefal.ru`, `https://conference.parsefal.ru/google-callback`, `https://conference.parsefal.ru/yandex-callback`).
+
+**Важно: Callback URI в провайдерах OAuth.** Для продакшена эти же URL должны быть добавлены в настройках приложений у провайдеров, иначе обмен кода на токен вернёт 401:
+- **Яндекс:** [oauth.yandex.ru](https://oauth.yandex.ru) → ваше приложение → блок «Callback URI» — добавить `https://conference.parsefal.ru/yandex-callback` (и другие домены, если есть).
+- **Google:** Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Client → «Authorized redirect URIs» — добавить `https://conference.parsefal.ru/google-callback`.
+
+На сервере в `backend/.env` должны быть те же `YANDEX_CLIENT_ID` и `YANDEX_CLIENT_SECRET` (и при необходимости Google), что и в приложении у провайдера.
 
 После изменений закоммитьте и запушьте в `main` — деплой подхватит новый `environment.prod.ts`. При сборке используется именно `environment.prod.ts` (fileReplacements в `angular.json`).
 

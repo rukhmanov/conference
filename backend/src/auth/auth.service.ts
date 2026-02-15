@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
@@ -147,6 +147,8 @@ export class AuthService {
     };
   }
 
+  private readonly logger = new Logger(AuthService.name);
+
   async exchangeYandexCodeForToken(code: string, redirectUri: string): Promise<YandexTokenResponse> {
     this.ensureYandexConfig();
     const body = new URLSearchParams({
@@ -163,6 +165,9 @@ export class AuthService {
     });
     if (!res.ok) {
       const err = await res.text();
+      this.logger.warn(
+        `Yandex token exchange failed: status=${res.status} body=${err} redirect_uri=${redirectUri}`,
+      );
       throw new UnauthorizedException(err || 'Yandex token exchange failed');
     }
     return res.json();
