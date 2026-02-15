@@ -1,10 +1,9 @@
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
 
-// Загрузка .env из текущей рабочей директории или из папки backend при запуске из корня
-const envPath = resolve(process.cwd(), '.env');
-if (existsSync(envPath)) {
-  const content = readFileSync(envPath, 'utf-8');
+function loadEnv(path: string): void {
+  if (!existsSync(path)) return;
+  const content = readFileSync(path, 'utf-8');
   for (const line of content.split('\n')) {
     const trimmed = line.trim();
     if (trimmed && !trimmed.startsWith('#')) {
@@ -17,6 +16,10 @@ if (existsSync(envPath)) {
     }
   }
 }
+
+// Сначала cwd, затем backend/ (если запуск из корня монорепозитория)
+loadEnv(resolve(process.cwd(), '.env'));
+loadEnv(resolve(process.cwd(), 'backend', '.env'));
 
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
