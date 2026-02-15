@@ -1,0 +1,57 @@
+# Деплой backend + frontend на сервер при пуше в main
+name: Deploy to Server
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deploy config
+        run: |
+          if [ -z "${{ secrets.SSH_PRIVATE_KEY }}" ] && [ -z "${{ secrets.SERVER_PASSWORD }}" ]; then
+            echo "::error::Добавьте секрет SSH_PRIVATE_KEY или SERVER_PASSWORD в Settings → Secrets and variables → Actions"
+            exit 1
+          fi
+          echo "Config OK"
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        env:
+          REPO_PATH: ${{ vars.DEPLOY_PATH || secrets.DEPLOY_PATH }}
+          FRONTEND_DEST: ${{ vars.FRONTEND_DEST || secrets.FRONTEND_DEST }}
+        with:
+          host: ${{ vars.SERVER_HOST || secrets.SERVER_HOST || '185.207.65.196' }}
+          username: ${{ vars.SERVER_USER || secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          envs: REPO_PATH,FRONTEND_DEST
+          script: |
+            set -e
+            REPO_PATH="${REPO_PATH:-/var/www/chat}"
+            FRONTEND_DEST="${FRONTEND_DEST:-/var/www/html/chat}"
+
+            echo "→ git pull..."
+            cd "$REPO_PATH"
+            git pull origin main
+
+            echo "→ Backend: install, build, restart..."
+            cd "$REPO_PATH/backend"
+            npm ci
+            npm run build
+            pm2 restart chat-backend --update-env 2>/dev/null || pm2 start dist/main.js --name chat-backend
+            pm2 save
+
+            echo "→ Client: install, build (production)..."
+            cd "$REPO_PATH/client"
+            npm ci
+            npm run build -- --configuration production
+
+            echo "→ Copy frontend to $FRONTEND_DEST..."
+            mkdir -p "$FRONTEND_DEST"
+            cp -r www/* "$FRONTEND_DEST/"
+
+            echo "→ Deploy done."
+            pm2 list
