@@ -1,7 +1,7 @@
 import { Component, OnDestroy, computed, signal, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
-import { Router, ActivatedRoute } from '@angular/router';
+import { Router, ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import {
   IonHeader,
@@ -41,6 +41,7 @@ import {
   expandOutline,
   contractOutline,
   stopCircleOutline,
+  arrowBackOutline,
 } from 'ionicons/icons';
 
 export interface ParticipantView {
@@ -83,6 +84,7 @@ export interface ParticipantView {
   IonToggle,
   IonIcon,
   HeaderUserMenuComponent,
+  RouterLink,
   ],
 })
 export class RoomPage implements OnDestroy {
@@ -238,6 +240,7 @@ export class RoomPage implements OnDestroy {
       expandOutline,
       contractOutline,
       stopCircleOutline,
+      arrowBackOutline,
     });
   }
 

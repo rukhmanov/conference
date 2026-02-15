@@ -1,6 +1,11 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-title>{{ joined() ? (roomName || 'Комната') : 'Войти в комнату' }}</ion-title>
+    <ion-buttons slot="start">
+      <ion-button [routerLink]="['/home']" fill="clear" aria-label="На главную">
+        <ion-icon name="arrow-back-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+    <ion-title>parsefal conference — {{ joined() ? (roomName || 'Комната') : 'Войти в комнату' }}</ion-title>
     <ion-buttons slot="end">
       <app-header-user-menu></app-header-user-menu>
     </ion-buttons>
