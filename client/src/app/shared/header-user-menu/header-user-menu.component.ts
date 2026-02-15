@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Router } from '@angular/router';
 import {
   IonAvatar,
   IonButton,
@@ -8,7 +9,7 @@ import {
 } from '@ionic/angular/standalone';
 import { CurrentUserService } from '../../auth/current-user.service';
 import { addIcons } from 'ionicons';
-import { logOutOutline, personCircleOutline } from 'ionicons/icons';
+import { logOutOutline, logInOutline, personCircleOutline } from 'ionicons/icons';
 
 @Component({
   selector: 'app-header-user-menu',
@@ -34,6 +35,11 @@ import { logOutOutline, personCircleOutline } from 'ionicons/icons';
           </div>
         </ng-template>
       </ion-popover>
+    } @else {
+      <ion-button fill="outline" size="small" (click)="goToLogin()">
+        <ion-icon name="log-in-outline"></ion-icon>
+        Войти
+      </ion-button>
     }
   `,
   styles: [
@@ -64,11 +70,16 @@ import { logOutOutline, personCircleOutline } from 'ionicons/icons';
 })
 export class HeaderUserMenuComponent {
   private currentUserService = inject(CurrentUserService);
+  private router = inject(Router);
 
   currentUser$ = this.currentUserService.currentUser$;
 
   constructor() {
-    addIcons({ logOutOutline, personCircleOutline });
+    addIcons({ logOutOutline, logInOutline, personCircleOutline });
+  }
+
+  goToLogin(): void {
+    this.router.navigate(['/authentication']);
   }
 
   async logout(): Promise<void> {
