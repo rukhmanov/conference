@@ -1,9 +1,9 @@
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
 
-function loadEnv(path: string): void {
-  if (!existsSync(path)) return;
-  const content = readFileSync(path, 'utf-8');
+function loadEnv(filePath: string): void {
+  if (!existsSync(filePath)) return;
+  const content = readFileSync(filePath, 'utf-8');
   for (const line of content.split('\n')) {
     const trimmed = line.trim();
     if (trimmed && !trimmed.startsWith('#')) {
@@ -17,7 +17,9 @@ function loadEnv(path: string): void {
   }
 }
 
-// Сначала cwd, затем backend/ (если запуск из корня монорепозитория)
+// Каталог backend (при node dist/main.js из backend/ — __dirname = .../dist, родитель = backend)
+const backendDir = resolve(__dirname, '..');
+loadEnv(resolve(backendDir, '.env'));
 loadEnv(resolve(process.cwd(), '.env'));
 loadEnv(resolve(process.cwd(), 'backend', '.env'));
 
