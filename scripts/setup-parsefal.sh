@@ -1,6 +1,6 @@
 #!/bin/bash
 # Настройка домена parsefal.ru на сервере.
-# Перед запуском: в DNS добавь A-запись parsefal.ru → 185.207.65.196 (и по желанию www.parsefal.ru).
+# Перед запуском: в DNS добавь A-записи parsefal.ru, www.parsefal.ru, conference.parsefal.ru → IP сервера.
 # Запуск на сервере: bash /var/www/chat/scripts/setup-parsefal.sh
 set -e
 DOMAIN=parsefal.ru
@@ -18,16 +18,20 @@ ln -s /etc/nginx/sites-available/parsefal /etc/nginx/sites-enabled/parsefal
 rm -f /etc/nginx/sites-enabled/chat
 nginx -t && systemctl reload nginx
 
-echo "→ Получение сертификата Let's Encrypt для $DOMAIN..."
-certbot certonly --webroot -w /var/www/html/chat -d "$DOMAIN" -d "www.$DOMAIN" \
+echo "→ Получение сертификата Let's Encrypt для $DOMAIN и conference.$DOMAIN..."
+certbot certonly --webroot -w /var/www/html/chat -d "$DOMAIN" -d "www.$DOMAIN" -d "conference.$DOMAIN" \
   --email "$EMAIL" --agree-tos --non-interactive --no-eff-email
+
+echo "→ Лендинг для parsefal.ru..."
+mkdir -p /var/www/html/parsefal-landing
+cp /var/www/chat/scripts/landing-parsefal.html /var/www/html/parsefal-landing/index.html
 
 echo "→ Включаем полный HTTPS-конфиг..."
 cp /var/www/chat/scripts/nginx-parsefal.conf /etc/nginx/sites-available/parsefal
 nginx -t && systemctl reload nginx
 
-echo "→ LIVEKIT_URL на wss://$DOMAIN (без /rtc — путь добавляет клиент)..."
-sed -i "s|LIVEKIT_URL=.*|LIVEKIT_URL=wss://$DOMAIN|" /var/www/chat/backend/.env
+echo "→ LIVEKIT_URL на wss://conference.$DOMAIN..."
+sed -i "s|LIVEKIT_URL=.*|LIVEKIT_URL=wss://conference.$DOMAIN|" /var/www/chat/backend/.env
 pm2 restart chat-backend --update-env
 
 echo "→ Настройка автообновления сертификатов..."
@@ -51,5 +55,7 @@ echo "→ Проверка продления (dry-run)..."
 certbot renew --dry-run --quiet || true
 
 echo ""
-echo "Готово. Чат: https://$DOMAIN"
+echo "Готово."
+echo "  Лендинг: https://$DOMAIN"
+echo "  Чат:      https://conference.$DOMAIN"
 echo "Сертификаты продлеваются автоматически (таймер certbot или cron + deploy-hook перезагружает nginx)."

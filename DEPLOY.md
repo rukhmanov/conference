@@ -43,8 +43,8 @@ nano .env
 
 Перед первым деплоем замените плейсхолдеры в **`client/src/environments/environment.prod.ts`** на реальные URL:
 
-- `API_BASE` / `API_URL` — адрес бэкенда (например `https://api.parsefal.ru` и `https://api.parsefal.ru/api`). **Не оставляйте плейсхолдер вроде `your-parsifal-backend.com`** — иначе запросы (в т.ч. `POST /api/livekit/token`) пойдут не на ваш бэкенд, а на несуществующий домен.
-- `FRONTEND_ORIGIN` / `redirectUri.web` для Google и Yandex — URL вашего фронтенда (например `https://parsefal.ru`, `https://parsefal.ru/google-callback`).
+- `API_BASE` / `API_URL` — адрес бэкенда (для parsefal: `https://conference.parsefal.ru` и `/api` на том же домене). **Не оставляйте плейсхолдер** — иначе запросы (в т.ч. `POST /api/livekit/token`) пойдут не на ваш бэкенд.
+- `FRONTEND_ORIGIN` / `redirectUri.web` для Google и Yandex — URL фронтенда приложения (например `https://conference.parsefal.ru`, `https://conference.parsefal.ru/google-callback`).
 
 После изменений закоммитьте и запушьте в `main` — деплой подхватит новый `environment.prod.ts`. При сборке используется именно `environment.prod.ts` (fileReplacements в `angular.json`).
 
@@ -86,13 +86,13 @@ server {
 
 ### HTTPS и предупреждение «Not Secure»
 
-Если браузер показывает **«Your connection to this site is not secure»** (как на parsefal.ru по HTTP):
+Если браузер показывает **«Your connection to this site is not secure»**:
 
-1. **Сайт должен открываться по HTTPS.** Пользователь должен заходить на `https://parsefal.ru`, а не `http://parsefal.ru`. Если открыт HTTP — браузер помечает соединение как небезопасное.
-2. **Редирект HTTP → HTTPS в Nginx.** Обязательно настройте блок `listen 80` с `return 301 https://$host$request_uri;` и отдельный блок `listen 443 ssl` с сертификатами. Готовый пример: `scripts/nginx-parsefal.conf`. После правок: `sudo nginx -t && sudo systemctl reload nginx`.
-3. **Сертификат на сервере.** Для parsefal.ru используйте `scripts/setup-parsefal.sh` (Let's Encrypt). Убедитесь, что в Nginx подключён именно конфиг с SSL (например `nginx-parsefal.conf`), а не только HTTP-вариант.
+1. **Сайт должен открываться по HTTPS.** Пользователи должны заходить на `https://parsefal.ru` и `https://conference.parsefal.ru`, а не по `http://`.
+2. **Редирект HTTP → HTTPS в Nginx.** Обязательно настройте блок `listen 80` с `return 301 https://$host$request_uri;` и отдельные блоки `listen 443 ssl` с сертификатами. Готовый пример: `scripts/nginx-parsefal.conf` (parsefal.ru — лендинг, conference.parsefal.ru — приложение и API). После правок: `sudo nginx -t && sudo systemctl reload nginx`.
+3. **Сертификат на сервере.** Для parsefal.ru используйте `scripts/setup-parsefal.sh` (Let's Encrypt). Скрипт запрашивает сертификат для parsefal.ru, www.parsefal.ru и conference.parsefal.ru. Если сертификат уже был выдан только для parsefal.ru и www, добавьте поддомен: `sudo certbot certonly --webroot -w /var/www/html/chat -d parsefal.ru -d www.parsefal.ru -d conference.parsefal.ru --expand --email admin@parsefal.ru`.
 4. **Фронт и API только по HTTPS.** В `environment.prod.ts` все URL должны быть `https://`. Запросы на `http://` с HTTPS-страницы дают mixed content.
-5. **Бэкенд по HTTPS.** Если API на поддомене (`api.parsefal.ru`), у него тоже должен быть валидный сертификат и `https://`.
+5. **Бэкенд по HTTPS.** API отдаётся с того же домена, что и фронт (conference.parsefal.ru/api), сертификат один.
 
 #### Автообновление сертификатов Let's Encrypt
 
@@ -136,7 +136,8 @@ docker compose up -d livekit
   - сделает `git pull`
   - установит зависимости и соберёт бэкенд, перезапустит его через PM2 (`chat-backend`)
   - установит зависимости и соберёт клиент (production)
-  - скопирует содержимое `client/www/` в `FRONTEND_DEST`
+  - скопирует содержимое `client/www/` в `FRONTEND_DEST` (для conference.parsefal.ru)
+  - скопирует лендинг `scripts/landing-parsefal.html` в `/var/www/html/parsefal-landing/` (для parsefal.ru)
 
 - **Вручную на сервере** (если нужно обновиться без пуша):
 
@@ -149,11 +150,12 @@ pm2 restart chat-backend --update-env
 
 cd ../client && npm ci && npm run build
 mkdir -p /var/www/html/chat && cp -r www/* /var/www/html/chat/
+mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var/www/html/parsefal-landing/index.html
 ```
 
 ## 4. Проверка
 
-- Откройте в браузере URL фронтенда (например `https://yourdomain.com`).
+- Откройте в браузере: лендинг `https://parsefal.ru`, приложение `https://conference.parsefal.ru`.
 - Проверьте API (здоровье, логин и т.д.).
 - Убедитесь, что в `environment.prod.ts` прописаны правильные домены и callback URL для OAuth (Google/Yandex).
 

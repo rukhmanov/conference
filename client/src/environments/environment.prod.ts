@@ -1,6 +1,5 @@
-// Продакшен: API на том же домене (parsefal.ru), Nginx проксирует /api/ на бэкенд.
-// Поддомен api.parsefal.ru не используется — для него нет DNS, был ERR_NAME_NOT_RESOLVED.
-const FRONTEND_ORIGIN = 'https://parsefal.ru';
+// Продакшен: приложение на conference.parsefal.ru, API на том же поддомене (/api/).
+const FRONTEND_ORIGIN = 'https://conference.parsefal.ru';
 const API_BASE = FRONTEND_ORIGIN;
 const API_URL = `${API_BASE}/api`;
 

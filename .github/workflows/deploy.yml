@@ -53,5 +53,9 @@ jobs:
             mkdir -p "$FRONTEND_DEST"
             cp -r www/* "$FRONTEND_DEST/"
 
+            echo "→ Copy landing (parsefal.ru)..."
+            mkdir -p /var/www/html/parsefal-landing
+            cp "$REPO_PATH/scripts/landing-parsefal.html" /var/www/html/parsefal-landing/index.html
+
             echo "→ Deploy done."
             pm2 list
