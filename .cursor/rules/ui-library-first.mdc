@@ -1,0 +1,47 @@
+---
+description: Приоритет готовой UI-библиотеки (Ionic), минимум своей стилизации
+globs: client/**/*.{ts,html,scss,css}
+alwaysApply: false
+---
+
+# UI: библиотека первым делом
+
+## Правило
+
+**По максимуму использовать готовую UI-библиотеку (Ionic). Минимизировать кастомную стилизацию.**
+
+## Как применять
+
+1. **Перед написанием разметки** — проверить, есть ли нужный компонент в Ionic: [Ionic Components](https://ionicframework.com/docs/components).
+2. **Перед добавлением CSS/SCSS** — можно ли добиться того же через:
+   - атрибуты компонента (`color`, `fill`, `size`, `shape`);
+   - слоты и встроенные CSS-переменные компонента;
+   - переменные темы в `theme/variables.scss`.
+3. **Если свой стиль всё же нужен** — писать в `styles` самого компонента (.scss), не в глобальных стилях. Не переопределять внутренние стили Ionic без крайней необходимости.
+
+## Примеры
+
+```html
+<!-- ✅ Использовать компоненты Ionic -->
+<ion-button expand="block" (click)="send()">Отправить</ion-button>
+<ion-list lines="full">
+  <ion-item *ngFor="let msg of messages">
+    <ion-label>{{ msg.text }}</ion-label>
+  </ion-item>
+</ion-list>
+
+<!-- ❌ Избегать: кастомные div + куча классов -->
+<div class="my-custom-btn" (click)="send()">Отправить</div>
+```
+
+```scss
+// ✅ Темизация через переменные (variables.scss или :root)
+--ion-color-primary: #3880ff;
+
+// ❌ Избегать: глобальные переопределения компонентов Ionic
+ion-button { border-radius: 99px !important; }
+```
+
+## Иконки
+
+Использовать **ionicons**: `<ion-icon name="send-outline">`. Не подключать отдельные иконочные шрифты для стандартных иконок.

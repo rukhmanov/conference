@@ -1,0 +1,9 @@
+# Учётные данные и секреты — не коммитить
+credentionals
+credentials
+*.pem
+.env.db.secret
+scripts/postgres-connection-env.txt
+
+# OS
+.DS_Store

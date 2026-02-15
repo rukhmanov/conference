@@ -1,0 +1,33 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-title>Телемост</ion-title>
+    <ion-buttons slot="end">
+      <app-header-user-menu></app-header-user-menu>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+  <div class="home-content">
+    <h1>Видеоконференция</h1>
+    <p>Создайте комнату и поделитесь ссылкой или перейдите по приглашению.</p>
+    <ion-button expand="block" (click)="createRoom()" class="primary-action">
+      <ion-icon name="videocam-outline"></ion-icon>
+      Создать комнату
+    </ion-button>
+    <div class="join-inline">
+      <ion-item lines="none">
+        <ion-input
+          label="Название или id комнаты"
+          labelPlacement="stacked"
+          [(ngModel)]="roomIdInput"
+          placeholder="Введите id комнаты из ссылки"
+          (keyup.enter)="joinByRoomId()"
+        ></ion-input>
+      </ion-item>
+      <ion-button expand="block" fill="outline" (click)="joinByRoomId()" [disabled]="!roomIdInput.trim()">
+        Присоединиться
+      </ion-button>
+    </div>
+  </div>
+</ion-content>

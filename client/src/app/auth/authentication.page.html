@@ -1,0 +1,85 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-title>Авторизация</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+  <div class="container">
+    <ion-card *ngIf="!user && !localUser">
+      <ion-card-header>
+        <ion-card-title>Вход в систему</ion-card-title>
+      </ion-card-header>
+      <ion-card-content>
+        <form [formGroup]="loginForm" (ngSubmit)="onLoginSubmit()">
+          <ion-item>
+            <ion-label position="stacked">Email</ion-label>
+            <ion-input type="email" formControlName="email" placeholder="Email" autocomplete="email"
+              [class.ion-invalid]="isFieldInvalid('email')"></ion-input>
+          </ion-item>
+          <div class="error-message" *ngIf="isFieldInvalid('email')">
+            <ion-text color="danger"><small>{{ getFieldError('email') }}</small></ion-text>
+          </div>
+          <ion-item>
+            <ion-label position="stacked">Пароль</ion-label>
+            <ion-input [type]="showPassword ? 'text' : 'password'" formControlName="password" placeholder="Пароль"
+              autocomplete="current-password" [class.ion-invalid]="isFieldInvalid('password')"></ion-input>
+            <ion-button fill="clear" slot="end" (click)="togglePasswordVisibility()">
+              <ion-icon [name]="showPassword ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+            </ion-button>
+          </ion-item>
+          <div class="error-message" *ngIf="isFieldInvalid('password')">
+            <ion-text color="danger"><small>{{ getFieldError('password') }}</small></ion-text>
+          </div>
+          <ion-button expand="block" type="submit" [disabled]="loginForm.invalid || isLoading" class="ion-margin-top">
+            <ion-spinner *ngIf="isLoading" name="crescent"></ion-spinner>
+            <span *ngIf="!isLoading">Войти</span>
+          </ion-button>
+        </form>
+
+        <div class="divider-text"><span>или</span></div>
+        <p class="oauth-label">Войти через</p>
+
+        <div class="legal-agreements" [formGroup]="loginForm">
+          <ion-item lines="none">
+            <ion-checkbox formControlName="acceptAllOAuth" slot="start"></ion-checkbox>
+            <ion-label class="ion-text-wrap">
+              Принимаю условия использования, политику конфиденциальности и подтверждаю, что мне исполнилось 18 лет
+            </ion-label>
+          </ion-item>
+        </div>
+
+        <ion-button expand="block" fill="outline" (click)="signInWithYandex()"
+          [disabled]="!isOAuthAgreementsAccepted() || isLoading" class="ion-margin-top oauth-button">
+          <img src="assets/icons/yandex.svg" alt="" class="oauth-icon" />
+          Яндекс
+        </ion-button>
+        <ion-button expand="block" fill="outline" (click)="signInWithGoogle()"
+          [disabled]="!isOAuthAgreementsAccepted() || isLoading" class="oauth-button">
+          <img src="assets/icons/google.svg" alt="" class="oauth-icon" />
+          Google
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+
+    <ion-card *ngIf="user || localUser">
+      <ion-card-header>
+        <ion-card-title>Добро пожаловать, {{ getUserDisplayName() }}!</ion-card-title>
+        <ion-text color="medium">
+          <p>{{ getProviderName() }}</p>
+        </ion-text>
+      </ion-card-header>
+      <ion-card-content>
+        <ion-item>
+          <ion-label>
+            <h2>{{ getUserDisplayName() }}</h2>
+            <p>{{ getUserEmail() }}</p>
+          </ion-label>
+        </ion-item>
+        <ion-button expand="block" color="danger" fill="outline" (click)="signOut()" [disabled]="isLoading">
+          {{ isLoading ? 'Выход...' : 'Выйти' }}
+        </ion-button>
+      </ion-card-content>
+    </ion-card>
+  </div>
+</ion-content>

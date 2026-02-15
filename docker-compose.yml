@@ -1,0 +1,16 @@
+# Self-hosted LiveKit server (без облачных сервисов).
+# Запуск: docker compose up -d livekit
+# Бэкенд должен использовать те же LIVEKIT_API_KEY/SECRET и LIVEKIT_URL=ws://localhost:7880 (или wss на проде).
+# Для WebRTC локально нужен диапазон UDP-портов (ICE).
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    # --node-ip 127.0.0.1: браузер на хосте сможет достучаться до WebRTC (ICE-кандидаты с localhost)
+    command: --dev --bind 0.0.0.0 --node-ip 127.0.0.1
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "50000-50100:50000-50100/udp"
+    environment:
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret

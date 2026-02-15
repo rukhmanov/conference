@@ -1,0 +1,97 @@
+import { Injectable, inject } from '@angular/core';
+import { Observable, map, combineLatest } from 'rxjs';
+import { AuthService, AuthUser } from './auth.service';
+import { LocalAuthService, User as LocalUser } from './local-auth.service';
+import { Router } from '@angular/router';
+
+export interface CurrentUserInfo {
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+@Injectable({ providedIn: 'root' })
+export class CurrentUserService {
+  private authService = inject(AuthService);
+  private localAuth = inject(LocalAuthService);
+  private router = inject(Router);
+
+  /** Текущий пользователь для отображения в хедере (имя + аватар). */
+  currentUser$: Observable<CurrentUserInfo | null> = combineLatest([
+    this.authService.user$,
+    this.localAuth.currentUser$,
+  ]).pipe(
+    map(([oauthUser, localUser]) => this.toCurrentUserInfo(oauthUser, localUser))
+  );
+
+  private toCurrentUserInfo(oauthUser: AuthUser | null, localUser: LocalUser | null): CurrentUserInfo | null {
+    if (localUser) {
+      return {
+        displayName: `${localUser.firstName || ''} ${localUser.lastName || ''}`.trim() || localUser.displayName || localUser.email || 'Пользователь',
+        avatarUrl: localUser.avatar && localUser.avatar.trim() ? localUser.avatar : null,
+      };
+    }
+    if (oauthUser?.provider === 'yandex' && oauthUser.yandexUser) {
+      const u = oauthUser.yandexUser;
+      const avatarUrl = u.default_avatar_id && !u.is_avatar_empty
+        ? this.yandexAvatarUrl(u.default_avatar_id)
+        : null;
+      return {
+        displayName: u.display_name || u.real_name || 'Пользователь',
+        avatarUrl,
+      };
+    }
+    if (oauthUser?.provider === 'google' && oauthUser.googleUser) {
+      const g = oauthUser.googleUser;
+      return {
+        displayName: g.name || [g.given_name, g.family_name].filter(Boolean).join(' ') || g.email?.split('@')[0] || 'Пользователь',
+        avatarUrl: g.picture && g.picture.trim() ? g.picture : null,
+      };
+    }
+    return null;
+  }
+
+  private yandexAvatarUrl(avatarId: string): string {
+    if (avatarId.startsWith('http')) return avatarId;
+    return `https://avatars.yandex.net/get-yapic/${avatarId}/islands-200`;
+  }
+
+  /** Синхронное получение URL аватара текущего пользователя (или null). */
+  getAvatarUrl(): string | null {
+    const local = this.localAuth.getCurrentUser();
+    if (local?.avatar?.trim()) return local.avatar.trim();
+    const oauth = this.authService.getCurrentUser();
+    if (oauth?.provider === 'yandex' && oauth.yandexUser) {
+      const u = oauth.yandexUser;
+      return u.default_avatar_id && !u.is_avatar_empty ? this.yandexAvatarUrl(u.default_avatar_id) : null;
+    }
+    if (oauth?.provider === 'google' && oauth.googleUser?.picture?.trim()) {
+      return oauth.googleUser.picture!.trim();
+    }
+    return null;
+  }
+
+  /** Синхронное получение имени для подстановки в форму (например, «Ваше имя» в комнате). */
+  getDisplayName(): string {
+    const local = this.localAuth.getCurrentUser();
+    if (local) {
+      const name = `${local.firstName || ''} ${local.lastName || ''}`.trim();
+      return name || local.displayName || local.email || '';
+    }
+    const oauth = this.authService.getCurrentUser();
+    if (oauth?.provider === 'yandex' && oauth.yandexUser) {
+      return oauth.yandexUser.display_name || oauth.yandexUser.real_name || '';
+    }
+    if (oauth?.provider === 'google' && oauth.googleUser) {
+      const g = oauth.googleUser;
+      return g.name || [g.given_name, g.family_name].filter(Boolean).join(' ') || g.email?.split('@')[0] || '';
+    }
+    return '';
+  }
+
+  async signOut(): Promise<void> {
+    await this.authService.clearAllAuthData();
+    const local = this.localAuth.getCurrentUser();
+    if (local) await this.localAuth.logout();
+    this.router.navigate(['/home']);
+  }
+}
