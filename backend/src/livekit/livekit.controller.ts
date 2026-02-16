@@ -38,7 +38,20 @@ export class LivekitController {
   async getToken(
     @Body() dto: TokenDto,
     @Headers('authorization') authorization?: string,
+    @Headers('host') hostHeader?: string,
   ): Promise<{ token: string; serverUrl: string }> {
+    const resolveServerUrl = (): string => {
+      let url = this.livekit.clientServerUrl;
+      const host = hostHeader?.replace(/:443$/, '');
+      if (url.includes('localhost') && host && !host.startsWith('localhost')) {
+        url = `wss://${host}/rtc`;
+        this.logger.warn(
+          `LIVEKIT_URL указывает на localhost; для клиента подставлен wss://${host}/rtc. Задайте LIVEKIT_URL=wss://conference.parsefal.ru/rtc в .env.`,
+        );
+      }
+      return url;
+    };
+
     try {
       const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
       const roomName = dto.roomName?.trim();
@@ -54,7 +67,7 @@ export class LivekitController {
           participantIdentity: anonymousIdentity,
           participantName: anonymousName,
         });
-        return { token, serverUrl: this.livekit.clientServerUrl };
+        return { token, serverUrl: resolveServerUrl() };
       }
 
       try {
@@ -71,7 +84,7 @@ export class LivekitController {
             participantIdentity: identity,
             participantName: name,
           });
-          return { token, serverUrl: this.livekit.clientServerUrl };
+          return { token, serverUrl: resolveServerUrl() };
         }
       } catch {
         // JWT невалидный или истёкший — выдаём анонимный токен
@@ -81,7 +94,7 @@ export class LivekitController {
         participantIdentity: anonymousIdentity,
         participantName: anonymousName,
       });
-      return { token, serverUrl: this.livekit.clientServerUrl };
+      return { token, serverUrl: resolveServerUrl() };
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       this.logger.error('LiveKit token error', err instanceof Error ? err.stack : String(err));
