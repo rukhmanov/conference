@@ -25,21 +25,25 @@ export class LivekitService {
   }
 
   /**
-   * URL, который отдаём клиенту (браузеру). В production с HTTPS страницы
-   * браузер (особенно iOS Safari) блокирует ws:// — нужен wss://.
-   * Если задан LIVEKIT_PUBLIC_URL — используем его; иначе в production
-   * подменяем ws:// на wss:// для того же хоста.
+   * URL, который отдаём клиенту (браузеру). LiveKit SDK сам добавляет путь /rtc,
+   * поэтому отдаём только origin (без /rtc), иначе получится /rtc/rtc.
    */
   get clientServerUrl(): string {
-    const url = process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL || 'ws://localhost:7880';
-    if (process.env.NODE_ENV !== 'production') return url;
-    if (url.startsWith('wss://')) return url;
-    if (url.startsWith('ws://')) {
-      this.logger.warn(
-        'LIVEKIT_URL задан как ws://; для клиента в production отдаём wss://. ' +
-          'Для прода лучше задать LIVEKIT_URL=wss://... или LIVEKIT_PUBLIC_URL=wss://...',
-      );
-      return 'wss://' + url.slice(5);
+    let url = process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL || 'ws://localhost:7880';
+    if (process.env.NODE_ENV === 'production') {
+      if (url.startsWith('ws://')) {
+        this.logger.warn(
+          'LIVEKIT_URL задан как ws://; для клиента отдаём wss://. Задайте LIVEKIT_URL=wss://...',
+        );
+        url = 'wss://' + url.slice(5);
+      }
+      try {
+        const u = new URL(url);
+        if (u.pathname === '/rtc' || u.pathname === '/rtc/') u.pathname = '';
+        url = u.toString().replace(/\/$/, '');
+      } catch {
+        // оставляем url как есть
+      }
     }
     return url;
   }

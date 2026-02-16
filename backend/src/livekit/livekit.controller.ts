@@ -44,9 +44,9 @@ export class LivekitController {
       let url = this.livekit.clientServerUrl;
       const host = hostHeader?.replace(/:443$/, '');
       if (url.includes('localhost') && host && !host.startsWith('localhost')) {
-        url = `wss://${host}/rtc`;
+        url = `wss://${host}`;
         this.logger.warn(
-          `LIVEKIT_URL указывает на localhost; для клиента подставлен wss://${host}/rtc. Задайте LIVEKIT_URL=wss://conference.parsefal.ru/rtc в .env.`,
+          `LIVEKIT_URL указывает на localhost; для клиента подставлен wss://${host}. SDK сам добавит путь /rtc. Задайте LIVEKIT_URL=wss://conference.parsefal.ru в .env.`,
         );
       }
       return url;

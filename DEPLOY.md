@@ -180,7 +180,7 @@ mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var
 1. **Бэкенд запущен:** на сервере выполните `pm2 list` и убедитесь, что `chat-backend` в статусе `online`. При необходимости: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`.
 2. **Переменные LiveKit на проде:** в `.env` бэкенда на сервере должны быть заданы реальные значения (не плейсхолдеры):
    - `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET` — те же, что у вашего LiveKit-сервера.
-   - `LIVEKIT_URL` — URL для клиента (обязательно **wss://**, например `wss://conference.parsefal.ru/rtc`, если LiveKit проксируется через Nginx по `/rtc`). При `ws://` на телефоне будет «Load failed».
+   - `LIVEKIT_URL` — URL для клиента (обязательно **wss://**, например `wss://conference.parsefal.ru`; путь `/rtc` SDK добавит сам). При `ws://` на телефоне будет «Load failed».
    После смены `.env`: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`.
 3. **Логи бэкенда:** `pm2 logs chat-backend --lines 100`. При ошибке выдачи токена там появится сообщение «LiveKit token error» и стек. По нему можно понять, не падает ли приложение из-за неверных ключей или SDK.
 4. **Прокси Nginx:** в конфиге для `conference.parsefal.ru` блок `location /api/` должен проксировать на `http://127.0.0.1:3000` (или ваш `PORT`). Проверка: `curl -X POST https://conference.parsefal.ru/api/livekit/token -H "Content-Type: application/json" -d '{"roomName":"test"}'` — в ответ должен прийти JSON с полями `token` и `serverUrl` или 4xx/5xx с телом, а не пустая 502.
