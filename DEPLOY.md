@@ -37,7 +37,7 @@ nano .env
 
 - `PORT=3000`
 - `JWT_SECRET` — тот же секрет, что и у Parsifal (если используете общую авторизацию)
-- `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_URL` — для LiveKit (на проде укажите ваш wss-URL, если LiveKit на том же сервере — см. раздел про LiveKit ниже)
+- `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_URL` — для LiveKit (на проде укажите **wss://**-URL, иначе на телефоне будет ошибка «could not establish signal connection: Load failed»; см. раздел про LiveKit ниже)
 
 PM2 запускается через `backend/ecosystem.config.cjs` (рабочая директория — `backend/`), поэтому подхватывается именно `backend/.env`.
 
@@ -121,8 +121,8 @@ docker compose up -d livekit
 
 В `.env` бэкенда укажите, например:
 
-- `LIVEKIT_URL=wss://yourdomain.com/ws-livekit` (если проксируете через Nginx на порт 7880)
-- Либо `LIVEKIT_URL=ws://localhost:7880`, если бэкенд и LiveKit на одной машине и снаружи не отдаёте LiveKit напрямую.
+- `LIVEKIT_URL=wss://yourdomain.com/ws-livekit` (если проксируете через Nginx на порт 7880). **На проде всегда используйте wss://** — с HTTPS-страницы мобильные браузеры (iOS Safari, браузер в Telegram) блокируют незашифрованный `ws://`.
+- Либо `LIVEKIT_URL=ws://localhost:7880` для внутреннего доступа; в production бэкенд при выдаче токена клиенту автоматически подменит `ws://` на `wss://` для того же хоста. Если клиент подключается извне, задайте публичный URL: `LIVEKIT_URL=wss://conference.parsefal.ru` или отдельно `LIVEKIT_PUBLIC_URL=wss://conference.parsefal.ru`.
 
 ## 2. Секреты GitHub
 
@@ -180,7 +180,7 @@ mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var
 1. **Бэкенд запущен:** на сервере выполните `pm2 list` и убедитесь, что `chat-backend` в статусе `online`. При необходимости: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`.
 2. **Переменные LiveKit на проде:** в `.env` бэкенда на сервере должны быть заданы реальные значения (не плейсхолдеры):
    - `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET` — те же, что у вашего LiveKit-сервера.
-   - `LIVEKIT_URL` — URL для клиента (например `wss://conference.parsefal.ru/rtc`, если LiveKit проксируется через Nginx по `/rtc`).
+   - `LIVEKIT_URL` — URL для клиента (обязательно **wss://**, например `wss://conference.parsefal.ru/rtc`, если LiveKit проксируется через Nginx по `/rtc`). При `ws://` на телефоне будет «Load failed».
    После смены `.env`: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`.
 3. **Логи бэкенда:** `pm2 logs chat-backend --lines 100`. При ошибке выдачи токена там появится сообщение «LiveKit token error» и стек. По нему можно понять, не падает ли приложение из-за неверных ключей или SDK.
 4. **Прокси Nginx:** в конфиге для `conference.parsefal.ru` блок `location /api/` должен проксировать на `http://127.0.0.1:3000` (или ваш `PORT`). Проверка: `curl -X POST https://conference.parsefal.ru/api/livekit/token -H "Content-Type: application/json" -d '{"roomName":"test"}'` — в ответ должен прийти JSON с полями `token` и `serverUrl` или 4xx/5xx с телом, а не пустая 502.

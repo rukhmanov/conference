@@ -54,7 +54,7 @@ export class LivekitController {
           participantIdentity: anonymousIdentity,
           participantName: anonymousName,
         });
-        return { token, serverUrl: this.livekit.serverUrl };
+        return { token, serverUrl: this.livekit.clientServerUrl };
       }
 
       try {
@@ -71,7 +71,7 @@ export class LivekitController {
             participantIdentity: identity,
             participantName: name,
           });
-          return { token, serverUrl: this.livekit.serverUrl };
+          return { token, serverUrl: this.livekit.clientServerUrl };
         }
       } catch {
         // JWT невалидный или истёкший — выдаём анонимный токен
@@ -81,7 +81,7 @@ export class LivekitController {
         participantIdentity: anonymousIdentity,
         participantName: anonymousName,
       });
-      return { token, serverUrl: this.livekit.serverUrl };
+      return { token, serverUrl: this.livekit.clientServerUrl };
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       this.logger.error('LiveKit token error', err instanceof Error ? err.stack : String(err));

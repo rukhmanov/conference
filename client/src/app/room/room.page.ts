@@ -266,6 +266,19 @@ export class RoomPage implements OnDestroy {
     return !!this.currentUserService.getDisplayName()?.trim();
   }
 
+  /** Понятное сообщение при ошибке подключения к конференции (часто на телефоне при ws вместо wss). */
+  private normalizeConnectionError(msg: string): string {
+    const s = msg.toLowerCase();
+    if (s.includes('signal connection') || s.includes('load failed')) {
+      return (
+        'Не удалось подключиться к серверу конференции. ' +
+        'Если открыли с телефона — попробуйте открыть ссылку в обычном браузере (Safari или Chrome), а не во встроенном (например, в Telegram). ' +
+        'Проверьте интернет и попробуйте снова.'
+      );
+    }
+    return msg;
+  }
+
   private loadMediaPrefs(): void {
     if (typeof localStorage === 'undefined') return;
     const mic = localStorage.getItem(RoomPage.STORAGE_KEY_MIC);
@@ -410,7 +423,8 @@ export class RoomPage implements OnDestroy {
             'Разрешите доступ: нажмите на значок замка или камеры слева от адреса этой страницы → «Настройки сайта» или «Управление доступом» → для «Камера» и «Микрофон» выберите «Разрешить». Затем нажмите «Повторить» ниже.'
         );
       } else {
-        this.error.set(e instanceof Error ? e.message : String(e));
+        const msg = e instanceof Error ? e.message : String(e);
+        this.error.set(this.normalizeConnectionError(msg));
         console.error('Room join error:', e);
       }
     } finally {

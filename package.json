@@ -1,0 +1,7 @@
+{
+  "name": "chat",
+  "private": true,
+  "scripts": {
+    "ssh": "ssh root@185.207.65.196"
+  }
+}

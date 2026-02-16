@@ -19,8 +19,29 @@ export class LivekitService {
     return process.env.LIVEKIT_API_SECRET || 'secret';
   }
 
+  /** URL для подключения серверного SDK (внутренний). */
   get serverUrl(): string {
     return process.env.LIVEKIT_URL || 'ws://localhost:7880';
+  }
+
+  /**
+   * URL, который отдаём клиенту (браузеру). В production с HTTPS страницы
+   * браузер (особенно iOS Safari) блокирует ws:// — нужен wss://.
+   * Если задан LIVEKIT_PUBLIC_URL — используем его; иначе в production
+   * подменяем ws:// на wss:// для того же хоста.
+   */
+  get clientServerUrl(): string {
+    const url = process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL || 'ws://localhost:7880';
+    if (process.env.NODE_ENV !== 'production') return url;
+    if (url.startsWith('wss://')) return url;
+    if (url.startsWith('ws://')) {
+      this.logger.warn(
+        'LIVEKIT_URL задан как ws://; для клиента в production отдаём wss://. ' +
+          'Для прода лучше задать LIVEKIT_URL=wss://... или LIVEKIT_PUBLIC_URL=wss://...',
+      );
+      return 'wss://' + url.slice(5);
+    }
+    return url;
   }
 
   constructor() {
