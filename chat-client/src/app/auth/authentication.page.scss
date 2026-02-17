@@ -8,6 +8,14 @@
   margin: 0 auto;
 }
 
+.toolbar-logo-large {
+  height: 40px;
+  width: auto;
+  max-width: 160px;
+  object-fit: contain;
+  margin-inline-end: 8px;
+}
+
 .auth-segment {
   margin-bottom: 20px;
   --background: var(--tg-input-bg, var(--ion-color-step-100));

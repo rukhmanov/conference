@@ -1,0 +1,32 @@
+<!--?xml version="1.0" encoding="UTF-8"?-->
+<svg width="1600" height="900" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg">
+
+  <defs>
+    <!-- Deep matte orange for P -->
+    <linearGradient id="pOrange" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#E67E22"></stop>
+      <stop offset="60%" stop-color="#C65F0E"></stop>
+      <stop offset="100%" stop-color="#8E3E00"></stop>
+    </linearGradient>
+
+    <!-- Deep blue for conference -->
+    <linearGradient id="deepBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#102A5C"></stop>
+      <stop offset="100%" stop-color="#081736"></stop>
+    </linearGradient>
+  </defs>
+
+  <!-- Background -->
+  <rect width="100%" height="100%" rx="72" ry="72" fill="#F4BF2A"></rect>
+
+  <!-- Main word centered properly -->
+  <text x="50%" y="45%" text-anchor="middle" dominant-baseline="middle" font-family="Impact, Arial Black, sans-serif" font-size="300" font-weight="900" letter-spacing="2" stroke="#FFFFFF" stroke-width="14" paint-order="stroke fill">
+      <tspan fill="url(#pOrange)">P</tspan><tspan fill="#071D2B">arsefal</tspan>
+  </text>
+
+  <!-- Conference centered and fitting -->
+  <text x="50%" y="70%" text-anchor="middle" font-family="Arial, sans-serif" font-size="120" font-weight="700" letter-spacing="6" fill="url(#deepBlue)" stroke="#FFFFFF" stroke-width="6" paint-order="stroke fill">
+    conference
+  </text>
+
+</svg>

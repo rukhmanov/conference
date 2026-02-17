@@ -3,6 +3,15 @@
   max-width: 400px;
   margin: 0 auto;
 }
+
+.toolbar-logo-large {
+  height: 40px;
+  width: auto;
+  max-width: 160px;
+  object-fit: contain;
+  margin-inline-end: 8px;
+}
+
 .error-message {
   margin-top: -8px;
   margin-bottom: 8px;

@@ -1,6 +1,9 @@
 <!-- Telegram-style: vertical tab bar on desktop, bottom bar on mobile -->
 <div class="tabs-layout">
   <nav class="tabs-bar" aria-label="Основные разделы">
+    <div class="tab-logo">
+      <img src="assets/images/chat2.svg" alt="Чат" />
+    </div>
     <a routerLink="/tabs/chats" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="tab-btn" aria-label="Чаты">
       <ion-icon name="chatbubble-outline"></ion-icon>
       <span class="tab-label">Чаты</span>

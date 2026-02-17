@@ -69,6 +69,20 @@
   background: var(--tg-selected-bg);
 }
 
+.tab-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 4px;
+
+  img {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+  }
+}
+
 .tabs-spacer {
   flex: 1;
   min-width: 16px;
@@ -93,6 +107,11 @@
     align-items: center;
     justify-content: flex-start;
     gap: 4px;
+  }
+
+  .tab-logo img {
+    width: 40px;
+    height: 40px;
   }
 
   .tab-btn {

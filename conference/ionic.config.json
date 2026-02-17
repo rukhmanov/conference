@@ -1,7 +1,0 @@
-{
-  "name": "conference",
-  "integrations": {
-    "capacitor": {}
-  },
-  "type": "angular-standalone"
-}

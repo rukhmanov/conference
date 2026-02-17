@@ -2,6 +2,7 @@ import { Component, OnInit, ChangeDetectorRef, inject, signal } from '@angular/c
 import {
   IonHeader,
   IonToolbar,
+  IonButtons,
   IonTitle,
   IonContent,
   IonButton,
@@ -39,6 +40,7 @@ function passwordMatchValidator(g: AbstractControl): ValidationErrors | null {
   imports: [
     IonHeader,
     IonToolbar,
+    IonButtons,
     IonTitle,
     IonContent,
     IonButton,
