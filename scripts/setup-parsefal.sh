@@ -1,6 +1,6 @@
 #!/bin/bash
 # Настройка домена parsefal.ru на сервере.
-# Перед запуском: в DNS добавь A-записи parsefal.ru, www.parsefal.ru, conference.parsefal.ru → IP сервера.
+# Перед запуском: в DNS добавь A-записи parsefal.ru, www.parsefal.ru, conference.parsefal.ru, chat.parsefal.ru → IP сервера.
 # Запуск на сервере: bash /var/www/chat/scripts/setup-parsefal.sh
 set -e
 DOMAIN=parsefal.ru
@@ -18,8 +18,8 @@ ln -s /etc/nginx/sites-available/parsefal /etc/nginx/sites-enabled/parsefal
 rm -f /etc/nginx/sites-enabled/chat
 nginx -t && systemctl reload nginx
 
-echo "→ Получение сертификата Let's Encrypt для $DOMAIN и conference.$DOMAIN..."
-certbot certonly --webroot -w /var/www/html/chat -d "$DOMAIN" -d "www.$DOMAIN" -d "conference.$DOMAIN" \
+echo "→ Получение сертификата Let's Encrypt для $DOMAIN, conference.$DOMAIN, chat.$DOMAIN..."
+certbot certonly --webroot -w /var/www/html/chat -d "$DOMAIN" -d "www.$DOMAIN" -d "conference.$DOMAIN" -d "chat.$DOMAIN" \
   --email "$EMAIL" --agree-tos --non-interactive --no-eff-email
 
 echo "→ Лендинг для parsefal.ru..."
@@ -57,5 +57,6 @@ certbot renew --dry-run --quiet || true
 echo ""
 echo "Готово."
 echo "  Лендинг: https://$DOMAIN"
-echo "  Чат:      https://conference.$DOMAIN"
+echo "  Чат:             https://chat.$DOMAIN"
+echo "  Видеоконференции: https://conference.$DOMAIN"
 echo "Сертификаты продлеваются автоматически (таймер certbot или cron + deploy-hook перезагружает nginx)."

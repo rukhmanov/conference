@@ -18,6 +18,10 @@ export const routes: Routes = [
     loadComponent: () => import('./home/home.page').then((m) => m.HomePage),
   },
   {
+    path: 'user/:username',
+    loadComponent: () => import('./user-profile/user-profile-redirect.page').then((m) => m.UserProfileRedirectPage),
+  },
+  {
     path: 'room',
     redirectTo: 'home',
     pathMatch: 'full',

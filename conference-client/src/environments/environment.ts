@@ -6,6 +6,8 @@ export const environment = {
   /** URL API (авторизация и LiveKit — всё через Parsifal) */
   apiUrl: API_URL,
   authApiUrl: API_URL,
+  /** URL чат-приложения (профили пользователей открываются там) */
+  chatAppUrl: 'http://localhost:4200',
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {

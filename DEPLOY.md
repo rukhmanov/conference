@@ -97,7 +97,7 @@ server {
 Если браузер показывает **«Your connection to this site is not secure»**:
 
 1. **Сайт должен открываться по HTTPS.** Пользователи должны заходить на `https://parsefal.ru` и `https://conference.parsefal.ru`, а не по `http://`.
-2. **Редирект HTTP → HTTPS в Nginx.** Обязательно настройте блок `listen 80` с `return 301 https://$host$request_uri;` и отдельные блоки `listen 443 ssl` с сертификатами. Готовый пример: `scripts/nginx-parsefal.conf` (parsefal.ru — лендинг, conference.parsefal.ru — приложение и API). После правок: `sudo nginx -t && sudo systemctl reload nginx`.
+2. **Редирект HTTP → HTTPS в Nginx.** Обязательно настройте блок `listen 80` с `return 301 https://$host$request_uri;` и отдельные блоки `listen 443 ssl` с сертификатами. Готовый пример: `scripts/nginx-parsefal.conf` — **chat.parsefal.ru** отдаёт чат из `/var/www/html/chat`, **conference.parsefal.ru** — видеоконференции из `/var/www/html/conference`. После правок на сервере: `sudo cp /var/www/chat/scripts/nginx-parsefal.conf /etc/nginx/sites-available/parsefal && sudo nginx -t && sudo systemctl reload nginx`.
 3. **Сертификат на сервере.** Для parsefal.ru используйте `scripts/setup-parsefal.sh` (Let's Encrypt). Скрипт запрашивает сертификат для parsefal.ru, www.parsefal.ru и conference.parsefal.ru. Если сертификат уже был выдан только для parsefal.ru и www, добавьте поддомен: `sudo certbot certonly --webroot -w /var/www/html/chat -d parsefal.ru -d www.parsefal.ru -d conference.parsefal.ru --expand --email admin@parsefal.ru`.
 4. **Фронт и API только по HTTPS.** В `environment.prod.ts` все URL должны быть `https://`. Запросы на `http://` с HTTPS-страницы дают mixed content.
 5. **Бэкенд по HTTPS.** API отдаётся с того же домена, что и фронт (conference.parsefal.ru/api), сертификат один.
@@ -143,8 +143,8 @@ docker compose up -d livekit
 - **Автоматически:** сделайте `git push origin main`. Workflow «Deploy to Server» выполнится и на сервере:
   - сделает `git pull`
   - установит зависимости и соберёт бэкенд, перезапустит его через PM2 (`chat-backend`)
-  - установит зависимости и соберёт клиент (production)
-  - скопирует содержимое `conference-client/www/` в `FRONTEND_DEST` (для conference.parsefal.ru)
+  - соберёт **chat-client** и скопирует в `/var/www/html/chat/` (для **chat.parsefal.ru**)
+  - соберёт **conference-client** и скопирует в `/var/www/html/conference/` (для **conference.parsefal.ru**)
   - скопирует лендинг `scripts/landing-parsefal.html` в `/var/www/html/parsefal-landing/` (для parsefal.ru)
 
 - **Вручную на сервере** (если нужно обновиться без пуша):
@@ -156,14 +156,18 @@ git pull origin main
 cd backend && npm ci && npm run build
 pm2 reload ecosystem.config.cjs --update-env
 
-cd ../conference-client && npm ci && npm run build
+cd ../chat-client && npm ci && npm run build -- --configuration production
 mkdir -p /var/www/html/chat && cp -r www/* /var/www/html/chat/
+
+cd ../conference-client && npm ci && npm run build -- --configuration production
+mkdir -p /var/www/html/conference && cp -r www/* /var/www/html/conference/
+
 mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var/www/html/parsefal-landing/index.html
 ```
 
 ## 4. Проверка
 
-- Откройте в браузере: лендинг `https://parsefal.ru`, приложение `https://conference.parsefal.ru`.
+- Откройте в браузере: лендинг `https://parsefal.ru`, чат `https://chat.parsefal.ru`, видеоконференции `https://conference.parsefal.ru`.
 - Проверьте API (здоровье, логин и т.д.).
 - Убедитесь, что в `environment.prod.ts` прописаны правильные домены и callback URL для OAuth (Google/Yandex).
 
