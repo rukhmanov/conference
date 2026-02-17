@@ -2,7 +2,6 @@ import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
 import {
   IonHeader,
   IonToolbar,
-  IonButtons,
   IonTitle,
   IonContent,
   IonButton,
@@ -35,7 +34,6 @@ import { personOutline, eyeOutline, eyeOffOutline } from 'ionicons/icons';
   imports: [
     IonHeader,
     IonToolbar,
-    IonButtons,
     IonTitle,
     IonContent,
     IonButton,
