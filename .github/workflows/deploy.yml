@@ -45,7 +45,7 @@ jobs:
             pm2 save
 
             echo "→ Client: install, build (production)..."
-            cd "$REPO_PATH/client"
+            cd "$REPO_PATH/conference-client"
             npm ci
             npm run build -- --configuration production
 

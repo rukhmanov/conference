@@ -32,7 +32,7 @@ API: http://localhost:3000 (эндпоинт токенов: POST /livekit/token
 ## 3. Клиент (Ionic)
 
 ```bash
-cd client
+cd conference-client
 npm install
 npm start
 ```
@@ -42,6 +42,6 @@ npm start
 
 1. Запустить LiveKit (Docker или `livekit-server --dev`).
 2. Запустить бэкенд (`npm run start:dev` в `backend`).
-3. Запустить клиент (`npm start` в `client`).
+3. Запустить клиент конференции (`npm start` в `conference-client`).
 
 После этого видеокомнаты работают без сторонних облачных сервисов.

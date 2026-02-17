@@ -38,7 +38,7 @@ pm2 save
 pm2 startup
 
 echo "→ Client build..."
-cd "$DEPLOY_PATH/client"
+cd "$DEPLOY_PATH/conference-client"
 npm ci
 npm run build
 mkdir -p "$FRONTEND_DEST"

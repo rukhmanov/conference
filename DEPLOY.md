@@ -43,7 +43,7 @@ PM2 запускается через `backend/ecosystem.config.cjs` (рабоч
 
 ### Frontend: продакшен-URL
 
-Перед первым деплоем замените плейсхолдеры в **`client/src/environments/environment.prod.ts`** на реальные URL:
+Перед первым деплоем замените плейсхолдеры в **`conference-client/src/environments/environment.prod.ts`** на реальные URL:
 
 - `API_BASE` / `API_URL` — адрес бэкенда (для parsefal: `https://conference.parsefal.ru` и `/api` на том же домене). **Не оставляйте плейсхолдер** — иначе запросы (в т.ч. `POST /api/livekit/token`) пойдут не на ваш бэкенд.
 - `FRONTEND_ORIGIN` / `redirectUri.web` для Google и Yandex — URL фронтенда приложения (например `https://conference.parsefal.ru`, `https://conference.parsefal.ru/google-callback`, `https://conference.parsefal.ru/yandex-callback`).
@@ -144,7 +144,7 @@ docker compose up -d livekit
   - сделает `git pull`
   - установит зависимости и соберёт бэкенд, перезапустит его через PM2 (`chat-backend`)
   - установит зависимости и соберёт клиент (production)
-  - скопирует содержимое `client/www/` в `FRONTEND_DEST` (для conference.parsefal.ru)
+  - скопирует содержимое `conference-client/www/` в `FRONTEND_DEST` (для conference.parsefal.ru)
   - скопирует лендинг `scripts/landing-parsefal.html` в `/var/www/html/parsefal-landing/` (для parsefal.ru)
 
 - **Вручную на сервере** (если нужно обновиться без пуша):
@@ -156,7 +156,7 @@ git pull origin main
 cd backend && npm ci && npm run build
 pm2 reload ecosystem.config.cjs --update-env
 
-cd ../client && npm ci && npm run build
+cd ../conference-client && npm ci && npm run build
 mkdir -p /var/www/html/chat && cp -r www/* /var/www/html/chat/
 mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var/www/html/parsefal-landing/index.html
 ```
