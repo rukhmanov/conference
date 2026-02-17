@@ -32,7 +32,7 @@ export const guestGuard: CanActivateFn = () => {
   const localAuth = inject(LocalAuthService);
   const isAuth = authService.getCurrentUser() !== null || localAuth.getCurrentUser() !== null;
   if (isAuth) {
-    router.navigate(['/chats']);
+    router.navigate(['/tabs/chats']);
     return false;
   }
   return true;

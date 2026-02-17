@@ -32,8 +32,6 @@ type Tab = 'friends' | 'requests' | 'search';
     IonHeader,
     IonToolbar,
     IonTitle,
-    IonButtons,
-    IonBackButton,
     IonContent,
     IonSegment,
     IonSegmentButton,

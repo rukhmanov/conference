@@ -1,2 +1,64 @@
-// For information on how to create your own theme, please refer to:
-// https://ionicframework.com/docs/theming/
+// Telegram-like dark theme (CSS variables for Ionic)
+// See https://ionicframework.com/docs/theming/color-generator
+
+:root {
+  --tg-sidebar-bg: #2b2d31;
+  --tg-list-bg: #2b2d31;
+  --tg-chat-bg: #1e2022;
+  --tg-chat-bg-pattern: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.02) 0%, transparent 50%);
+  --tg-bubble-out: #c17f59;
+  --tg-bubble-out-text: #ffffff;
+  --tg-bubble-in: #2b2d31;
+  --tg-bubble-in-text: #e4e4e4;
+  --tg-accent: #5288c1;
+  --tg-accent-hover: #6b9ed4;
+  --tg-selected-bg: #3d5a80;
+  --tg-divider: rgba(255,255,255,0.06);
+  --tg-text-primary: #e4e4e4;
+  --tg-text-secondary: #8b8b8b;
+  --tg-input-bg: #2b2d31;
+  --ion-background-color: #1e2022;
+  --ion-background-color-rgb: 30, 32, 34;
+  --ion-text-color: #e4e4e4;
+  --ion-text-color-rgb: 228, 228, 228;
+  --ion-color-step-50: #232528;
+  --ion-color-step-100: #282a2e;
+  --ion-color-step-150: #2d2f33;
+  --ion-color-step-200: #323439;
+  --ion-color-step-250: #37393e;
+  --ion-color-step-300: #3c3e43;
+  --ion-color-step-350: #414348;
+  --ion-color-step-400: #46484d;
+  --ion-color-step-450: #4b4d52;
+  --ion-color-step-500: #505257;
+  --ion-color-step-550: #55575c;
+  --ion-color-step-600: #5a5c61;
+  --ion-color-step-650: #5f6166;
+  --ion-color-step-700: #64666b;
+  --ion-color-step-750: #696b70;
+  --ion-color-step-800: #6e7075;
+  --ion-color-step-850: #73757a;
+  --ion-color-step-900: #787a7f;
+  --ion-color-step-950: #7d7f84;
+  --ion-item-background: transparent;
+  --ion-toolbar-background: var(--tg-sidebar-bg);
+  --ion-toolbar-border-color: var(--tg-divider);
+  --ion-tab-bar-background: var(--tg-list-bg);
+  --ion-tab-bar-border-color: var(--tg-divider);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    // same as above — we force dark
+  }
+}
+
+.ios,
+.md {
+  --ion-background-color: #1e2022;
+  --ion-toolbar-background: #2b2d31;
+  --ion-toolbar-color: #e4e4e4;
+  --ion-tab-bar-background: #2b2d31;
+  --ion-tab-bar-color: #8b8b8b;
+  --ion-tab-bar-color-selected: #5288c1;
+}

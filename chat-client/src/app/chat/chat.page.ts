@@ -5,23 +5,29 @@ import {
   IonBackButton,
   IonButton,
   IonButtons,
-  IonContent,
-  IonFooter,
-  IonHeader,
   IonIcon,
-  IonInput,
-  IonItem,
-  IonLabel,
-  IonNote,
-  IonList,
   IonSpinner,
-  IonTitle,
-  IonToolbar,
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { sendOutline, videocamOutline } from 'ionicons/icons';
+import {
+  sendOutline,
+  videocamOutline,
+  searchOutline,
+  ellipsisHorizontalOutline,
+  attachOutline,
+  micOutline,
+  happyOutline,
+  checkmarkDoneOutline,
+} from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
 
 @Component({
   selector: 'app-chat',
@@ -30,18 +36,8 @@ import { ChatApiService } from '../services/chat-api.service';
   styleUrls: ['./chat.page.scss'],
   imports: [
     CommonModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
     IonButtons,
     IonBackButton,
-    IonContent,
-    IonList,
-    IonItem,
-    IonLabel,
-    IonNote,
-    IonFooter,
-    IonInput,
     IonButton,
     IonIcon,
     IonSpinner,
@@ -58,17 +54,29 @@ export class ChatPage {
   loading = signal(false);
   sending = signal(false);
   draft = signal('');
+  currentUserId = signal<string | null>(null);
 
-  messages = signal<
-    { id: string; senderId: string; content: string; createdAt: string }[]
-  >([]);
+  messages = signal<ChatMessage[]>([]);
 
   canSend = computed(() => !!this.draft().trim() && !this.sending());
 
   constructor() {
-    addIcons({ sendOutline, videocamOutline });
+    addIcons({
+      sendOutline,
+      videocamOutline,
+      searchOutline,
+      ellipsisHorizontalOutline,
+      attachOutline,
+      micOutline,
+      happyOutline,
+      checkmarkDoneOutline,
+    });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
+    this.api.getMe().subscribe({
+      next: (u) => this.currentUserId.set(u?.id ?? null),
+      error: () => {},
+    });
     this.load();
   }
 
@@ -92,6 +100,24 @@ export class ChatPage {
       error: () => this.messages.set([]),
       complete: () => this.loading.set(false),
     });
+  }
+
+  isMyMessage(m: ChatMessage): boolean {
+    return m.senderId === this.currentUserId();
+  }
+
+  formatTime(createdAt: string): string {
+    return new Date(createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  formatDateSeparator(createdAt: string): string {
+    const d = new Date(createdAt);
+    const now = new Date();
+    if (d.toDateString() === now.toDateString()) return 'Сегодня';
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (d.toDateString() === yesterday.toDateString()) return 'Вчера';
+    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
   async send() {
@@ -126,7 +152,6 @@ export class ChatPage {
   }
 
   back() {
-    this.router.navigate(['/chats']);
+    this.router.navigate(['/tabs/chats']);
   }
 }
-

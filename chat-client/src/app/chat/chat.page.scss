@@ -1,1 +1,167 @@
-/* Prefer Ionic defaults; keep minimal */
+// Telegram-style chat page (lives inside shell's right panel)
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.tg-chat-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--tg-chat-bg);
+}
+
+.tg-chat-header {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 8px 0 0;
+  border-bottom: 1px solid var(--tg-divider);
+  background: var(--tg-list-bg);
+  flex-shrink: 0;
+}
+
+.tg-back-btn {
+  margin-inline-end: 4px;
+}
+
+.tg-chat-title {
+  flex: 1;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--tg-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 8px;
+}
+
+.tg-chat-header ion-button {
+  --padding-start: 8px;
+  --padding-end: 8px;
+  margin: 0;
+  --color: var(--tg-text-primary);
+}
+
+.tg-chat-main {
+  flex: 1;
+  overflow: auto;
+  padding: 12px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.tg-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+}
+
+.tg-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: stretch;
+}
+
+.tg-msg-row {
+  display: flex;
+  max-width: 75%;
+}
+
+.tg-msg-row.tg-msg-out {
+  align-self: flex-end;
+}
+
+.tg-msg-row.tg-msg-in {
+  align-self: flex-start;
+}
+
+.tg-bubble {
+  padding: 8px 12px 6px;
+  border-radius: 12px;
+  position: relative;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+.tg-msg-out .tg-bubble {
+  background: var(--tg-bubble-out);
+  color: var(--tg-bubble-out-text);
+  border-bottom-right-radius: 4px;
+}
+
+.tg-msg-in .tg-bubble {
+  background: var(--tg-bubble-in);
+  color: var(--tg-bubble-in-text);
+  border-bottom-left-radius: 4px;
+}
+
+.tg-bubble-content {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  word-break: break-word;
+  white-space: pre-wrap;
+}
+
+.tg-bubble-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.6875rem;
+  opacity: 0.85;
+  margin-top: 2px;
+  margin-left: 4px;
+  float: right;
+}
+
+.tg-double-check {
+  font-size: 1rem;
+  margin-left: 2px;
+}
+
+.tg-chat-footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 12px;
+  border-top: 1px solid var(--tg-divider);
+  background: var(--tg-list-bg);
+  flex-shrink: 0;
+}
+
+.tg-footer-btn,
+.tg-send-btn {
+  --padding-start: 8px;
+  --padding-end: 8px;
+  margin: 0;
+  --color: var(--tg-text-secondary);
+}
+
+.tg-send-btn {
+  --color: var(--tg-accent);
+}
+
+.tg-send-btn[disabled] {
+  opacity: 0.5;
+}
+
+.tg-input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: none;
+  background: var(--tg-input-bg);
+  color: var(--tg-text-primary);
+  font-size: 0.9375rem;
+  outline: none;
+}
+
+.tg-input::placeholder {
+  color: var(--tg-text-secondary);
+}

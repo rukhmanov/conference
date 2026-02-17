@@ -1,0 +1,214 @@
+// Две панели: список чатов + область чата (вкладки в TabsPage)
+
+:host {
+  display: block;
+  height: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tg-layout {
+  display: flex;
+  height: 100%;
+  min-height: 100%;
+}
+
+.tg-list-panel {
+  width: 380px;
+  min-width: 280px;
+  max-width: 100%;
+  flex-shrink: 0;
+  background: var(--tg-list-bg);
+  border-right: 1px solid var(--tg-divider);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.tg-chat-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  background: var(--tg-chat-bg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.tg-chat-panel.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tg-chat-bg);
+}
+
+.tg-empty-state {
+  text-align: center;
+  color: var(--tg-text-secondary);
+  padding: 24px;
+}
+
+// Mobile: одна панель — список или чат
+@media (max-width: 900px) {
+  .tg-list-panel {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .tg-chat-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+  }
+
+  .tg-chat-panel.hidden-on-mobile {
+    display: none !important;
+  }
+
+  .tg-layout.with-chat-open .tg-list-panel {
+    display: none;
+  }
+
+  .tg-layout.with-chat-open .tg-chat-panel {
+    display: flex;
+  }
+}
+
+// List header and tabs
+.tg-list-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 8px 8px;
+  min-height: 56px;
+  border-bottom: 1px solid var(--tg-divider);
+  background: var(--tg-list-bg);
+}
+
+.tg-list-header ion-button {
+  --padding-start: 8px;
+  --padding-end: 8px;
+  margin: 0;
+}
+
+.tg-tabs {
+  flex: 1;
+  --background: transparent;
+  min-height: 36px;
+}
+
+.tg-tabs ion-segment-button {
+  --indicator-color: var(--tg-accent);
+  --color: var(--tg-text-secondary);
+  --color-checked: var(--tg-text-primary);
+  min-height: 36px;
+}
+
+.tg-search {
+  padding: 8px;
+  --background: var(--tg-input-bg);
+  --border-radius: 8px;
+}
+
+.tg-archive-row {
+  padding: 0 12px 8px;
+}
+
+.tg-archive-btn {
+  --color: var(--tg-accent);
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.tg-archive-btn ion-icon {
+  margin-inline-end: 6px;
+  vertical-align: middle;
+}
+
+.tg-list-scroll {
+  flex: 1;
+  overflow: auto;
+}
+
+.tg-chat-list {
+  background: transparent;
+  padding: 0;
+}
+
+.tg-chat-item {
+  --background: transparent;
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --min-height: 72px;
+  border-bottom: 1px solid var(--tg-divider);
+}
+
+.tg-chat-item.tg-selected {
+  --background: var(--tg-selected-bg);
+}
+
+.tg-chat-item ion-label {
+  margin-inline-end: 0;
+}
+
+.tg-avatar {
+  width: 48px;
+  height: 48px;
+  margin-inline-end: 12px;
+}
+
+.tg-avatar img,
+.tg-avatar ion-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.tg-avatar ion-icon {
+  font-size: 48px;
+  color: var(--tg-text-secondary);
+}
+
+.tg-chat-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tg-chat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.tg-chat-name {
+  font-weight: 600;
+  font-size: 1rem;
+  color: var(--tg-text-primary);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tg-chat-time {
+  font-size: 0.75rem;
+  color: var(--tg-text-secondary);
+  flex-shrink: 0;
+}
+
+.tg-chat-preview {
+  font-size: 0.875rem;
+  color: var(--tg-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+

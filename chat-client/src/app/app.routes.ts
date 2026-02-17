@@ -18,39 +18,39 @@ export const routes: Routes = [
     canActivate: [guestGuard],
   },
   {
-    path: 'chats',
-    loadComponent: () => import('./home/home.page').then((m) => m.HomePage),
+    path: 'tabs',
+    loadComponent: () => import('./tabs/tabs.page').then((m) => m.TabsPage),
     canActivate: [authGuard],
+    children: [
+      {
+        path: 'chats',
+        loadComponent: () => import('./chat-shell/chat-shell.component').then((m) => m.ChatShellComponent),
+        children: [
+          { path: ':conversationId', loadComponent: () => import('./chat/chat.page').then((m) => m.ChatPage) },
+        ],
+      },
+      {
+        path: 'friends',
+        loadComponent: () => import('./friends/friends.page').then((m) => m.FriendsPage),
+      },
+      {
+        path: 'groups',
+        loadComponent: () => import('./groups/groups.page').then((m) => m.GroupsPage),
+        pathMatch: 'full',
+      },
+      {
+        path: 'groups/:id',
+        loadComponent: () => import('./groups/group.page').then((m) => m.GroupPage),
+      },
+      {
+        path: 'settings',
+        loadComponent: () => import('./tabs/tabs-settings.page').then((m) => m.TabsSettingsPage),
+      },
+    ],
   },
-  {
-    path: 'chats/:conversationId',
-    loadComponent: () => import('./chat/chat.page').then((m) => m.ChatPage),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'friends',
-    loadComponent: () => import('./friends/friends.page').then((m) => m.FriendsPage),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'groups',
-    loadComponent: () => import('./groups/groups.page').then((m) => m.GroupsPage),
-    canActivate: [authGuard],
-    pathMatch: 'full',
-  },
-  {
-    path: 'groups/:id',
-    loadComponent: () => import('./groups/group.page').then((m) => m.GroupPage),
-    canActivate: [authGuard],
-  },
-  {
-    path: 'home',
-    redirectTo: 'chats',
-    pathMatch: 'full',
-  },
-  {
-    path: '',
-    redirectTo: 'chats',
-    pathMatch: 'full',
-  },
+  { path: 'chats', redirectTo: 'tabs/chats', pathMatch: 'full' },
+  { path: 'friends', redirectTo: 'tabs/friends', pathMatch: 'full' },
+  { path: 'groups', redirectTo: 'tabs/groups', pathMatch: 'full' },
+  { path: 'home', redirectTo: 'tabs/chats', pathMatch: 'full' },
+  { path: '', redirectTo: 'tabs/chats', pathMatch: 'full' },
 ];

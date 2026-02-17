@@ -1,0 +1,25 @@
+<!-- Telegram-style: vertical tab bar on desktop, bottom bar on mobile -->
+<div class="tabs-layout">
+  <nav class="tabs-bar" aria-label="Основные разделы">
+    <a routerLink="/tabs/chats" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="tab-btn" aria-label="Чаты">
+      <ion-icon name="chatbubble-outline"></ion-icon>
+      <span class="tab-label">Чаты</span>
+    </a>
+    <a routerLink="/tabs/friends" routerLinkActive="active" class="tab-btn" aria-label="Друзья">
+      <ion-icon name="people-outline"></ion-icon>
+      <span class="tab-label">Друзья</span>
+    </a>
+    <a routerLink="/tabs/groups" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="tab-btn" aria-label="Группы">
+      <ion-icon name="chatbubbles-outline"></ion-icon>
+      <span class="tab-label">Группы</span>
+    </a>
+    <div class="tabs-spacer"></div>
+    <a routerLink="/tabs/settings" routerLinkActive="active" class="tab-btn" aria-label="Настройки">
+      <ion-icon name="settings-outline"></ion-icon>
+      <span class="tab-label">Настройки</span>
+    </a>
+  </nav>
+  <main class="tabs-content">
+    <router-outlet></router-outlet>
+  </main>
+</div>
