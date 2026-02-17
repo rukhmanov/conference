@@ -13,23 +13,91 @@
       align-items: center;
       justify-content: center;
       font-family: system-ui, -apple-system, sans-serif;
-      background: #f4f5f8;
-      color: #1a1a1a;
+      background: #121212;
+      color: #e0e0e0;
     }
-    .box {
+    .container {
+      width: 100%;
+      max-width: 900px;
+      padding: 1.5rem;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2rem;
+      align-items: center;
+      justify-items: center;
+    }
+    @media (max-width: 600px) {
+      .container {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+      }
+    }
+    .card {
+      display: block;
+      width: 100%;
+      max-width: 280px;
+      border-radius: 24px;
+      overflow: hidden;
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .card:hover {
+      transform: scale(1.03);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);
+    }
+    .card:active {
+      transform: scale(0.98);
+    }
+    .card svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      vertical-align: middle;
+    }
+    .card-label {
+      display: block;
       text-align: center;
-      padding: 2rem;
+      margin-top: 0.75rem;
+      font-size: 1rem;
+      font-weight: 600;
+      color: #b0b0b0;
     }
-    h1 { font-size: 1.75rem; font-weight: 600; margin: 0 0 0.5rem; }
-    p { margin: 0; color: #666; }
-    a { color: #3880ff; text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    .card:hover .card-label {
+      color: #fff;
+    }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h1>Добро пожаловать на parsefal.ru</h1>
-    <p>Конференции и чат — на <a href="https://conference.parsefal.ru">conference.parsefal.ru</a></p>
+  <div class="container">
+    <a href="https://chat.parsefal.ru" class="card" aria-label="Чат — chat.parsefal.ru">
+      <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="chatGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#1E3A8A"/>
+            <stop offset="60%" stop-color="#1B3278"/>
+            <stop offset="100%" stop-color="#162A63"/>
+          </linearGradient>
+        </defs>
+        <rect width="100%" height="100%" rx="40" ry="40" fill="#F4BF2A"/>
+        <text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="Impact, Arial Black, sans-serif" font-size="340" font-weight="900" fill="url(#chatGrad)" stroke="#FFFFFF" stroke-width="18" paint-order="stroke fill">P</text>
+      </svg>
+      <span class="card-label">Чат</span>
+    </a>
+    <a href="https://conference.parsefal.ru" class="card" aria-label="Конференции — conference.parsefal.ru">
+      <svg viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="confGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#E67E22"/>
+            <stop offset="60%" stop-color="#C65F0E"/>
+            <stop offset="100%" stop-color="#8E3E00"/>
+          </linearGradient>
+        </defs>
+        <rect width="100%" height="100%" rx="40" ry="40" fill="#F4BF2A"/>
+        <text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="Impact, Arial Black, sans-serif" font-size="340" font-weight="900" fill="url(#confGrad)" stroke="#FFFFFF" stroke-width="18" paint-order="stroke fill">P</text>
+      </svg>
+      <span class="card-label">Конференции</span>
+    </a>
   </div>
 </body>
 </html>
