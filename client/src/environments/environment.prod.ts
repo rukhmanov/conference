@@ -1,6 +1,6 @@
-// Продакшен: приложение на conference.parsefal.ru, API на том же поддомене (/api/).
+// Продакшен: приложение на conference.parsefal.ru, API на chat.parsefal.ru (/api/).
 const FRONTEND_ORIGIN = 'https://conference.parsefal.ru';
-const API_BASE = FRONTEND_ORIGIN;
+const API_BASE = 'https://chat.parsefal.ru';
 const API_URL = `${API_BASE}/api`;
 
 export const environment = {

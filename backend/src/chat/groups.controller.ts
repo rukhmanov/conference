@@ -1,0 +1,84 @@
+import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
+import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
+import { GroupService } from './group.service';
+
+@Controller('groups')
+@UseGuards(JwtAuthGuard)
+export class GroupsController {
+  constructor(private readonly groups: GroupService) {}
+
+  @Get()
+  async list(@Req() req: Request & { user: JwtPayload }) {
+    const rows = await this.groups.listMyGroups(req.user.sub);
+    return rows.map((g) => ({
+      id: g.id,
+      name: g.name,
+      avatarUrl: g.avatarUrl,
+      createdById: g.createdById,
+      createdAt: g.createdAt,
+      updatedAt: g.updatedAt,
+    }));
+  }
+
+  @Post()
+  async create(
+    @Req() req: Request & { user: JwtPayload },
+    @Body() body: { name?: string; memberIds?: string[] },
+  ) {
+    const { group, conversation } = await this.groups.createGroup(
+      req.user.sub,
+      body?.name ?? '',
+      body?.memberIds ?? [],
+    );
+    return {
+      group: { id: group.id, name: group.name, avatarUrl: group.avatarUrl },
+      conversationId: conversation.id,
+    };
+  }
+
+  @Get(':id')
+  async get(@Req() req: Request & { user: JwtPayload }, @Param('id') id: string) {
+    const { group, members, users, conversationId } = await this.groups.getGroup(id, req.user.sub);
+    const userById = new Map(users.map((u) => [u.id, u]));
+    return {
+      id: group.id,
+      name: group.name,
+      avatarUrl: group.avatarUrl,
+      createdById: group.createdById,
+      conversationId,
+      members: members.map((m) => ({
+        userId: m.userId,
+        role: m.role,
+        joinedAt: m.joinedAt,
+        user: (() => {
+          const u = userById.get(m.userId);
+          return u
+            ? { id: u.id, email: u.email, displayName: u.displayName, avatarUrl: u.avatarUrl }
+            : null;
+        })(),
+      })),
+    };
+  }
+
+  @Post(':id/members')
+  async addMember(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { userId?: string },
+  ) {
+    await this.groups.addMember(id, req.user.sub, body?.userId ?? '');
+    return { ok: true };
+  }
+
+  @Delete(':id/members/:userId')
+  async removeMember(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('id') id: string,
+    @Param('userId') userId: string,
+  ) {
+    await this.groups.removeMember(id, req.user.sub, userId);
+    return { ok: true };
+  }
+}
+

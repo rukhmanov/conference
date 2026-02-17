@@ -1,0 +1,56 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/chats"></ion-back-button>
+    </ion-buttons>
+    <ion-title>Группы</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+  <ion-list>
+    <ion-item>
+      <ion-input
+        label="Название группы"
+        labelPlacement="stacked"
+        placeholder="Например: Команда"
+        [value]="creatingName()"
+        (ionInput)="creatingName.set(($any($event).detail?.value ?? '') + '')"
+      ></ion-input>
+      <ion-button slot="end" (click)="create()" [disabled]="!creatingName().trim()">
+        <ion-icon name="add-outline"></ion-icon>
+      </ion-button>
+    </ion-item>
+
+    @if (friends().length) {
+      <ion-item lines="full">
+        <ion-label><strong>Участники (из друзей)</strong></ion-label>
+      </ion-item>
+      @for (u of friends(); track u.id) {
+        <ion-item>
+          <ion-checkbox
+            slot="start"
+            [checked]="selectedMemberIds().has(u.id)"
+            (ionChange)="toggleMember(u.id, $any($event).detail.checked)"
+          ></ion-checkbox>
+          <ion-label>
+            <strong>{{ u.displayName }}</strong>
+            <div>{{ u.email }}</div>
+          </ion-label>
+        </ion-item>
+      }
+    }
+  </ion-list>
+
+  <ion-list>
+    <ion-item lines="full">
+      <ion-label><strong>Мои группы</strong></ion-label>
+    </ion-item>
+    @for (g of groups(); track g.id) {
+      <ion-item button detail (click)="openGroup(g.id)">
+        <ion-label>{{ g.name }}</ion-label>
+      </ion-item>
+    }
+  </ion-list>
+</ion-content>
+

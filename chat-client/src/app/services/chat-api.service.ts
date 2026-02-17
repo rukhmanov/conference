@@ -1,0 +1,124 @@
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../../environments/environment';
+
+export interface ApiUser {
+  id: string;
+  email: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
+export interface ConversationListItem {
+  id: string;
+  type: 'direct' | 'group';
+  title: string;
+  avatarUrl: string | null;
+  otherUserId?: string | null;
+  groupId?: string | null;
+  lastMessage?: { id: string; content: string; createdAt: string; senderId: string } | null;
+  updatedAt: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class ChatApiService {
+  private api = environment.apiUrl;
+
+  constructor(private http: HttpClient) {}
+
+  syncMe() {
+    return this.http.post<ApiUser & { createdAt: string; updatedAt: string }>(`${this.api}/users/sync`, {});
+  }
+
+  getMe() {
+    return this.http.get<(ApiUser & { createdAt: string; updatedAt: string }) | null>(`${this.api}/users/me`);
+  }
+
+  searchUsers(q: string) {
+    return this.http.get<ApiUser[]>(`${this.api}/users/search`, { params: { q } });
+  }
+
+  listFriends() {
+    return this.http.get<ApiUser[]>(`${this.api}/friends`);
+  }
+
+  listFriendRequests() {
+    return this.http.get<{ friendshipId: string; from: ApiUser }[]>(`${this.api}/friends/requests`);
+  }
+
+  requestFriend(friendId: string) {
+    return this.http.post<{ id: string; status: string }>(`${this.api}/friends/request`, { friendId });
+  }
+
+  acceptFriend(friendId: string) {
+    return this.http.post<{ id: string; status: string }>(`${this.api}/friends/accept`, { friendId });
+  }
+
+  listGroups() {
+    return this.http.get<{ id: string; name: string; avatarUrl: string | null }[]>(`${this.api}/groups`);
+  }
+
+  createGroup(payload: { name: string; memberIds: string[] }) {
+    return this.http.post<{ group: { id: string; name: string; avatarUrl: string | null }; conversationId: string }>(
+      `${this.api}/groups`,
+      payload,
+    );
+  }
+
+  getGroup(id: string) {
+    return this.http.get<{
+      id: string;
+      name: string;
+      avatarUrl: string | null;
+      createdById: string;
+      conversationId: string | null;
+      members: { userId: string; role: string; joinedAt: string; user: ApiUser | null }[];
+    }>(`${this.api}/groups/${id}`);
+  }
+
+  addGroupMember(groupId: string, userId: string) {
+    return this.http.post<{ ok: true }>(`${this.api}/groups/${groupId}/members`, { userId });
+  }
+
+  removeGroupMember(groupId: string, userId: string) {
+    return this.http.delete<{ ok: true }>(`${this.api}/groups/${groupId}/members/${userId}`);
+  }
+
+  listConversations() {
+    return this.http.get<ConversationListItem[]>(`${this.api}/conversations`);
+  }
+
+  createDirectConversation(otherUserId: string) {
+    return this.http.post<{ id: string }>(`${this.api}/conversations/direct`, { otherUserId });
+  }
+
+  getConversation(id: string) {
+    return this.http.get(`${this.api}/conversations/${id}`);
+  }
+
+  listMessages(conversationId: string, params?: { before?: string; limit?: number }) {
+    return this.http.get<
+      { id: string; conversationId: string; senderId: string; content: string; createdAt: string }[]
+    >(`${this.api}/conversations/${conversationId}/messages`, {
+      params: {
+        ...(params?.before ? { before: params.before } : {}),
+        ...(params?.limit ? { limit: String(params.limit) } : {}),
+      },
+    });
+  }
+
+  sendMessage(conversationId: string, content: string) {
+    return this.http.post<{ id: string; conversationId: string; senderId: string; content: string; createdAt: string }>(
+      `${this.api}/conversations/${conversationId}/messages`,
+      { content },
+    );
+  }
+
+  createRoomLink(conversationId: string) {
+    return this.http.post<{ roomName: string; joinUrl: string; expiresAt: string }>(
+      `${this.api}/conversations/${conversationId}/room`,
+      {},
+    );
+  }
+}
+

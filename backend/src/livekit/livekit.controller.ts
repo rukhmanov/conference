@@ -8,13 +8,21 @@ import {
   Logger,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { LivekitService } from './livekit.service';
+import { VideoRoomJoinToken } from '../chat/entities/video-room-join-token.entity';
+import { User } from '../chat/entities/user.entity';
 
 class TokenDto {
   roomName: string;
   participantIdentity?: string;
   participantName?: string;
+}
+
+class TokenByJoinDto {
+  joinToken: string;
 }
 
 interface JwtPayload {
@@ -32,6 +40,10 @@ export class LivekitController {
   constructor(
     private readonly livekit: LivekitService,
     private readonly jwtService: JwtService,
+    @InjectRepository(VideoRoomJoinToken)
+    private readonly joinRepo: Repository<VideoRoomJoinToken>,
+    @InjectRepository(User)
+    private readonly userRepo: Repository<User>,
   ) {}
 
   @Post('token')
@@ -98,6 +110,58 @@ export class LivekitController {
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       this.logger.error('LiveKit token error', err instanceof Error ? err.stack : String(err));
+      throw new InternalServerErrorException(
+        'Не удалось выдать токен для комнаты. Проверьте настройки сервера.',
+      );
+    }
+  }
+
+  /**
+   * Выдаёт LiveKit token по одноразовому joinToken (без JWT).
+   * joinToken создаётся при переходе из чата на отдельный домен конференции.
+   */
+  @Post('token-by-join')
+  async tokenByJoin(
+    @Body() dto: TokenByJoinDto,
+    @Headers('host') hostHeader?: string,
+  ): Promise<{ token: string; serverUrl: string }> {
+    const resolveServerUrl = (): string => {
+      let url = this.livekit.clientServerUrl;
+      const host = hostHeader?.replace(/:443$/, '');
+      if (url.includes('localhost') && host && !host.startsWith('localhost')) {
+        url = `wss://${host}`;
+        this.logger.warn(
+          `LIVEKIT_URL указывает на localhost; для клиента подставлен wss://${host}. SDK сам добавит путь /rtc. Задайте LIVEKIT_URL=wss://conference.parsefal.ru в .env.`,
+        );
+      }
+      return url;
+    };
+
+    try {
+      const joinToken = dto?.joinToken?.trim();
+      if (!joinToken) throw new BadRequestException('joinToken is required');
+
+      const record = await this.joinRepo.findOne({ where: { token: joinToken } });
+      if (!record) throw new BadRequestException('joinToken is invalid');
+      if (record.expiresAt.getTime() <= Date.now()) {
+        await this.joinRepo.delete({ id: record.id });
+        throw new BadRequestException('joinToken expired');
+      }
+
+      // одноразовый: инвалидируем сразу
+      await this.joinRepo.delete({ id: record.id });
+
+      const user = await this.userRepo.findOne({ where: { id: record.userId } });
+      const name = user?.displayName || user?.email?.split('@')[0] || record.userId;
+      const token = await this.livekit.createToken({
+        roomName: record.roomName,
+        participantIdentity: record.userId,
+        participantName: name,
+      });
+      return { token, serverUrl: resolveServerUrl() };
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      this.logger.error('LiveKit token-by-join error', err instanceof Error ? err.stack : String(err));
       throw new InternalServerErrorException(
         'Не удалось выдать токен для комнаты. Проверьте настройки сервера.',
       );

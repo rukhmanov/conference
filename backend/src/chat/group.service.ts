@@ -1,0 +1,155 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { Group } from './entities/group.entity';
+import { GroupMember } from './entities/group-member.entity';
+import { User } from './entities/user.entity';
+import { Conversation } from './entities/conversation.entity';
+import { ConversationParticipant } from './entities/conversation-participant.entity';
+
+@Injectable()
+export class GroupService {
+  constructor(
+    @InjectRepository(Group) private readonly groupRepo: Repository<Group>,
+    @InjectRepository(GroupMember) private readonly memberRepo: Repository<GroupMember>,
+    @InjectRepository(User) private readonly userRepo: Repository<User>,
+    @InjectRepository(Conversation) private readonly convoRepo: Repository<Conversation>,
+    @InjectRepository(ConversationParticipant)
+    private readonly convoPartRepo: Repository<ConversationParticipant>,
+  ) {}
+
+  async listMyGroups(userId: string): Promise<Group[]> {
+    const rows = await this.memberRepo.find({
+      where: { userId },
+      order: { joinedAt: 'DESC' },
+      take: 200,
+    });
+    const ids = rows.map((r) => r.groupId);
+    if (!ids.length) return [];
+    return this.groupRepo.findBy({ id: In(ids) });
+  }
+
+  private async ensureMember(groupId: string, userId: string): Promise<GroupMember> {
+    const m = await this.memberRepo.findOne({ where: { groupId, userId } });
+    if (!m) throw new ForbiddenException('Not a member');
+    return m;
+  }
+
+  private async ensureAdmin(groupId: string, userId: string): Promise<void> {
+    const m = await this.ensureMember(groupId, userId);
+    if (m.role !== 'admin') throw new ForbiddenException('Admin role required');
+  }
+
+  async getGroup(
+    groupId: string,
+    userId: string,
+  ): Promise<{ group: Group; members: GroupMember[]; users: User[]; conversationId: string | null }> {
+    await this.ensureMember(groupId, userId);
+    const group = await this.groupRepo.findOne({ where: { id: groupId } });
+    if (!group) throw new NotFoundException('Group not found');
+    const members = await this.memberRepo.find({ where: { groupId } });
+    const userIds = members.map((m) => m.userId);
+    const users = userIds.length ? await this.userRepo.findBy({ id: In(userIds) }) : [];
+    const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId } });
+    return { group, members, users, conversationId: convo?.id ?? null };
+  }
+
+  async createGroup(
+    createdById: string,
+    name: string,
+    memberIds?: string[],
+  ): Promise<{ group: Group; conversation: Conversation }> {
+    const title = name?.trim();
+    if (!title) throw new BadRequestException('name is required');
+
+    const uniqueMemberIds = Array.from(
+      new Set([createdById, ...(memberIds ?? []).map((x) => x.trim()).filter(Boolean)]),
+    );
+
+    const usersCount = await this.userRepo.count({ where: { id: In(uniqueMemberIds) } });
+    if (usersCount !== uniqueMemberIds.length) {
+      throw new BadRequestException('Some users do not exist (sync users first)');
+    }
+
+    const group = await this.groupRepo.save(
+      this.groupRepo.create({
+        name: title,
+        avatarUrl: null,
+        createdById,
+      }),
+    );
+
+    await this.memberRepo.save(
+      uniqueMemberIds.map((uid) =>
+        this.memberRepo.create({
+          groupId: group.id,
+          userId: uid,
+          role: uid === createdById ? 'admin' : 'member',
+        }),
+      ),
+    );
+
+    const conversation = await this.convoRepo.save(
+      this.convoRepo.create({
+        type: 'group',
+        groupId: group.id,
+        userAId: null,
+        userBId: null,
+      }),
+    );
+
+    await this.convoPartRepo.save(
+      uniqueMemberIds.map((uid) =>
+        this.convoPartRepo.create({
+          conversationId: conversation.id,
+          userId: uid,
+          lastReadAt: null,
+        }),
+      ),
+    );
+
+    return { group, conversation };
+  }
+
+  async addMember(groupId: string, currentUserId: string, newUserId: string): Promise<void> {
+    await this.ensureAdmin(groupId, currentUserId);
+    const uid = newUserId?.trim();
+    if (!uid) throw new BadRequestException('userId is required');
+    const exists = await this.userRepo.exist({ where: { id: uid } });
+    if (!exists) throw new NotFoundException('User not found');
+
+    await this.memberRepo.save(
+      this.memberRepo.create({ groupId, userId: uid, role: 'member' }),
+    );
+
+    const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId } });
+    if (convo) {
+      await this.convoPartRepo.save(
+        this.convoPartRepo.create({ conversationId: convo.id, userId: uid, lastReadAt: null }),
+      );
+    }
+  }
+
+  async removeMember(groupId: string, currentUserId: string, targetUserId: string): Promise<void> {
+    const target = targetUserId?.trim();
+    if (!target) throw new BadRequestException('userId is required');
+
+    if (target !== currentUserId) {
+      await this.ensureAdmin(groupId, currentUserId);
+    } else {
+      await this.ensureMember(groupId, currentUserId);
+    }
+
+    await this.memberRepo.delete({ groupId, userId: target });
+    const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId } });
+    if (convo) {
+      await this.convoPartRepo.delete({ conversationId: convo.id, userId: target });
+    }
+  }
+}
+

@@ -35,4 +35,17 @@ export class LivekitService {
       { headers: Object.keys(headers).length ? headers : undefined }
     );
   }
+
+  /**
+   * Запрашивает токен по одноразовому joinToken (без JWT).
+   * Используется при переходе из чата на другой домен конференции.
+   */
+  getTokenByJoinToken(joinToken: string) {
+    const headers: Record<string, string> = { 'X-Skip-Auth': 'true' };
+    return this.http.post<TokenResponse>(
+      `${this.api}/livekit/token-by-join`,
+      { joinToken },
+      { headers }
+    );
+  }
 }

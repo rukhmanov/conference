@@ -1,0 +1,41 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-title>Чаты</ion-title>
+    <ion-buttons slot="end">
+      <ion-button fill="clear" [routerLink]="['/friends']" aria-label="Друзья">
+        <ion-icon name="people-outline"></ion-icon>
+      </ion-button>
+      <ion-button fill="clear" [routerLink]="['/groups']" aria-label="Группы">
+        <ion-icon name="chatbubbles-outline"></ion-icon>
+      </ion-button>
+      <app-header-user-menu></app-header-user-menu>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+  <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
+    <ion-refresher-content pullingIcon="refresh-outline"></ion-refresher-content>
+  </ion-refresher>
+
+  <ion-list>
+    @for (c of conversations(); track c.id) {
+      <ion-item button detail (click)="openChat(c.id)">
+        <ion-avatar slot="start">
+          @if (c.avatarUrl) {
+            <img [src]="c.avatarUrl" [alt]="c.title" referrerpolicy="no-referrer" />
+          } @else {
+            <ion-icon name="person-circle-outline"></ion-icon>
+          }
+        </ion-avatar>
+        <ion-label>
+          <div style="display:flex; gap:8px; align-items:baseline; justify-content:space-between;">
+            <strong>{{ c.title }}</strong>
+            <ion-note>{{ c.lastMessage?.createdAt ? (c.lastMessage!.createdAt | date:'shortTime') : '' }}</ion-note>
+          </div>
+          <ion-note>{{ c.lastMessage?.content ?? '' }}</ion-note>
+        </ion-label>
+      </ion-item>
+    }
+  </ion-list>
+</ion-content>

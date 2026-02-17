@@ -98,6 +98,8 @@ export class RoomPage implements OnDestroy {
   room = signal<Room | null>(null);
   roomName = '';
   participantName = '';
+  /** Одноразовый токен для входа (когда пришли из чата на другой домен) */
+  joinToken: string | null = null;
   joined = signal(false);
   connecting = signal(false);
   error = signal<string | null>(null);
@@ -252,6 +254,7 @@ export class RoomPage implements OnDestroy {
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('roomId');
     if (id) this.roomName = id;
+    this.joinToken = this.route.snapshot.queryParamMap.get('joinToken');
     const displayName = this.currentUserService.getDisplayName();
     this.participantName = displayName || 'Аноним';
     if (this.isAuthenticated()) {
@@ -344,11 +347,22 @@ export class RoomPage implements OnDestroy {
       const videoTrack = stream.getVideoTracks()[0] ?? null;
       const audioTrack = stream.getAudioTracks()[0] ?? null;
 
-      const res = await firstValueFrom(
-        this.livekit.getToken(room, identity, name, {
-          skipAuth: !this.currentUserService.hasUser(),
-        })
-      );
+      let res: { token: string; serverUrl: string } | null = null;
+      if (this.joinToken) {
+        try {
+          res = await firstValueFrom(this.livekit.getTokenByJoinToken(this.joinToken));
+        } catch {
+          // joinToken одноразовый — если он протух/уже использован, дадим возможность войти как гость
+          this.joinToken = null;
+        }
+      }
+      if (!res) {
+        res = await firstValueFrom(
+          this.livekit.getToken(room, identity, name, {
+            skipAuth: !this.currentUserService.hasUser(),
+          })
+        );
+      }
       if (!res) throw new Error('No token');
       const r = new Room();
       this.room.set(r);

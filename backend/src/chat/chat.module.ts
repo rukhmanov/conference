@@ -1,0 +1,50 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from '../auth/auth.module';
+import { User } from './entities/user.entity';
+import { Friendship } from './entities/friendship.entity';
+import { Group } from './entities/group.entity';
+import { GroupMember } from './entities/group-member.entity';
+import { Conversation } from './entities/conversation.entity';
+import { ConversationParticipant } from './entities/conversation-participant.entity';
+import { Message } from './entities/message.entity';
+import { VideoRoom } from './entities/video-room.entity';
+import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
+import { UserService } from './user.service';
+import { UsersController } from './users.controller';
+import { FriendshipService } from './friendship.service';
+import { FriendsController } from './friends.controller';
+import { GroupService } from './group.service';
+import { GroupsController } from './groups.controller';
+import { ConversationService } from './conversation.service';
+import { ConversationsController } from './conversations.controller';
+import { MessageService } from './message.service';
+import { RoomLinkService } from './room-link.service';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([
+      User,
+      Friendship,
+      Group,
+      GroupMember,
+      Conversation,
+      ConversationParticipant,
+      Message,
+      VideoRoom,
+      VideoRoomJoinToken,
+    ]),
+    AuthModule,
+  ],
+  controllers: [UsersController, FriendsController, GroupsController, ConversationsController],
+  providers: [
+    UserService,
+    FriendshipService,
+    GroupService,
+    ConversationService,
+    MessageService,
+    RoomLinkService,
+  ],
+  exports: [UserService],
+})
+export class ChatModule {}

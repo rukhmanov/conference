@@ -1,0 +1,36 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/groups"></ion-back-button>
+    </ion-buttons>
+    <ion-title>{{ group()?.name ?? 'Группа' }}</ion-title>
+    <ion-buttons slot="end">
+      <ion-button fill="clear" (click)="openChat()" [disabled]="!group()?.conversationId" aria-label="Открыть чат">
+        <ion-icon name="chatbubble-outline"></ion-icon>
+      </ion-button>
+      <ion-button fill="clear" (click)="startVideo()" [disabled]="!group()?.conversationId" aria-label="Видеоконференция">
+        <ion-icon name="videocam-outline"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true">
+  @if (loading()) {
+    <div style="padding: 16px; display:flex; justify-content:center;">
+      <ion-spinner></ion-spinner>
+    </div>
+  }
+  <ion-list>
+    @for (m of (group()?.members ?? []); track m.userId) {
+      <ion-item>
+        <ion-label>
+          <strong>{{ m.user?.displayName ?? m.userId }}</strong>
+          <div>{{ m.user?.email ?? '' }}</div>
+        </ion-label>
+        <ion-label slot="end">{{ m.role }}</ion-label>
+      </ion-item>
+    }
+  </ion-list>
+</ion-content>
+

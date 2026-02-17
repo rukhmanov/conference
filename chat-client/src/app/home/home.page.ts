@@ -1,0 +1,76 @@
+import { Component, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import {
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonContent,
+  IonButtons,
+  IonIcon,
+  IonItem,
+  IonList,
+  IonLabel,
+  IonNote,
+  IonAvatar,
+  IonButton,
+  IonRefresher,
+  IonRefresherContent,
+} from '@ionic/angular/standalone';
+import { HeaderUserMenuComponent } from '../shared/header-user-menu/header-user-menu.component';
+import { Router, RouterLink } from '@angular/router';
+import { addIcons } from 'ionicons';
+import { peopleOutline, chatbubblesOutline, personCircleOutline, refreshOutline } from 'ionicons/icons';
+import { ChatApiService, ConversationListItem } from '../services/chat-api.service';
+
+@Component({
+  selector: 'app-home',
+  templateUrl: 'home.page.html',
+  styleUrls: ['home.page.scss'],
+  imports: [
+    CommonModule,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
+    IonContent,
+    IonButton,
+    IonIcon,
+    IonItem,
+    IonList,
+    IonLabel,
+    IonNote,
+    IonAvatar,
+    IonRefresher,
+    IonRefresherContent,
+    HeaderUserMenuComponent,
+    RouterLink,
+  ],
+})
+export class HomePage {
+  private api = inject(ChatApiService);
+  private router = inject(Router);
+
+  loading = signal(false);
+  conversations = signal<ConversationListItem[]>([]);
+
+  constructor() {
+    addIcons({ peopleOutline, chatbubblesOutline, personCircleOutline, refreshOutline });
+    this.refresh();
+  }
+
+  refresh(ev?: CustomEvent) {
+    this.loading.set(true);
+    this.api.listConversations().subscribe({
+      next: (rows) => this.conversations.set(rows ?? []),
+      error: () => this.conversations.set([]),
+      complete: () => {
+        this.loading.set(false);
+        (ev?.target as { complete?: () => void } | undefined)?.complete?.();
+      },
+    });
+  }
+
+  openChat(id: string) {
+    this.router.navigate(['/chats', id]);
+  }
+}

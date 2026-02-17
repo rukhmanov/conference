@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { LivekitController } from './livekit.controller';
 import { LivekitService } from './livekit.service';
+import { VideoRoomJoinToken } from '../chat/entities/video-room-join-token.entity';
+import { User } from '../chat/entities/user.entity';
 
 @Module({
   imports: [
@@ -19,6 +22,7 @@ import { LivekitService } from './livekit.service';
       },
       inject: [ConfigService],
     }),
+    TypeOrmModule.forFeature([VideoRoomJoinToken, User]),
   ],
   controllers: [LivekitController],
   providers: [LivekitService],
