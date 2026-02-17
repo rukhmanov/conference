@@ -1,8 +1,5 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
-    <ion-buttons slot="start">
-      <img src="assets/images/conference1.svg" alt="Конференция" class="toolbar-logo-large" />
-    </ion-buttons>
     <ion-title>Видеоконференция</ion-title>
     <ion-buttons slot="end">
       <app-header-user-menu></app-header-user-menu>
@@ -20,13 +17,8 @@
     </ion-button>
     <div class="join-inline">
       <ion-item lines="none">
-        <ion-input
-          label="Название или id комнаты"
-          labelPlacement="stacked"
-          [(ngModel)]="roomIdInput"
-          placeholder="Введите id комнаты из ссылки"
-          (keyup.enter)="joinByRoomId()"
-        ></ion-input>
+        <ion-input label="Название или id комнаты" labelPlacement="stacked" [(ngModel)]="roomIdInput"
+          placeholder="Введите id комнаты из ссылки" (keyup.enter)="joinByRoomId()"></ion-input>
       </ion-item>
       <ion-button expand="block" fill="outline" (click)="joinByRoomId()" [disabled]="!roomIdInput.trim()">
         Присоединиться

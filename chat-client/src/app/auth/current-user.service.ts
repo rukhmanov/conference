@@ -23,6 +23,19 @@ export class CurrentUserService {
     map(([oauthUser, localUser]) => this.toCurrentUserInfo(oauthUser, localUser))
   );
 
+  /** Способ входа: «Яндекс», «Google» или «Email и пароль». Сначала проверяем OAuth. */
+  loginMethodLabel$: Observable<string> = combineLatest([
+    this.authService.user$,
+    this.localAuth.currentUser$,
+  ]).pipe(
+    map(([oauth, local]) => {
+      if (oauth?.provider === 'yandex') return 'Яндекс';
+      if (oauth?.provider === 'google') return 'Google';
+      if (local) return 'Email и пароль';
+      return '';
+    })
+  );
+
   private toCurrentUserInfo(oauthUser: AuthUser | null, localUser: LocalUser | null): CurrentUserInfo | null {
     if (localUser) {
       return {

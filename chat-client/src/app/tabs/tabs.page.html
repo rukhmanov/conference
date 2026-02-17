@@ -1,10 +1,8 @@
 <!-- Telegram-style: vertical tab bar on desktop, bottom bar on mobile -->
 <div class="tabs-layout">
   <nav class="tabs-bar" aria-label="Основные разделы">
-    <div class="tab-logo">
-      <img src="assets/images/chat2.svg" alt="Чат" />
-    </div>
-    <a routerLink="/tabs/chats" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="tab-btn" aria-label="Чаты">
+    <a routerLink="/tabs/chats" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="tab-btn"
+      aria-label="Чаты">
       <ion-icon name="chatbubble-outline"></ion-icon>
       <span class="tab-label">Чаты</span>
     </a>
@@ -12,7 +10,8 @@
       <ion-icon name="people-outline"></ion-icon>
       <span class="tab-label">Друзья</span>
     </a>
-    <a routerLink="/tabs/groups" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="tab-btn" aria-label="Группы">
+    <a routerLink="/tabs/groups" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="tab-btn"
+      aria-label="Группы">
       <ion-icon name="chatbubbles-outline"></ion-icon>
       <span class="tab-label">Группы</span>
     </a>

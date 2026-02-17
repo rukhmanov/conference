@@ -26,6 +26,7 @@ import { logOutOutline, personCircleOutline } from 'ionicons/icons';
 export class TabsSettingsPage {
   private currentUser = inject(CurrentUserService);
   currentUser$ = this.currentUser.currentUser$;
+  loginMethodLabel$ = this.currentUser.loginMethodLabel$;
 
   constructor() {
     addIcons({ logOutOutline, personCircleOutline });

@@ -118,11 +118,17 @@ export class LocalAuthService {
     if (!token) return null;
     try {
       const user = await firstValueFrom(
-        this.http.get<User>(`${environment.authApiUrl}/auth/me`)
+        this.http.get<User & { authProvider?: string }>(`${environment.authApiUrl}/auth/me`)
       );
       if (user) {
-        this.setCurrentUserFromResponse(user);
-        return user;
+        // Храним в LocalAuth только пользователей, вошедших по email (не Google/Яндекс)
+        if (user.authProvider === 'local') {
+          this.setCurrentUserFromResponse(user);
+          return user;
+        }
+        this.currentUserSubject.next(null);
+        localStorage.removeItem('current_user');
+        return null;
       }
     } catch {
       this.logout();
@@ -141,7 +147,12 @@ export class LocalAuthService {
     const storedToken = localStorage.getItem('auth_token');
     if (storedUser && storedToken) {
       try {
-        this.currentUserSubject.next(JSON.parse(storedUser));
+        const parsed = JSON.parse(storedUser) as User & { authProvider?: string };
+        if (parsed.authProvider && parsed.authProvider !== 'local') {
+          localStorage.removeItem('current_user');
+          return;
+        }
+        this.currentUserSubject.next(parsed);
       } catch {
         this.logout();
       }

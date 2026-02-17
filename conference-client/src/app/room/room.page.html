@@ -4,7 +4,6 @@
       <ion-button [routerLink]="['/home']" fill="clear" aria-label="На главную">
         <ion-icon name="arrow-back-outline"></ion-icon>
       </ion-button>
-      <img src="assets/images/conference1.svg" alt="" class="toolbar-logo-large" />
     </ion-buttons>
     <ion-title>{{ joined() ? (roomName || 'Комната') : 'Войти в комнату' }}</ion-title>
     <ion-buttons slot="end">
@@ -15,216 +14,177 @@
 
 <ion-content [fullscreen]="true">
   @if (!joined()) {
-    <ion-list class="join-form ion-padding">
-      <ion-item>
-        <ion-input
-          label="Название комнаты"
-          labelPlacement="stacked"
-          [(ngModel)]="roomName"
-          placeholder="Или перейдите по ссылке с id комнаты"
-        ></ion-input>
-      </ion-item>
-      <ion-item>
-        <ion-input
-          label="Ваше имя"
-          labelPlacement="stacked"
-          [(ngModel)]="participantName"
-          placeholder="Как к вам обращаться"
-        ></ion-input>
-      </ion-item>
-      <ion-item>
-        <ion-label>Микрофон включён</ion-label>
-        <ion-toggle [checked]="startWithMicOn()" (ionChange)="startWithMicOn.set($any($event).detail.checked); saveMediaPrefs()"></ion-toggle>
-      </ion-item>
-      <ion-item>
-        <ion-label>Камера включена</ion-label>
-        <ion-toggle [checked]="startWithCameraOn()" (ionChange)="startWithCameraOn.set($any($event).detail.checked); saveMediaPrefs()"></ion-toggle>
-      </ion-item>
-      @if (error()) {
-        <ion-item lines="none">
-          <ion-label color="danger">{{ error() }}</ion-label>
-        </ion-item>
-      }
-      @if (permissionDenied()) {
-        <ion-item lines="none" class="permission-denied-help">
-          <div class="permission-help-content">
-            <p class="ion-text-center">Откройте настройки сайта (значок замка или камеры слева от адреса) и включите «Камера» и «Микрофон»:</p>
-            <img src="assets/images/videoaccess.jpg" alt="Настройки сайта: Камера и Микрофон нужно переключить в положение Включено" class="permission-help-image" />
-            <ion-note class="ion-padding-bottom">После того как разрешите доступ, нажмите кнопку ниже.</ion-note>
-          </div>
-        </ion-item>
-      }
-      <ion-item lines="none">
-        <ion-button expand="block" [fill]="permissionDenied() ? 'outline' : 'solid'" (click)="join()" [disabled]="connecting()">
-          {{ connecting() ? 'Подключение…' : (permissionDenied() ? 'Повторить' : 'Присоединиться') }}
-        </ion-button>
-      </ion-item>
-    </ion-list>
+  <ion-list class="join-form ion-padding">
+    <ion-item>
+      <ion-input label="Название комнаты" labelPlacement="stacked" [(ngModel)]="roomName"
+        placeholder="Или перейдите по ссылке с id комнаты"></ion-input>
+    </ion-item>
+    <ion-item>
+      <ion-input label="Ваше имя" labelPlacement="stacked" [(ngModel)]="participantName"
+        placeholder="Как к вам обращаться"></ion-input>
+    </ion-item>
+    <ion-item>
+      <ion-label>Микрофон включён</ion-label>
+      <ion-toggle [checked]="startWithMicOn()"
+        (ionChange)="startWithMicOn.set($any($event).detail.checked); saveMediaPrefs()"></ion-toggle>
+    </ion-item>
+    <ion-item>
+      <ion-label>Камера включена</ion-label>
+      <ion-toggle [checked]="startWithCameraOn()"
+        (ionChange)="startWithCameraOn.set($any($event).detail.checked); saveMediaPrefs()"></ion-toggle>
+    </ion-item>
+    @if (error()) {
+    <ion-item lines="none">
+      <ion-label color="danger">{{ error() }}</ion-label>
+    </ion-item>
+    }
+    @if (permissionDenied()) {
+    <ion-item lines="none" class="permission-denied-help">
+      <div class="permission-help-content">
+        <p class="ion-text-center">Откройте настройки сайта (значок замка или камеры слева от адреса) и включите
+          «Камера» и «Микрофон»:</p>
+        <img src="assets/images/videoaccess.jpg"
+          alt="Настройки сайта: Камера и Микрофон нужно переключить в положение Включено"
+          class="permission-help-image" />
+        <ion-note class="ion-padding-bottom">После того как разрешите доступ, нажмите кнопку ниже.</ion-note>
+      </div>
+    </ion-item>
+    }
+    <ion-item lines="none">
+      <ion-button expand="block" [fill]="permissionDenied() ? 'outline' : 'solid'" (click)="join()"
+        [disabled]="connecting()">
+        {{ connecting() ? 'Подключение…' : (permissionDenied() ? 'Повторить' : 'Присоединиться') }}
+      </ion-button>
+    </ion-item>
+  </ion-list>
   } @else {
-    <div class="telemost" [class.screen-share-layout]="someoneIsScreenSharing()">
-      @if (someoneIsScreenSharing()) {
-        <!-- Режим демонстрации: полоса участников сверху, большой экран снизу -->
-        <div class="participants-strip">
-          @for (p of participantsList(); track p.identity) {
-            <div
-              class="tile tile-strip"
-              [class.is-speaking]="p.isSpeaking"
-              [class.local]="p.isLocal"
-              [class.camera-off]="p.isScreenSharing ? true : p.isCameraOff"
-            >
-              @if (p.isScreenSharing) {
-                <div class="no-video screen-share-placeholder" aria-hidden="true">
-                  <ion-icon name="desktop-outline"></ion-icon>
-                  <span>{{ p.isLocal ? 'Вы показываете экран' : 'Показывает экран' }}</span>
-                </div>
-              } @else if (p.cameraTrack && !p.isCameraOff) {
-                <video
-                  [srcObject]="streamForCamera(p)"
-                  autoplay
-                  [muted]="p.isLocal"
-                  playsinline
-                ></video>
-              } @else {
-                <div class="no-video camera-off-placeholder">
-                  @if (p.isLocal && currentUserAvatarUrl()) {
-                    <img [src]="currentUserAvatarUrl()" [alt]="p.name" class="placeholder-avatar" referrerpolicy="no-referrer" />
-                  }
-                  <div class="camera-off-icon" aria-hidden="true">
-                    <ion-icon name="videocam-off-outline"></ion-icon>
-                  </div>
-                </div>
-              }
-              @if (p.isMicMuted) {
-                <div class="muted-mic" aria-hidden="true">
-                  <ion-icon name="mic-off-outline"></ion-icon>
-                </div>
-              }
-              <div class="tile-label">
-                <span class="name">{{ p.name || p.identity }}{{ p.isLocal ? ' (вы)' : '' }}</span>
-                @if (p.isSpeaking) {
-                  <span class="speaking-badge">говорит</span>
-                }
-              </div>
-            </div>
-          }
+  <div class="telemost" [class.screen-share-layout]="someoneIsScreenSharing()">
+    @if (someoneIsScreenSharing()) {
+    <!-- Режим демонстрации: полоса участников сверху, большой экран снизу -->
+    <div class="participants-strip">
+      @for (p of participantsList(); track p.identity) {
+      <div class="tile tile-strip" [class.is-speaking]="p.isSpeaking" [class.local]="p.isLocal"
+        [class.camera-off]="p.isScreenSharing ? true : p.isCameraOff">
+        @if (p.isScreenSharing) {
+        <div class="no-video screen-share-placeholder" aria-hidden="true">
+          <ion-icon name="desktop-outline"></ion-icon>
+          <span>{{ p.isLocal ? 'Вы показываете экран' : 'Показывает экран' }}</span>
         </div>
-        <div class="main-screen-area" id="main-screen-share">
-          @if (screenShareParticipant(); as sharer) {
-            @if (sharer.screenTrack) {
-              <video
-                class="main-screen-video"
-                [srcObject]="streamFor(sharer)"
-                autoplay
-                playsinline
-              ></video>
-            }
+        } @else if (p.cameraTrack && !p.isCameraOff) {
+        <video [srcObject]="streamForCamera(p)" autoplay [muted]="p.isLocal" playsinline></video>
+        } @else {
+        <div class="no-video camera-off-placeholder">
+          @if (p.isLocal && currentUserAvatarUrl()) {
+          <img [src]="currentUserAvatarUrl()" [alt]="p.name" class="placeholder-avatar" referrerpolicy="no-referrer" />
           }
-          <div class="main-screen-overlay">
-            <span class="main-screen-label">{{ screenShareParticipant()?.name }} — демонстрация экрана</span>
-            <div class="main-screen-actions">
-              @if (!screenShareEnabled()) {
-                <ion-button fill="clear" size="small" (click)="toggleFullscreen()" [attr.aria-label]="isFullscreen() ? 'Свернуть экран' : 'На весь экран'">
-                  <ion-icon [name]="isFullscreen() ? 'contract-outline' : 'expand-outline'"></ion-icon>
-                  {{ isFullscreen() ? 'Свернуть экран' : 'На весь экран' }}
-                </ion-button>
-              }
-              @if (screenShareEnabled()) {
-                <ion-button fill="solid" color="danger" size="small" (click)="toggleScreenShare(false)" aria-label="Остановить трансляцию">
-                  <ion-icon name="stop-circle-outline"></ion-icon>
-                  Остановить трансляцию
-                </ion-button>
-              }
-            </div>
+          <div class="camera-off-icon" aria-hidden="true">
+            <ion-icon name="videocam-off-outline"></ion-icon>
           </div>
         </div>
-      } @else {
-        <!-- Обычная сетка участников (компактные плитки) -->
-        <div
-          class="tiles"
-          [class.speaker-active]="activeSpeakerIdentity()"
-          [style.--cols]="gridCols()"
-          [style.--rows]="gridRows()"
-        >
-          @for (p of participantsList(); track p.identity) {
-            <div
-              class="tile"
-              [class.is-speaking]="p.isSpeaking"
-              [class.is-main]="p.identity === activeSpeakerIdentity()"
-              [class.local]="p.isLocal"
-              [class.camera-off]="p.isCameraOff"
-            >
-              @if (p.isLocal && screenShareEnabled()) {
-                <div class="no-video screen-share-placeholder" aria-hidden="true">
-                  <ion-icon name="desktop-outline"></ion-icon>
-                  <span>Вы показываете экран</span>
-                </div>
-              } @else if (p.videoTrack && !p.isCameraOff) {
-                <video
-                  [srcObject]="streamFor(p)"
-                  autoplay
-                  [muted]="p.isLocal"
-                  playsinline
-                ></video>
-              } @else {
-                <div class="no-video camera-off-placeholder">
-                  @if (p.isLocal && currentUserAvatarUrl()) {
-                    <img [src]="currentUserAvatarUrl()" [alt]="p.name" class="placeholder-avatar" referrerpolicy="no-referrer" />
-                  }
-                  <div class="camera-off-icon" aria-hidden="true">
-                    <ion-icon name="videocam-off-outline"></ion-icon>
-                  </div>
-                </div>
-              }
-              @if (p.isMicMuted) {
-                <div class="muted-mic" aria-hidden="true">
-                  <ion-icon name="mic-off-outline"></ion-icon>
-                </div>
-              }
-              <div class="tile-label">
-                <span class="name">{{ p.name || p.identity }}{{ p.isLocal ? ' (вы)' : '' }}</span>
-                @if (p.isSpeaking) {
-                  <span class="speaking-badge">говорит</span>
-                }
-              </div>
-            </div>
+        }
+        @if (p.isMicMuted) {
+        <div class="muted-mic" aria-hidden="true">
+          <ion-icon name="mic-off-outline"></ion-icon>
+        </div>
+        }
+        <div class="tile-label">
+          <span class="name">{{ p.name || p.identity }}{{ p.isLocal ? ' (вы)' : '' }}</span>
+          @if (p.isSpeaking) {
+          <span class="speaking-badge">говорит</span>
           }
         </div>
+      </div>
       }
-
-      <div class="controls">
-        <ion-button
-          fill="clear"
-          [color]="micEnabled() ? 'primary' : 'danger'"
-          (click)="toggleMic()"
-          [attr.aria-label]="micEnabled() ? 'Выключить микрофон' : 'Включить микрофон'"
-        >
-          <ion-icon [name]="micEnabled() ? 'mic-outline' : 'mic-off-outline'"></ion-icon>
-        </ion-button>
-        <ion-button
-          fill="clear"
-          [color]="cameraEnabled() ? 'primary' : 'danger'"
-          (click)="toggleCamera()"
-          [attr.aria-label]="cameraEnabled() ? 'Выключить камеру' : 'Включить камеру'"
-        >
-          <ion-icon [name]="cameraEnabled() ? 'videocam-outline' : 'videocam-off-outline'"></ion-icon>
-        </ion-button>
-        <ion-button
-          fill="clear"
-          [color]="screenShareEnabled() ? 'danger' : (canShareScreen() ? 'primary' : 'medium')"
-          [disabled]="!canShareScreen()"
-          (click)="screenShareEnabled() ? toggleScreenShare(false) : chooseScreenShareSource()"
-          [attr.aria-label]="screenShareEnabled() ? 'Остановить показ экрана' : 'Поделиться экраном'"
-        >
-          <ion-icon name="desktop-outline"></ion-icon>
-        </ion-button>
-        <ion-button fill="clear" (click)="shareLink()" aria-label="Поделиться ссылкой">
-          <ion-icon name="share-outline"></ion-icon>
-        </ion-button>
-        <ion-button fill="solid" color="danger" (click)="leave()">
-          <ion-icon name="exit-outline"></ion-icon>
-          Выйти
-        </ion-button>
+    </div>
+    <div class="main-screen-area" id="main-screen-share">
+      @if (screenShareParticipant(); as sharer) {
+      @if (sharer.screenTrack) {
+      <video class="main-screen-video" [srcObject]="streamFor(sharer)" autoplay playsinline></video>
+      }
+      }
+      <div class="main-screen-overlay">
+        <span class="main-screen-label">{{ screenShareParticipant()?.name }} — демонстрация экрана</span>
+        <div class="main-screen-actions">
+          @if (!screenShareEnabled()) {
+          <ion-button fill="clear" size="small" (click)="toggleFullscreen()"
+            [attr.aria-label]="isFullscreen() ? 'Свернуть экран' : 'На весь экран'">
+            <ion-icon [name]="isFullscreen() ? 'contract-outline' : 'expand-outline'"></ion-icon>
+            {{ isFullscreen() ? 'Свернуть экран' : 'На весь экран' }}
+          </ion-button>
+          }
+          @if (screenShareEnabled()) {
+          <ion-button fill="solid" color="danger" size="small" (click)="toggleScreenShare(false)"
+            aria-label="Остановить трансляцию">
+            <ion-icon name="stop-circle-outline"></ion-icon>
+            Остановить трансляцию
+          </ion-button>
+          }
+        </div>
       </div>
     </div>
+    } @else {
+    <!-- Обычная сетка участников (компактные плитки) -->
+    <div class="tiles" [class.speaker-active]="activeSpeakerIdentity()" [style.--cols]="gridCols()"
+      [style.--rows]="gridRows()">
+      @for (p of participantsList(); track p.identity) {
+      <div class="tile" [class.is-speaking]="p.isSpeaking" [class.is-main]="p.identity === activeSpeakerIdentity()"
+        [class.local]="p.isLocal" [class.camera-off]="p.isCameraOff">
+        @if (p.isLocal && screenShareEnabled()) {
+        <div class="no-video screen-share-placeholder" aria-hidden="true">
+          <ion-icon name="desktop-outline"></ion-icon>
+          <span>Вы показываете экран</span>
+        </div>
+        } @else if (p.videoTrack && !p.isCameraOff) {
+        <video [srcObject]="streamFor(p)" autoplay [muted]="p.isLocal" playsinline></video>
+        } @else {
+        <div class="no-video camera-off-placeholder">
+          @if (p.isLocal && currentUserAvatarUrl()) {
+          <img [src]="currentUserAvatarUrl()" [alt]="p.name" class="placeholder-avatar" referrerpolicy="no-referrer" />
+          }
+          <div class="camera-off-icon" aria-hidden="true">
+            <ion-icon name="videocam-off-outline"></ion-icon>
+          </div>
+        </div>
+        }
+        @if (p.isMicMuted) {
+        <div class="muted-mic" aria-hidden="true">
+          <ion-icon name="mic-off-outline"></ion-icon>
+        </div>
+        }
+        <div class="tile-label">
+          <span class="name">{{ p.name || p.identity }}{{ p.isLocal ? ' (вы)' : '' }}</span>
+          @if (p.isSpeaking) {
+          <span class="speaking-badge">говорит</span>
+          }
+        </div>
+      </div>
+      }
+    </div>
+    }
+
+    <div class="controls">
+      <ion-button fill="clear" [color]="micEnabled() ? 'primary' : 'danger'" (click)="toggleMic()"
+        [attr.aria-label]="micEnabled() ? 'Выключить микрофон' : 'Включить микрофон'">
+        <ion-icon [name]="micEnabled() ? 'mic-outline' : 'mic-off-outline'"></ion-icon>
+      </ion-button>
+      <ion-button fill="clear" [color]="cameraEnabled() ? 'primary' : 'danger'" (click)="toggleCamera()"
+        [attr.aria-label]="cameraEnabled() ? 'Выключить камеру' : 'Включить камеру'">
+        <ion-icon [name]="cameraEnabled() ? 'videocam-outline' : 'videocam-off-outline'"></ion-icon>
+      </ion-button>
+      <ion-button fill="clear" [color]="screenShareEnabled() ? 'danger' : (canShareScreen() ? 'primary' : 'medium')"
+        [disabled]="!canShareScreen()"
+        (click)="screenShareEnabled() ? toggleScreenShare(false) : chooseScreenShareSource()"
+        [attr.aria-label]="screenShareEnabled() ? 'Остановить показ экрана' : 'Поделиться экраном'">
+        <ion-icon name="desktop-outline"></ion-icon>
+      </ion-button>
+      <ion-button fill="clear" (click)="shareLink()" aria-label="Поделиться ссылкой">
+        <ion-icon name="share-outline"></ion-icon>
+      </ion-button>
+      <ion-button fill="solid" color="danger" (click)="leave()">
+        <ion-icon name="exit-outline"></ion-icon>
+        Выйти
+      </ion-button>
+    </div>
+  </div>
   }
 </ion-content>
