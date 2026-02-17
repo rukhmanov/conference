@@ -1,36 +1,145 @@
-.container {
-  padding: 16px;
+.auth-content {
+  --background: var(--tg-chat-bg, var(--ion-background-color));
+}
+
+.auth-container {
+  padding: 16px 20px 24px;
   max-width: 400px;
   margin: 0 auto;
 }
-.error-message {
-  margin-top: -8px;
-  margin-bottom: 8px;
-  padding-left: 16px;
-}
-.divider-text {
-  text-align: center;
-  margin: 16px 0;
-  color: var(--ion-color-medium);
-}
-.divider-text span {
-  padding: 0 8px;
-}
-.oauth-label {
-  margin-bottom: 8px;
-  color: var(--ion-color-medium);
-  font-size: 14px;
-}
-.legal-agreements ion-item {
-  --min-height: 40px;
-}
-.legal-agreements ion-label {
-  font-size: 13px;
+
+.auth-segment {
+  margin-bottom: 20px;
+  --background: var(--tg-input-bg, var(--ion-color-step-100));
+  border-radius: 10px;
+  padding: 4px;
+
+  ion-segment-button {
+    --indicator-color: var(--tg-accent, var(--ion-color-primary));
+    --color: var(--tg-text-secondary);
+    --color-checked: var(--tg-text-primary);
+    min-height: 40px;
+    font-weight: 500;
+  }
 }
 
-.oauth-button .oauth-icon {
-  width: 22px;
-  height: 22px;
-  margin-inline-end: 10px;
-  vertical-align: middle;
+.auth-form {
+  margin-bottom: 20px;
+}
+
+.auth-item {
+  --background: var(--tg-input-bg, var(--ion-color-step-100));
+  --border-radius: 10px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  --padding-start: 14px;
+  --padding-end: 8px;
+  --min-height: 48px;
+
+  ion-input {
+    --padding-top: 14px;
+    --padding-bottom: 14px;
+  }
+}
+
+.auth-item + .field-error {
+  margin-top: -4px;
+  margin-bottom: 8px;
+}
+
+.field-error {
+  display: block;
+  padding-left: 4px;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.pw-toggle {
+  margin: 0;
+  --padding-start: 8px;
+  --padding-end: 8px;
+}
+
+.auth-submit {
+  margin-top: 16px;
+  font-weight: 600;
+  --border-radius: 10px;
+  min-height: 48px;
+}
+
+.auth-divider {
+  text-align: center;
+  margin: 16px 0 12px;
+  color: var(--tg-text-secondary, var(--ion-color-medium));
+
+  span {
+    padding: 0 10px;
+    font-size: 13px;
+  }
+
+  &::before,
+  &::after {
+    content: '';
+    display: inline-block;
+    width: 40px;
+    height: 1px;
+    background: var(--tg-divider, rgba(255, 255, 255, 0.1));
+    vertical-align: middle;
+  }
+}
+
+.oauth-agree {
+  margin-bottom: 12px;
+
+  ion-item {
+    --background: transparent;
+    --min-height: 36px;
+    --padding-start: 0;
+  }
+
+  ion-label {
+    font-size: 12px;
+    color: var(--tg-text-secondary);
+
+    a {
+      color: var(--ion-color-primary);
+      text-decoration: underline;
+    }
+  }
+}
+
+.oauth-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.oauth-btn {
+  --border-radius: 10px;
+  min-height: 48px;
+
+  .oauth-icon {
+    width: 20px;
+    height: 20px;
+    margin-inline-end: 10px;
+    vertical-align: middle;
+  }
+}
+
+.welcome-card {
+  padding: 24px 0;
+  text-align: center;
+
+  .welcome-name {
+    font-size: 1.25rem;
+    font-weight: 600;
+    margin: 0 0 4px 0;
+    color: var(--tg-text-primary);
+  }
+
+  .welcome-email {
+    font-size: 0.875rem;
+    color: var(--tg-text-secondary);
+    margin: 0 0 20px 0;
+  }
 }

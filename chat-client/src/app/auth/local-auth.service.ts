@@ -9,6 +9,13 @@ export interface LoginRequest {
   password: string;
 }
 
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+}
+
 export interface AuthResponse {
   user: {
     id: string;
@@ -47,6 +54,14 @@ export class LocalAuthService {
 
   login(loginData: LoginRequest): Observable<AuthResponse> {
     return this.http.post<AuthResponse>(`${this.apiUrl}/login`, loginData).pipe(
+      tap((response) => {
+        this.setCurrentUser(response.user, response.token, response.refreshToken);
+      })
+    );
+  }
+
+  register(registerData: RegisterRequest): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.apiUrl}/register`, registerData).pipe(
       tap((response) => {
         this.setCurrentUser(response.user, response.token, response.refreshToken);
       })

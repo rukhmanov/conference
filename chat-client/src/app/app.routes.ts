@@ -8,6 +8,14 @@ export const routes: Routes = [
     canActivate: [guestGuard],
   },
   {
+    path: 'terms',
+    loadComponent: () => import('./legal/terms.page').then((m) => m.TermsPage),
+  },
+  {
+    path: 'privacy',
+    loadComponent: () => import('./legal/privacy.page').then((m) => m.PrivacyPage),
+  },
+  {
     path: 'google-callback',
     loadComponent: () => import('./auth/google-callback.component').then((m) => m.GoogleCallbackComponent),
     canActivate: [guestGuard],

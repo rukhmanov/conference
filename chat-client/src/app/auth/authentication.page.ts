@@ -1,14 +1,10 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, inject, signal } from '@angular/core';
 import {
   IonHeader,
   IonToolbar,
   IonTitle,
   IonContent,
   IonButton,
-  IonCard,
-  IonCardContent,
-  IonCardHeader,
-  IonCardTitle,
   IonItem,
   IonLabel,
   IonText,
@@ -16,15 +12,24 @@ import {
   IonInput,
   IonSpinner,
   IonCheckbox,
+  IonSegment,
+  IonSegmentButton,
 } from '@ionic/angular/standalone';
 import { AuthService, AuthUser } from './auth.service';
-import { LocalAuthService, User as LocalUser, LoginRequest } from './local-auth.service';
+import { LocalAuthService, User as LocalUser, LoginRequest, RegisterRequest } from './local-auth.service';
 import { CommonModule } from '@angular/common';
-import { RouterModule, Router, ActivatedRoute } from '@angular/router';
-import { FormBuilder, FormGroup, Validators, ReactiveFormsModule } from '@angular/forms';
+import { Router, ActivatedRoute, RouterLink } from '@angular/router';
+import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, AbstractControl, ValidationErrors } from '@angular/forms';
 import { ToastController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { personOutline, eyeOutline, eyeOffOutline } from 'ionicons/icons';
+import { eyeOutline, eyeOffOutline } from 'ionicons/icons';
+
+function passwordMatchValidator(g: AbstractControl): ValidationErrors | null {
+  const pass = g.get('password')?.value;
+  const confirm = g.get('confirmPassword')?.value;
+  if (!pass || !confirm) return null;
+  return pass === confirm ? null : { mismatch: true };
+}
 
 @Component({
   selector: 'app-authentication',
@@ -37,10 +42,6 @@ import { personOutline, eyeOutline, eyeOffOutline } from 'ionicons/icons';
     IonTitle,
     IonContent,
     IonButton,
-    IonCard,
-    IonCardContent,
-    IonCardHeader,
-    IonCardTitle,
     IonItem,
     IonLabel,
     IonText,
@@ -48,39 +49,56 @@ import { personOutline, eyeOutline, eyeOffOutline } from 'ionicons/icons';
     IonInput,
     IonSpinner,
     IonCheckbox,
+    IonSegment,
+    IonSegmentButton,
     CommonModule,
-    RouterModule,
     ReactiveFormsModule,
+    RouterLink,
   ],
 })
 export class AuthenticationPage implements OnInit {
+  private authService = inject(AuthService);
+  private localAuthService = inject(LocalAuthService);
+  private cdr = inject(ChangeDetectorRef);
+  private formBuilder = inject(FormBuilder);
+  private toastController = inject(ToastController);
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
+
   user: AuthUser | null = null;
   localUser: LocalUser | null = null;
   isLoading = false;
   loginForm!: FormGroup;
+  registerForm!: FormGroup;
   showPassword = false;
   oauthAgreementsAccepted = false;
+  mode = signal<'login' | 'register'>('login');
 
-  constructor(
-    private authService: AuthService,
-    private localAuthService: LocalAuthService,
-    private cdr: ChangeDetectorRef,
-    private formBuilder: FormBuilder,
-    private toastController: ToastController,
-    private router: Router,
-    private route: ActivatedRoute
-  ) {
-    addIcons({ personOutline, eyeOutline, eyeOffOutline });
+  constructor() {
+    addIcons({ eyeOutline, eyeOffOutline });
     this.loginForm = this.formBuilder.group({
       email: ['', [Validators.required, Validators.email]],
       password: ['', [Validators.required, Validators.minLength(6)]],
       acceptAllOAuth: [false, [Validators.requiredTrue]],
     });
+    this.registerForm = this.formBuilder.group(
+      {
+        email: ['', [Validators.required, Validators.email]],
+        firstName: ['', [Validators.required, Validators.minLength(1)]],
+        lastName: ['', []],
+        password: ['', [Validators.required, Validators.minLength(6)]],
+        confirmPassword: ['', [Validators.required]],
+        acceptAllOAuth: [false, [Validators.requiredTrue]],
+      },
+      { validators: passwordMatchValidator }
+    );
     this.loginForm.get('acceptAllOAuth')?.valueChanges.subscribe(() => this.updateOAuthAgreements());
+    this.registerForm.get('acceptAllOAuth')?.valueChanges.subscribe(() => this.updateOAuthAgreements());
   }
 
   private updateOAuthAgreements(): void {
-    this.oauthAgreementsAccepted = this.loginForm.get('acceptAllOAuth')?.value === true;
+    this.oauthAgreementsAccepted =
+      this.loginForm.get('acceptAllOAuth')?.value === true || this.registerForm.get('acceptAllOAuth')?.value === true;
     this.cdr.detectChanges();
   }
 
@@ -102,7 +120,7 @@ export class AuthenticationPage implements OnInit {
       this.user = user;
       this.cdr.detectChanges();
       if (user && this.router.url === '/authentication') {
-        this.router.navigate(['/home']);
+        this.router.navigate(['/tabs/chats']);
       }
     });
 
@@ -110,7 +128,7 @@ export class AuthenticationPage implements OnInit {
       this.localUser = localUser;
       this.cdr.detectChanges();
       if (localUser && this.router.url === '/authentication') {
-        this.router.navigate(['/home']);
+        this.router.navigate(['/tabs/chats']);
       }
     });
   }
@@ -122,6 +140,21 @@ export class AuthenticationPage implements OnInit {
 
   getFieldError(fieldName: string): string {
     const field = this.loginForm.get(fieldName);
+    if (!field?.errors) return '';
+    const e = field.errors;
+    if (e['required']) return 'Обязательное поле';
+    if (e['email']) return 'Некорректный email';
+    if (e['minlength']) return `Минимум ${e['minlength'].requiredLength} символов`;
+    return 'Неверное значение';
+  }
+
+  isRegisterFieldInvalid(fieldName: string): boolean {
+    const field = this.registerForm.get(fieldName);
+    return !!(field && field.invalid && (field.dirty || field.touched));
+  }
+
+  getRegisterFieldError(fieldName: string): string {
+    const field = this.registerForm.get(fieldName);
     if (!field?.errors) return '';
     const e = field.errors;
     if (e['required']) return 'Обязательное поле';
@@ -147,15 +180,52 @@ export class AuthenticationPage implements OnInit {
     try {
       await this.localAuthService.login(loginData).toPromise();
       const toast = await this.toastController.create({
-        message: 'Вход выполнен успешно!',
+        message: 'Вход выполнен',
         duration: 2000,
         color: 'success',
         position: 'top',
       });
       await toast.present();
-      this.router.navigate(['/home']);
-    } catch (error: any) {
-      const msg = error?.error?.message || 'Ошибка при входе';
+      this.router.navigate(['/tabs/chats']);
+    } catch (error: unknown) {
+      const msg = (error as { error?: { message?: string } })?.error?.message || 'Ошибка при входе';
+      const toast = await this.toastController.create({
+        message: msg,
+        duration: 3000,
+        color: 'danger',
+        position: 'top',
+      });
+      await toast.present();
+    } finally {
+      this.isLoading = false;
+    }
+  }
+
+  async onRegisterSubmit(): Promise<void> {
+    if (!this.registerForm.valid) {
+      Object.keys(this.registerForm.controls).forEach((k) => this.registerForm.get(k)?.markAsTouched());
+      return;
+    }
+    this.isLoading = true;
+    const data = this.registerForm.value;
+    const registerData: RegisterRequest = {
+      email: data.email,
+      password: data.password,
+      firstName: (data.firstName || '').trim(),
+      lastName: (data.lastName || '').trim(),
+    };
+    try {
+      await this.localAuthService.register(registerData).toPromise();
+      const toast = await this.toastController.create({
+        message: 'Регистрация успешна',
+        duration: 2000,
+        color: 'success',
+        position: 'top',
+      });
+      await toast.present();
+      this.router.navigate(['/tabs/chats']);
+    } catch (error: unknown) {
+      const msg = (error as { error?: { message?: string } })?.error?.message || 'Ошибка при регистрации';
       const toast = await this.toastController.create({
         message: msg,
         duration: 3000,
