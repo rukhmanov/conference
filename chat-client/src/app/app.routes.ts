@@ -26,6 +26,15 @@ export const routes: Routes = [
     canActivate: [guestGuard],
   },
   {
+    path: 'complete-registration',
+    loadComponent: () => import('./complete-registration/complete-registration.page').then((m) => m.CompleteRegistrationPage),
+    canActivate: [authGuard],
+  },
+  {
+    path: 'user/:username',
+    loadComponent: () => import('./user-profile/user-profile.page').then((m) => m.UserProfilePage),
+  },
+  {
     path: 'tabs',
     loadComponent: () => import('./tabs/tabs.page').then((m) => m.TabsPage),
     canActivate: [authGuard],

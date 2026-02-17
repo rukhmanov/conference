@@ -1,0 +1,36 @@
+.reg-container {
+  max-width: 400px;
+  margin: 0 auto;
+  padding-top: 24px;
+}
+
+.reg-hint {
+  font-size: 14px;
+  color: var(--ion-color-medium);
+  margin-bottom: 20px;
+  line-height: 1.4;
+}
+
+.reg-item {
+  --background: var(--ion-color-step-100);
+  --border-radius: 10px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  --padding-start: 14px;
+  --padding-end: 14px;
+  --min-height: 48px;
+}
+
+.field-error {
+  display: block;
+  padding-left: 4px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.reg-submit {
+  margin-top: 24px;
+  font-weight: 600;
+  --border-radius: 10px;
+  min-height: 48px;
+}

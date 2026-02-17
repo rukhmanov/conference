@@ -1,6 +1,8 @@
 import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { GoogleAuthService } from './google-auth.service';
+import { ChatApiService } from '../services/chat-api.service';
 import { IonContent, IonSpinner, IonButton } from '@ionic/angular/standalone';
 import { CommonModule } from '@angular/common';
 
@@ -38,7 +40,8 @@ export class GoogleCallbackComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private router: Router,
-    private googleAuthService: GoogleAuthService
+    private googleAuthService: GoogleAuthService,
+    private chatApi: ChatApiService,
   ) {}
 
   ngOnInit(): void {
@@ -54,7 +57,13 @@ export class GoogleCallbackComponent implements OnInit {
       if (!code || !state) throw new Error('Отсутствуют параметры авторизации');
       await this.googleAuthService.handleCallback(code, state);
       await new Promise((r) => setTimeout(r, 300));
-      this.router.navigate(['/home']);
+      const synced = await firstValueFrom(this.chatApi.syncMe()).catch(() => null);
+      const me = synced ?? await firstValueFrom(this.chatApi.getMe()).catch(() => null);
+      if (me?.needsRegistration) {
+        this.router.navigate(['/complete-registration']);
+      } else {
+        this.router.navigate(['/home']);
+      }
     } catch (e: any) {
       this.error = e?.message || 'Ошибка авторизации';
     }

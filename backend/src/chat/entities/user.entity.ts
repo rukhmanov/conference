@@ -4,12 +4,21 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  Index,
 } from 'typeorm';
+
+/** Формат никнейма: только латиница, цифры, подчёркивание (как в Telegram). Нельзя изменить после установки. */
+export const USERNAME_REGEX = /^[a-z0-9_]{5,32}$/;
 
 @Entity('users')
 export class User {
   @PrimaryColumn('varchar', { length: 255 })
   id: string;
+
+  /** Уникальный никнейм (латиница, 5–32 символа). Задаётся при завершении регистрации, потом неизменяем. */
+  @Column('varchar', { length: 32, nullable: true, unique: true })
+  @Index('users_username_unique', { unique: true })
+  username: string | null;
 
   @Column('varchar', { length: 255 })
   email: string;

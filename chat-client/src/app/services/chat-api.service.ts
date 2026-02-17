@@ -7,6 +7,14 @@ export interface ApiUser {
   email: string;
   displayName: string;
   avatarUrl: string | null;
+  username?: string | null;
+}
+
+export interface MeResponse extends ApiUser {
+  username: string | null;
+  needsRegistration: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ConversationListItem {
@@ -27,11 +35,27 @@ export class ChatApiService {
   constructor(private http: HttpClient) {}
 
   syncMe() {
-    return this.http.post<ApiUser & { createdAt: string; updatedAt: string }>(`${this.api}/users/sync`, {});
+    return this.http.post<MeResponse>(`${this.api}/users/sync`, {});
   }
 
   getMe() {
-    return this.http.get<(ApiUser & { createdAt: string; updatedAt: string }) | null>(`${this.api}/users/me`);
+    return this.http.get<MeResponse | null>(`${this.api}/users/me`);
+  }
+
+  checkUsername(username: string) {
+    return this.http.get<{ available: boolean }>(`${this.api}/users/check-username`, {
+      params: { username: username.trim().toLowerCase() },
+    });
+  }
+
+  completeRegistration(username: string) {
+    return this.http.post<MeResponse>(`${this.api}/users/complete-registration`, {
+      username: username.trim().toLowerCase(),
+    });
+  }
+
+  getUserByUsername(username: string) {
+    return this.http.get<ApiUser & { username: string }>(`${this.api}/users/by-username/${encodeURIComponent(username)}`);
   }
 
   searchUsers(q: string) {
