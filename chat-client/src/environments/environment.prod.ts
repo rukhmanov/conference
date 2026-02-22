@@ -7,6 +7,7 @@ export const environment = {
   production: true,
   apiUrl: API_URL,
   authApiUrl: API_URL,
+  socketUrl: API_BASE,
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {

@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, signal, inject } from '@angular/core';
+import { Component, OnDestroy, computed, signal, inject, NgZone } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
@@ -42,6 +42,7 @@ import {
   contractOutline,
   stopCircleOutline,
   arrowBackOutline,
+  chatbubbleOutline,
 } from 'ionicons/icons';
 
 export interface ParticipantView {
@@ -94,6 +95,7 @@ export class RoomPage implements OnDestroy {
   private toastCtrl = inject(ToastController);
   private actionSheetCtrl = inject(ActionSheetController);
   private currentUserService = inject(CurrentUserService);
+  private ngZone = inject(NgZone);
 
   room = signal<Room | null>(null);
   roomName = '';
@@ -181,6 +183,11 @@ export class RoomPage implements OnDestroy {
     () => !this.someoneIsScreenSharing() || this.screenShareEnabled()
   );
 
+  /** Чат в комнате (LiveKit Data API — text streams). */
+  roomChatMessages = signal<Array<{ identity: string; name: string; text: string; timestamp: number }>>([]);
+  roomChatDraft = signal('');
+  roomChatOpen = signal(false);
+
   activeSpeakerIdentity = computed(() => {
     const set = this.activeSpeakerIdentities();
     return set.size > 0 ? Array.from(set)[0] : null;
@@ -243,6 +250,7 @@ export class RoomPage implements OnDestroy {
       contractOutline,
       stopCircleOutline,
       arrowBackOutline,
+      chatbubbleOutline,
     });
   }
 
@@ -420,6 +428,41 @@ export class RoomPage implements OnDestroy {
       await r.localParticipant.setCameraEnabled(wantCamera);
       if (!wantCamera) this.localVideoTrack.set(null);
       updateRemote();
+
+      const meta = JSON.stringify({
+        displayName: name,
+        avatarUrl: this.currentUserAvatarUrl() ?? undefined,
+      });
+      await r.localParticipant.setMetadata(meta);
+
+      this.roomChatMessages.set([]);
+      const topic = 'room-chat';
+      r.registerTextStreamHandler(topic, (reader, participantInfo) => {
+        (async () => {
+          try {
+            const text = await reader.readAll();
+            const participant =
+              r.remoteParticipants.get(participantInfo.identity) ??
+              (r.localParticipant.identity === participantInfo.identity ? r.localParticipant : null);
+            const displayName = participant?.name ?? participantInfo.identity;
+            this.ngZone.run(() => {
+              this.roomChatMessages.update((list) =>
+                list.concat([
+                  {
+                    identity: participantInfo.identity,
+                    name: displayName,
+                    text: text.trim(),
+                    timestamp: Date.now(),
+                  },
+                ])
+              );
+            });
+          } catch (err) {
+            console.error('Room chat stream read error', err);
+          }
+        })();
+      });
+
       this.joined.set(true);
     } catch (e) {
       const r = this.room();
@@ -613,9 +656,28 @@ export class RoomPage implements OnDestroy {
     }
   }
 
+  async sendRoomChat(): Promise<void> {
+    const r = this.room();
+    const text = this.roomChatDraft().trim();
+    if (!r || !text) return;
+    try {
+      await r.localParticipant.sendText(text, { topic: 'room-chat' });
+      const name = r.localParticipant.name ?? r.localParticipant.identity;
+      this.roomChatMessages.update((list) =>
+        list.concat([
+          { identity: r.localParticipant.identity, name, text, timestamp: Date.now() },
+        ])
+      );
+      this.roomChatDraft.set('');
+    } catch (err) {
+      console.error('Room chat send error', err);
+    }
+  }
+
   async leave() {
     const r = this.room();
     if (r) {
+      r.unregisterTextStreamHandler('room-chat');
       await r.localParticipant.setScreenShareEnabled(false).catch(() => {});
       r.disconnect();
       this.room.set(null);

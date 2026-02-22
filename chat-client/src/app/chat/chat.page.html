@@ -41,6 +41,11 @@
     }
   </main>
 
+  @if (typingUserIds().size > 0) {
+    <div class="tg-typing-bar">
+      <span class="tg-typing">Кто-то печатает...</span>
+    </div>
+  }
   <footer class="tg-chat-footer">
     <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение">
       <ion-icon name="attach-outline"></ion-icon>
@@ -53,7 +58,7 @@
       class="tg-input"
       placeholder="Сообщение..."
       [value]="draft()"
-      (input)="draft.set($any($event.target).value)"
+      (input)="draft.set($any($event.target).value); onDraftInput()"
       (keydown.enter)="$event.preventDefault(); send()"
     />
     <ion-button fill="clear" class="tg-footer-btn" aria-label="Голосовое">

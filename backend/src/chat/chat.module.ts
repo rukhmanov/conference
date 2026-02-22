@@ -20,6 +20,7 @@ import { ConversationService } from './conversation.service';
 import { ConversationsController } from './conversations.controller';
 import { MessageService } from './message.service';
 import { RoomLinkService } from './room-link.service';
+import { ChatGateway } from './chat.gateway';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { RoomLinkService } from './room-link.service';
   ],
   controllers: [UsersController, FriendsController, GroupsController, ConversationsController],
   providers: [
+    ChatGateway,
     UserService,
     FriendshipService,
     GroupService,

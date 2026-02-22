@@ -1,6 +1,6 @@
 // Боевой бэкенд (chat.parsefal.ru)
-// const API_BASE = 'http://localhost:3000';
-const API_BASE = 'https://chat.parsefal.ru';
+const API_BASE = 'http://localhost:3000';
+// const API_BASE = 'https://chat.parsefal.ru';
 const API_URL = `${API_BASE}/api`;
 
 export const environment = {
@@ -8,6 +8,8 @@ export const environment = {
   /** URL API (авторизация и LiveKit — всё через Parsifal) */
   apiUrl: API_URL,
   authApiUrl: API_URL,
+  /** Базовый URL для WebSocket (Socket.IO). Тот же хост, что и API, без /api */
+  socketUrl: API_BASE,
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {

@@ -180,11 +180,36 @@
       <ion-button fill="clear" (click)="shareLink()" aria-label="Поделиться ссылкой">
         <ion-icon name="share-outline"></ion-icon>
       </ion-button>
+      <ion-button fill="clear" [color]="roomChatOpen() ? 'primary' : 'medium'" (click)="roomChatOpen.set(!roomChatOpen())"
+        aria-label="Чат в комнате">
+        <ion-icon name="chatbubble-outline"></ion-icon>
+      </ion-button>
       <ion-button fill="solid" color="danger" (click)="leave()">
         <ion-icon name="exit-outline"></ion-icon>
         Выйти
       </ion-button>
     </div>
+    @if (roomChatOpen()) {
+      <div class="room-chat-panel">
+        <div class="room-chat-messages">
+          @for (msg of roomChatMessages(); track msg.timestamp + msg.identity + msg.text) {
+            <div class="room-chat-msg" [class.room-chat-msg-local]="msg.identity === room()?.localParticipant?.identity">
+              <span class="room-chat-name">{{ msg.name }}:</span>
+              <span class="room-chat-text">{{ msg.text }}</span>
+            </div>
+          }
+        </div>
+        <div class="room-chat-input-row">
+          <input type="text" class="room-chat-input" placeholder="Сообщение в комнату..."
+            [value]="roomChatDraft()"
+            (input)="roomChatDraft.set($any($event.target).value)"
+            (keydown.enter)="$event.preventDefault(); sendRoomChat()" />
+          <ion-button fill="solid" size="small" (click)="sendRoomChat()" [disabled]="!roomChatDraft().trim()">
+            Отправить
+          </ion-button>
+        </div>
+      </div>
+    }
   </div>
   }
 </ion-content>

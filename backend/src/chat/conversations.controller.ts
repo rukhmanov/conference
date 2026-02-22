@@ -4,6 +4,7 @@ import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { ConversationService } from './conversation.service';
 import { MessageService } from './message.service';
 import { RoomLinkService } from './room-link.service';
+import { ChatGateway } from './chat.gateway';
 
 @Controller('conversations')
 @UseGuards(JwtAuthGuard)
@@ -12,6 +13,7 @@ export class ConversationsController {
     private readonly conversations: ConversationService,
     private readonly messages: MessageService,
     private readonly roomLinks: RoomLinkService,
+    private readonly chatGateway: ChatGateway,
   ) {}
 
   @Get()
@@ -55,7 +57,16 @@ export class ConversationsController {
     @Param('id') id: string,
     @Body() body: { content?: string },
   ) {
-    return this.messages.sendMessage(id, req.user.sub, body?.content ?? '');
+    const message = await this.messages.sendMessage(id, req.user.sub, body?.content ?? '');
+    const payload = {
+      ...message,
+      createdAt:
+        typeof message.createdAt === 'string'
+          ? message.createdAt
+          : (message.createdAt as Date).toISOString(),
+    };
+    this.chatGateway.emitNewMessage(id, payload);
+    return message;
   }
 
   @Post(':id/room')

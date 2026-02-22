@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonBackButton,
@@ -21,6 +21,9 @@ import {
   checkmarkDoneOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
+import { ChatSocketService } from '../services/chat-socket.service';
+import { Subject } from 'rxjs';
+import { takeUntil } from 'rxjs/operators';
 
 export interface ChatMessage {
   id: string;
@@ -43,11 +46,13 @@ export interface ChatMessage {
     IonSpinner,
   ],
 })
-export class ChatPage {
+export class ChatPage implements OnDestroy {
   private api = inject(ChatApiService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
+  private chatSocket = inject(ChatSocketService);
+  private destroy$ = new Subject<void>();
 
   conversationId = signal<string>('');
   title = signal<string>('Чат');
@@ -55,6 +60,8 @@ export class ChatPage {
   sending = signal(false);
   draft = signal('');
   currentUserId = signal<string | null>(null);
+  /** Идентификаторы пользователей, которые сейчас печашут (для отображения «печатает…») */
+  typingUserIds = signal<Set<string>>(new Set());
 
   messages = signal<ChatMessage[]>([]);
 
@@ -78,11 +85,37 @@ export class ChatPage {
       error: () => {},
     });
     this.load();
+
+    const token = localStorage.getItem('auth_token');
+    if (token) this.chatSocket.connect(token);
+
+    this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => {
+      if (msg.conversationId !== this.conversationId()) return;
+      this.messages.update((list) => [...list, msg]);
+    });
+
+    this.chatSocket.typing$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, userId, isTyping }) => {
+      if (conversationId !== this.conversationId()) return;
+      this.typingUserIds.update((set) => {
+        const next = new Set(set);
+        if (isTyping) next.add(userId);
+        else next.delete(userId);
+        return next;
+      });
+    });
+  }
+
+  ngOnDestroy(): void {
+    const id = this.conversationId();
+    if (id) this.chatSocket.leaveConversation(id);
+    this.destroy$.next();
+    this.destroy$.complete();
   }
 
   load() {
     const id = this.conversationId();
     if (!id) return;
+    this.chatSocket.joinConversation(id);
     this.loading.set(true);
     this.api.getConversation(id).subscribe({
       next: (c: any) => {
@@ -120,15 +153,36 @@ export class ChatPage {
     return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
+  /** Отправка индикатора «печатает» с задержкой (чтобы не спамить). */
+  private typingTimeout: ReturnType<typeof setTimeout> | null = null;
+  onDraftInput(): void {
+    const id = this.conversationId();
+    if (!id) return;
+    this.chatSocket.sendTyping(id, true);
+    if (this.typingTimeout) clearTimeout(this.typingTimeout);
+    this.typingTimeout = setTimeout(() => {
+      this.chatSocket.sendTyping(id, false);
+      this.typingTimeout = null;
+    }, 2000);
+  }
+
   async send() {
     const id = this.conversationId();
     const text = this.draft().trim();
     if (!id || !text || this.sending()) return;
+    if (this.typingTimeout) {
+      clearTimeout(this.typingTimeout);
+      this.typingTimeout = null;
+    }
+    this.chatSocket.sendTyping(id, false);
     this.sending.set(true);
     this.api.sendMessage(id, text).subscribe({
       next: (m) => {
         this.draft.set('');
-        this.messages.set([...this.messages(), m]);
+        this.messages.update((list) => {
+          if (list.some((msg) => msg.id === m.id)) return list;
+          return [...list, m];
+        });
       },
       error: async (e) => {
         const msg = e?.error?.message || 'Не удалось отправить сообщение';
