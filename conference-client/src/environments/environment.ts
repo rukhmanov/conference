@@ -1,5 +1,7 @@
-// Один бэкенд Parsifal: авторизация + LiveKit токен
-const API_URL = 'http://localhost:3000/api';
+// Боевой бэкенд (chat.parsefal.ru)
+// const API_BASE = 'http://localhost:3000';
+const API_BASE = 'https://chat.parsefal.ru';
+const API_URL = `${API_BASE}/api`;
 
 export const environment = {
   production: false,
@@ -7,14 +9,14 @@ export const environment = {
   apiUrl: API_URL,
   authApiUrl: API_URL,
   /** URL чат-приложения (профили пользователей открываются там) */
-  chatAppUrl: 'http://localhost:4200',
+  chatAppUrl: API_BASE,
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {
       web: 'http://localhost:8100/google-callback',
       mobile: 'parsifal://google-callback',
-      ios: `${API_URL.replace('/api', '')}/api/auth/google/mobile-callback`,
-      android: `${API_URL.replace('/api', '')}/api/auth/google/mobile-callback`,
+      ios: `${API_BASE}/api/auth/google/mobile-callback`,
+      android: `${API_BASE}/api/auth/google/mobile-callback`,
     },
     authUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: `${API_URL}/auth/google/token`,

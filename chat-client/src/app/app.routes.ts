@@ -32,7 +32,8 @@ export const routes: Routes = [
   },
   {
     path: 'user/:username',
-    loadComponent: () => import('./user-profile/user-profile.page').then((m) => m.UserProfilePage),
+    loadComponent: () => import('./user-profile/user-chat-redirect.page').then((m) => m.UserChatRedirectPage),
+    canActivate: [authGuard],
   },
   {
     path: 'tabs',
