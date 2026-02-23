@@ -1,0 +1,73 @@
+import { Component, inject, input } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import {
+  IonIcon,
+  IonLabel,
+  IonList,
+  IonItem,
+  PopoverController,
+} from '@ionic/angular/standalone';
+import { addIcons } from 'ionicons';
+import {
+  volumeMuteOutline,
+  volumeHighOutline,
+  archiveOutline,
+  trashOutline,
+} from 'ionicons/icons';
+import { ConversationListItem } from '../../services/chat-api.service';
+
+export type ChatContextAction = 'mute' | 'archive' | 'delete';
+
+@Component({
+  selector: 'app-chat-context-menu',
+  standalone: true,
+  imports: [CommonModule, IonList, IonItem, IonIcon, IonLabel],
+  template: `
+    <ion-list lines="none">
+      <ion-item button (click)="action('mute')" detail="false">
+        <ion-icon [name]="muted ? 'volume-high-outline' : 'volume-mute-outline'" slot="start"></ion-icon>
+        <ion-label>{{ muted ? 'Вкл. звук' : 'Выкл. звук' }}</ion-label>
+      </ion-item>
+      <ion-item button (click)="action('archive')" detail="false">
+        <ion-icon name="archive-outline" slot="start"></ion-icon>
+        <ion-label>В архив</ion-label>
+      </ion-item>
+      <ion-item button (click)="action('delete')" detail="false" class="ion-color-danger">
+        <ion-icon name="trash-outline" slot="start" color="danger"></ion-icon>
+        <ion-label color="danger">Удалить</ion-label>
+      </ion-item>
+    </ion-list>
+  `,
+  styles: [
+    `
+      ion-list {
+        padding: 8px 0;
+        min-width: 180px;
+      }
+      ion-item {
+        --min-height: 44px;
+        --padding-start: 16px;
+        --padding-end: 16px;
+      }
+      ion-icon {
+        margin-inline-end: 12px;
+      }
+    `,
+  ],
+})
+export class ChatContextMenuComponent {
+  private popoverCtrl = inject(PopoverController);
+
+  conversation = input.required<ConversationListItem>();
+  /** Локальное состояние «выключен звук» (пока без API). */
+  muted = false;
+
+  constructor() {
+    addIcons({ volumeMuteOutline, volumeHighOutline, archiveOutline, trashOutline });
+  }
+
+  async action(action: ChatContextAction) {
+    if (action === 'mute') this.muted = !this.muted;
+    await this.popoverCtrl.dismiss(action);
+  }
+}

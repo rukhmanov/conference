@@ -16,15 +16,22 @@ import {
   IonSegmentButton,
   IonButton,
   IonIcon,
+  IonItemSliding,
+  IonItemOptions,
+  IonItemOption,
 } from '@ionic/angular/standalone';
+import { PopoverController, ToastController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
   createOutline,
   archiveOutline,
   personCircleOutline,
   refreshOutline,
+  volumeMuteOutline,
+  trashOutline,
 } from 'ionicons/icons';
 import { ChatApiService, ConversationListItem } from '../services/chat-api.service';
+import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat-context-menu/chat-context-menu.component';
 
 @Component({
   selector: 'app-chat-shell',
@@ -48,12 +55,17 @@ import { ChatApiService, ConversationListItem } from '../services/chat-api.servi
     IonSegmentButton,
     IonButton,
     IonIcon,
+    IonItemSliding,
+    IonItemOptions,
+    IonItemOption,
   ],
 })
 export class ChatShellComponent {
   private api = inject(ChatApiService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private popoverCtrl = inject(PopoverController);
+  private toastCtrl = inject(ToastController);
 
   conversations = signal<ConversationListItem[]>([]);
   searchQuery = signal('');
@@ -76,6 +88,8 @@ export class ChatShellComponent {
       archiveOutline,
       personCircleOutline,
       refreshOutline,
+      volumeMuteOutline,
+      trashOutline,
     });
     this.refresh();
     this.router.events
@@ -120,5 +134,55 @@ export class ChatShellComponent {
       return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
     }
     return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  async onContextMenu(ev: MouseEvent, c: ConversationListItem) {
+    ev.preventDefault();
+    const popover = await this.popoverCtrl.create({
+      component: ChatContextMenuComponent,
+      componentProps: { conversation: c },
+      event: ev,
+    });
+    await popover.present();
+    const { data } = await popover.onDidDismiss<ChatContextAction>();
+    if (data) this.handleContextAction(c, data);
+  }
+
+  private handleContextAction(c: ConversationListItem, action: ChatContextAction) {
+    switch (action) {
+      case 'mute':
+        this.showToast(c.title, 'Звук уведомлений (в разработке)');
+        break;
+      case 'archive':
+        this.showToast(c.title, 'В архив (в разработке)');
+        break;
+      case 'delete':
+        this.showToast(c.title, 'Удаление (в разработке)');
+        break;
+    }
+  }
+
+  async archiveChat(c: ConversationListItem, sliding?: IonItemSliding) {
+    sliding?.closeOpened();
+    this.showToast(c.title, 'В архив (в разработке)');
+  }
+
+  async deleteChat(c: ConversationListItem, sliding?: IonItemSliding) {
+    sliding?.closeOpened();
+    this.showToast(c.title, 'Удаление (в разработке)');
+  }
+
+  async toggleMute(c: ConversationListItem, sliding?: IonItemSliding) {
+    sliding?.closeOpened();
+    this.showToast(c.title, 'Звук уведомлений (в разработке)');
+  }
+
+  private async showToast(title: string, message: string) {
+    const t = await this.toastCtrl.create({
+      message: `${title}: ${message}`,
+      duration: 2000,
+      position: 'bottom',
+    });
+    await t.present();
   }
 }
