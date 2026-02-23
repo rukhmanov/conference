@@ -60,6 +60,7 @@ PM2 запускается через `backend/ecosystem.config.cjs` (рабоч
 
 - Статика чата: корень или подпуть (например `/chat`) указывает в каталог, куда деплой копирует фронтенд (см. `FRONTEND_DEST` ниже).
 - API: проксирование на `http://127.0.0.1:3000` (или ваш `PORT`).
+- **WebSocket (Socket.IO):** для чата нужен отдельный `location /socket.io/` с `proxy_set_header Upgrade $http_upgrade` и `Connection "upgrade"`. Готовый конфиг: `scripts/nginx-parsefal.conf` (уже содержит проксирование `/socket.io/` на бэкенд).
 
 Пример для статики в `/var/www/html/chat` и API на `https://api.yourdomain.com`:
 
