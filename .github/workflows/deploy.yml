@@ -33,9 +33,10 @@ jobs:
             REPO_PATH="${REPO_PATH:-/var/www/chat}"
             FRONTEND_DEST="${FRONTEND_DEST:-/var/www/html/chat}"
 
-            echo "→ git pull..."
+            echo "→ git pull (reset local changes so deploy always succeeds)..."
             cd "$REPO_PATH"
-            git pull origin main
+            git fetch origin main
+            git reset --hard origin/main
 
             echo "→ Backend: install, build, restart..."
             cd "$REPO_PATH/backend"
