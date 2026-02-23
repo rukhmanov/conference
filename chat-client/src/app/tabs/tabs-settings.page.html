@@ -21,10 +21,33 @@
         }
       </ion-label>
     </ion-item>
+
+    @if (chatLink(); as link) {
+    <ion-item>
+      <ion-label>
+        <p class="ion-text-wrap link-label">Ссылка на чат со мной</p>
+        <p class="ion-text-wrap link-url">{{ link }}</p>
+      </ion-label>
+    </ion-item>
+    <ion-item lines="none">
+      <ion-button fill="outline" (click)="shareLink()">
+        <ion-icon name="share-outline" slot="start"></ion-icon>
+        Поделиться
+      </ion-button>
+    </ion-item>
+    }
+
     <ion-item button (click)="logout()" detail="false">
       <ion-icon name="log-out-outline" slot="start"></ion-icon>
       <ion-label color="danger">Выйти</ion-label>
     </ion-item>
   </ion-list>
   }
+
+  <ion-toast
+    [isOpen]="copyToastOpen()"
+    message="Ссылка скопирована"
+    [duration]="2000"
+    (didDismiss)="copyToastOpen.set(false)"
+  ></ion-toast>
 </ion-content>
