@@ -36,6 +36,11 @@ export const routes: Routes = [
     canActivate: [authGuard],
   },
   {
+    path: 'invite/:token',
+    loadComponent: () => import('./invite/invite.page').then((m) => m.InvitePage),
+    canActivate: [authGuard],
+  },
+  {
     path: 'tabs',
     loadComponent: () => import('./tabs/tabs.page').then((m) => m.TabsPage),
     canActivate: [authGuard],

@@ -6,6 +6,12 @@ import {
   UpdateDateColumn,
   Index,
 } from 'typeorm';
+import { randomBytes } from 'crypto';
+
+/** Генерирует короткий токен для ссылки-приглашения (URL-safe). */
+export function generateInviteToken(): string {
+  return randomBytes(12).toString('base64url');
+}
 
 @Entity('groups')
 export class Group {
@@ -22,6 +28,11 @@ export class Group {
   @Index()
   @Column('varchar', { length: 255 })
   createdById: string;
+
+  /** Уникальный токен для входа по ссылке (например t.me/c/xxx). */
+  @Index({ unique: true })
+  @Column('varchar', { length: 32, nullable: true })
+  inviteToken: string | null;
 
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;

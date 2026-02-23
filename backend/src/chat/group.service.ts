@@ -11,6 +11,7 @@ import { GroupMember } from './entities/group-member.entity';
 import { User } from './entities/user.entity';
 import { Conversation } from './entities/conversation.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
+import { generateInviteToken } from './entities/group.entity';
 
 @Injectable()
 export class GroupService {
@@ -81,6 +82,7 @@ export class GroupService {
         name: title,
         avatarUrl: null,
         createdById,
+        inviteToken: generateInviteToken(),
       }),
     );
 
@@ -150,6 +152,45 @@ export class GroupService {
     if (convo) {
       await this.convoPartRepo.delete({ conversationId: convo.id, userId: target });
     }
+  }
+
+  /** Вступить в группу по ссылке-приглашению (токен). */
+  async joinByInviteToken(userId: string, inviteToken: string): Promise<{ groupId: string; conversationId: string }> {
+    const token = inviteToken?.trim();
+    if (!token) throw new BadRequestException('inviteToken is required');
+
+    const group = await this.groupRepo.findOne({ where: { inviteToken: token } });
+    if (!group) throw new NotFoundException('Invite link invalid or expired');
+
+    const existing = await this.memberRepo.findOne({ where: { groupId: group.id, userId } });
+    if (existing) {
+      const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId: group.id } });
+      return { groupId: group.id, conversationId: convo!.id };
+    }
+
+    await this.memberRepo.save(
+      this.memberRepo.create({ groupId: group.id, userId, role: 'member' }),
+    );
+
+    const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId: group.id } });
+    if (!convo) throw new NotFoundException('Conversation not found');
+
+    await this.convoPartRepo.save(
+      this.convoPartRepo.create({ conversationId: convo.id, userId, lastReadAt: null }),
+    );
+
+    return { groupId: group.id, conversationId: convo.id };
+  }
+
+  /** Обновить ссылку-приглашение (старая перестаёт работать). Только админ. */
+  async regenerateInviteToken(groupId: string, userId: string): Promise<string> {
+    await this.ensureAdmin(groupId, userId);
+    const group = await this.groupRepo.findOne({ where: { id: groupId } });
+    if (!group) throw new NotFoundException('Group not found');
+
+    const newToken = generateInviteToken();
+    await this.groupRepo.update({ id: groupId }, { inviteToken: newToken });
+    return newToken;
   }
 }
 

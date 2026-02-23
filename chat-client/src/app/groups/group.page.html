@@ -1,36 +1,159 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
+<div class="tg-group-page">
+  <header class="tg-group-header">
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/tabs/groups"></ion-back-button>
+      <ion-back-button defaultHref="/tabs/groups" class="tg-back-btn"></ion-back-button>
     </ion-buttons>
-    <ion-title>{{ group()?.name ?? 'Группа' }}</ion-title>
+    <div class="tg-group-title-row">
+      <span class="tg-group-title">{{ group()?.name ?? 'Группа' }}</span>
+      <span class="tg-group-subtitle">Звонок</span>
+    </div>
     <ion-buttons slot="end">
-      <ion-button fill="clear" (click)="openChat()" [disabled]="!group()?.conversationId" aria-label="Открыть чат">
+      <ion-button fill="clear" (click)="openChat()" [disabled]="!group()?.conversationId" aria-label="Чат">
         <ion-icon name="chatbubble-outline"></ion-icon>
       </ion-button>
-      <ion-button fill="clear" (click)="startVideo()" [disabled]="!group()?.conversationId" aria-label="Видеоконференция">
+      <ion-button fill="clear" (click)="startVideo()" [disabled]="!group()?.conversationId" aria-label="Видеозвонок">
         <ion-icon name="videocam-outline"></ion-icon>
       </ion-button>
+      <ion-button fill="clear" (click)="openInfo()" aria-label="Информация о группе">
+        <ion-avatar class="tg-header-avatar">
+          @if (group()?.avatarUrl) {
+            <img [src]="group()?.avatarUrl" [alt]="group()?.name" referrerpolicy="no-referrer" />
+          } @else {
+            <ion-icon name="people-outline"></ion-icon>
+          }
+        </ion-avatar>
+      </ion-button>
     </ion-buttons>
-  </ion-toolbar>
-</ion-header>
+  </header>
 
-<ion-content [fullscreen]="true">
-  @if (loading()) {
-    <div style="padding: 16px; display:flex; justify-content:center;">
-      <ion-spinner></ion-spinner>
-    </div>
-  }
-  <ion-list>
-    @for (m of (group()?.members ?? []); track m.userId) {
-      <ion-item>
-        <ion-label>
-          <strong>{{ m.user?.displayName ?? m.userId }}</strong>
-          <div>{{ m.user?.email ?? '' }}</div>
-        </ion-label>
-        <ion-label slot="end">{{ m.role }}</ion-label>
-      </ion-item>
+  <ion-content class="tg-group-content" [fullscreen]="true">
+    @if (loading()) {
+      <div class="tg-loading">
+        <ion-spinner></ion-spinner>
+      </div>
+    } @else if (group(); as g) {
+      <!-- Пригласить по ссылке -->
+      <div class="tg-group-block">
+        <div class="tg-block-label">
+          <ion-icon name="link-outline"></ion-icon>
+          <span>Пригласить по ссылке</span>
+        </div>
+        @if (inviteLink()) {
+          <div class="tg-invite-row">
+            <input type="text" class="tg-invite-input" [value]="inviteLink()" readonly />
+            <ion-button fill="solid" size="small" (click)="copyInviteLink()">
+              {{ copied() ? 'Скопировано' : 'Копировать' }}
+            </ion-button>
+          </div>
+          @if (isAdmin()) {
+            <ion-button fill="clear" size="small" (click)="regenerateLink()" [disabled]="regenerating()">
+              Обновить ссылку
+            </ion-button>
+          }
+        } @else {
+          @if (isAdmin()) {
+            <ion-button fill="outline" size="small" (click)="regenerateLink()" [disabled]="regenerating()">
+              Создать ссылку-приглашение
+            </ion-button>
+          } @else {
+            <p class="tg-invite-hint">Ссылку может создать администратор группы.</p>
+          }
+        }
+      </div>
+
+      <!-- Добавить участников -->
+      @if (isAdmin()) {
+        <div class="tg-group-block">
+          <div class="tg-block-label">
+            <ion-icon name="person-add-outline"></ion-icon>
+            <span>Добавить участников</span>
+          </div>
+          <ion-button fill="outline" size="small" (click)="openAddMembers()">
+            Пригласить друзей
+          </ion-button>
+        </div>
+      }
+
+      <!-- Участники -->
+      <div class="tg-group-block">
+        <div class="tg-block-label">
+          <ion-icon name="people-outline"></ion-icon>
+          <span>Участники ({{ g.members.length }})</span>
+        </div>
+        <ion-list lines="none" class="tg-members-list">
+          @for (m of g.members; track m.userId) {
+            <ion-item class="tg-member-item">
+              <ion-avatar slot="start" class="tg-member-avatar">
+                @if (m.user?.avatarUrl) {
+                  <img [src]="m.user?.avatarUrl" [alt]="m.user?.displayName" referrerpolicy="no-referrer" />
+                } @else {
+                  <ion-icon name="person-circle-outline"></ion-icon>
+                }
+              </ion-avatar>
+              <ion-label>
+                <strong>{{ m.user?.displayName ?? m.userId }}</strong>
+                @if (m.user?.username) {
+                  <span class="tg-username">&#64;{{ m.user?.username }}</span>
+                }
+                <div class="tg-role">{{ m.role === 'admin' ? 'Администратор' : 'Участник' }}</div>
+              </ion-label>
+              @if (isAdmin() && m.userId !== currentUserId() && m.userId !== g.createdById) {
+                <ion-button fill="clear" color="danger" size="small" (click)="removeMember(m.userId)">
+                  Удалить
+                </ion-button>
+              }
+            </ion-item>
+          }
+        </ion-list>
+      </div>
     }
-  </ion-list>
-</ion-content>
+  </ion-content>
+</div>
 
+<!-- Модал: добавить участников из друзей -->
+<ion-modal [isOpen]="addMembersOpen()" (didDismiss)="addMembersOpen.set(false)" [initialBreakpoint]="0.6">
+  <ng-template>
+    <ion-header>
+      <ion-toolbar>
+        <ion-title>Пригласить в группу</ion-title>
+        <ion-buttons slot="end">
+          <ion-button (click)="addMembersOpen.set(false)">Готово</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <ion-list lines="full">
+        @for (f of friendsNotInGroup(); track f.id) {
+          <ion-item button (click)="addFriendToGroup(f.id)">
+            <ion-avatar slot="start">
+              @if (f.avatarUrl) {
+                <img [src]="f.avatarUrl" [alt]="f.displayName" referrerpolicy="no-referrer" />
+              } @else {
+                <ion-icon name="person-circle-outline"></ion-icon>
+              }
+            </ion-avatar>
+            <ion-label>
+              <strong>{{ f.displayName }}</strong>
+              @if (f.username) {
+                <span class="tg-username">&#64;{{ f.username }}</span>
+              }
+            </ion-label>
+            @if (addingUserId() === f.id) {
+              <ion-spinner slot="end" name="crescent"></ion-spinner>
+            }
+          </ion-item>
+        }
+        @if (friendsNotInGroup().length === 0 && friends().length > 0) {
+          <ion-item lines="none">
+            <ion-label class="ion-text-center">Все друзья уже в группе</ion-label>
+          </ion-item>
+        }
+        @if (friends().length === 0) {
+          <ion-item lines="none">
+            <ion-label class="ion-text-center">Добавьте друзей в разделе «Друзья»</ion-label>
+          </ion-item>
+        }
+      </ion-list>
+    </ion-content>
+  </ng-template>
+</ion-modal>

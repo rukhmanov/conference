@@ -19,6 +19,7 @@ import {
   micOutline,
   happyOutline,
   checkmarkDoneOutline,
+  personCircleOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
@@ -56,6 +57,9 @@ export class ChatPage implements OnDestroy {
 
   conversationId = signal<string>('');
   title = signal<string>('Чат');
+  /** Для группового чата — участники (senderId → displayName, username, avatarUrl). */
+  conversationType = signal<'direct' | 'group'>('direct');
+  participantsMap = signal<Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>>(new Map());
   loading = signal(false);
   sending = signal(false);
   draft = signal('');
@@ -77,6 +81,7 @@ export class ChatPage implements OnDestroy {
       micOutline,
       happyOutline,
       checkmarkDoneOutline,
+      personCircleOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -125,6 +130,19 @@ export class ChatPage implements OnDestroy {
             : c?.participants?.find((p: any) => p?.userId && p?.user && p.userId !== undefined)?.user?.displayName ??
               'Диалог';
         this.title.set(t || 'Чат');
+        this.conversationType.set(c?.type === 'group' ? 'group' : 'direct');
+        const map = new Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>();
+        for (const p of c?.participants ?? []) {
+          const u = p?.user;
+          if (p?.userId && u) {
+            map.set(p.userId, {
+              displayName: u.displayName ?? p.userId,
+              username: u.username ?? null,
+              avatarUrl: u.avatarUrl ?? null,
+            });
+          }
+        }
+        this.participantsMap.set(map);
       },
       error: () => {},
     });
@@ -137,6 +155,18 @@ export class ChatPage implements OnDestroy {
 
   isMyMessage(m: ChatMessage): boolean {
     return m.senderId === this.currentUserId();
+  }
+
+  /** Имя отправителя для группового чата (displayName и @username). */
+  senderLabel(senderId: string): string {
+    const map = this.participantsMap();
+    const p = map.get(senderId);
+    if (!p) return senderId;
+    return p.username ? `${p.displayName} @${p.username}` : p.displayName;
+  }
+
+  senderAvatar(senderId: string): string | null {
+    return this.participantsMap().get(senderId)?.avatarUrl ?? null;
   }
 
   formatTime(createdAt: string): string {

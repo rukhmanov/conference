@@ -18,6 +18,7 @@ export class GroupsController {
       createdById: g.createdById,
       createdAt: g.createdAt,
       updatedAt: g.updatedAt,
+      inviteToken: g.inviteToken ?? null,
     }));
   }
 
@@ -37,6 +38,18 @@ export class GroupsController {
     };
   }
 
+  @Post('join-invite')
+  async joinByInvite(
+    @Req() req: Request & { user: JwtPayload },
+    @Body() body: { inviteToken?: string },
+  ) {
+    const { groupId, conversationId } = await this.groups.joinByInviteToken(
+      req.user.sub,
+      body?.inviteToken ?? '',
+    );
+    return { groupId, conversationId };
+  }
+
   @Get(':id')
   async get(@Req() req: Request & { user: JwtPayload }, @Param('id') id: string) {
     const { group, members, users, conversationId } = await this.groups.getGroup(id, req.user.sub);
@@ -47,6 +60,7 @@ export class GroupsController {
       avatarUrl: group.avatarUrl,
       createdById: group.createdById,
       conversationId,
+      inviteToken: group.inviteToken ?? null,
       members: members.map((m) => ({
         userId: m.userId,
         role: m.role,
@@ -54,7 +68,7 @@ export class GroupsController {
         user: (() => {
           const u = userById.get(m.userId);
           return u
-            ? { id: u.id, email: u.email, displayName: u.displayName, avatarUrl: u.avatarUrl }
+            ? { id: u.id, email: u.email, displayName: u.displayName, avatarUrl: u.avatarUrl, username: u.username }
             : null;
         })(),
       })),
@@ -79,6 +93,12 @@ export class GroupsController {
   ) {
     await this.groups.removeMember(id, req.user.sub, userId);
     return { ok: true };
+  }
+
+  @Post(':id/regenerate-invite')
+  async regenerateInvite(@Req() req: Request & { user: JwtPayload }, @Param('id') id: string) {
+    const inviteToken = await this.groups.regenerateInviteToken(id, req.user.sub);
+    return { inviteToken };
   }
 }
 

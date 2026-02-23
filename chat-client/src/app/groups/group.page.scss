@@ -1,2 +1,176 @@
-/* Minimal */
+// Telegram-style group page
 
+:host {
+  display: block;
+  height: 100%;
+}
+
+.tg-group-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--tg-chat-bg, #1e2022);
+}
+
+.tg-group-header {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 8px 0 0;
+  border-bottom: 1px solid var(--tg-divider);
+  background: var(--tg-list-bg);
+  flex-shrink: 0;
+}
+
+.tg-back-btn {
+  margin-inline-end: 4px;
+}
+
+.tg-group-title-row {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 0 8px;
+  min-width: 0;
+}
+
+.tg-group-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--tg-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+}
+
+.tg-group-subtitle {
+  font-size: 0.75rem;
+  color: var(--tg-text-secondary);
+}
+
+.tg-group-header ion-button {
+  --padding-start: 8px;
+  --padding-end: 8px;
+  margin: 0;
+  --color: var(--tg-text-primary);
+}
+
+.tg-header-avatar {
+  width: 36px;
+  height: 36px;
+  --border-radius: 50%;
+  background: var(--tg-input-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  img {
+    border-radius: 50%;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  ion-icon {
+    font-size: 1.5rem;
+    color: var(--tg-text-secondary);
+  }
+}
+
+.tg-group-content {
+  --background: transparent;
+}
+
+.tg-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 48px 24px;
+}
+
+.tg-group-block {
+  padding: 16px;
+  border-bottom: 1px solid var(--tg-divider);
+}
+
+.tg-block-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--tg-text-primary);
+
+  ion-icon {
+    font-size: 1.25rem;
+    color: var(--tg-text-secondary);
+  }
+}
+
+.tg-invite-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.tg-invite-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--tg-divider);
+  background: var(--tg-input-bg);
+  color: var(--tg-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.tg-invite-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--tg-text-secondary);
+}
+
+.tg-members-list {
+  background: transparent;
+}
+
+.tg-member-item {
+  --background: transparent;
+  --padding-start: 0;
+  --inner-padding-end: 0;
+  margin-bottom: 4px;
+}
+
+.tg-member-avatar {
+  width: 40px;
+  height: 40px;
+  margin-inline-end: 12px;
+
+  img {
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  ion-icon {
+    font-size: 2rem;
+    color: var(--tg-text-secondary);
+  }
+}
+
+.tg-username {
+  margin-left: 6px;
+  font-weight: normal;
+  color: var(--tg-text-secondary);
+  font-size: 0.875rem;
+}
+
+.tg-role {
+  font-size: 0.75rem;
+  color: var(--tg-text-secondary);
+  margin-top: 2px;
+}

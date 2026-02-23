@@ -80,7 +80,7 @@ export class ConversationService {
         lastReadAt: p.lastReadAt,
         user: (() => {
           const u = users.find((x) => x.id === p.userId);
-          return u ? { id: u.id, email: u.email, displayName: u.displayName, avatarUrl: u.avatarUrl } : null;
+          return u ? { id: u.id, email: u.email, displayName: u.displayName, avatarUrl: u.avatarUrl, username: u.username ?? null } : null;
         })(),
       })),
       createdAt: convo.createdAt,

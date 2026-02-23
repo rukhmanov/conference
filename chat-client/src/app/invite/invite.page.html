@@ -1,0 +1,15 @@
+<ion-content class="tg-invite-content">
+  @if (loading()) {
+    <div class="tg-invite-loading">
+      <ion-spinner></ion-spinner>
+      <p>Вступаем в группу...</p>
+    </div>
+  } @else if (error(); as err) {
+    <div class="tg-invite-error">
+      <ion-text color="danger">
+        <p>{{ err }}</p>
+      </ion-text>
+      <ion-button fill="solid" routerLink="/tabs/chats">К чатам</ion-button>
+    </div>
+  }
+</ion-content>

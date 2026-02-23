@@ -96,7 +96,8 @@ export class ChatApiService {
       avatarUrl: string | null;
       createdById: string;
       conversationId: string | null;
-      members: { userId: string; role: string; joinedAt: string; user: ApiUser | null }[];
+      inviteToken: string | null;
+      members: { userId: string; role: string; joinedAt: string; user: (ApiUser & { username?: string | null }) | null }[];
     }>(`${this.api}/groups/${id}`);
   }
 
@@ -106,6 +107,18 @@ export class ChatApiService {
 
   removeGroupMember(groupId: string, userId: string) {
     return this.http.delete<{ ok: true }>(`${this.api}/groups/${groupId}/members/${userId}`);
+  }
+
+  /** Вступить в группу по токену из ссылки-приглашения. */
+  joinGroupByInvite(inviteToken: string) {
+    return this.http.post<{ groupId: string; conversationId: string }>(`${this.api}/groups/join-invite`, {
+      inviteToken: inviteToken.trim(),
+    });
+  }
+
+  /** Обновить ссылку-приглашение (старая перестаёт работать). Только для админа группы. */
+  regenerateGroupInviteLink(groupId: string) {
+    return this.http.post<{ inviteToken: string }>(`${this.api}/groups/${groupId}/regenerate-invite`, {});
   }
 
   listConversations() {
