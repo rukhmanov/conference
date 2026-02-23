@@ -23,10 +23,10 @@
         <span>Архив</span>
       </ion-button>
     </div>
-    <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
-      <ion-refresher-content pullingIcon="refresh-outline"></ion-refresher-content>
-    </ion-refresher>
-    <div class="tg-list-scroll">
+    <ion-content class="tg-list-scroll">
+      <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
+        <ion-refresher-content pullingIcon="refresh-outline"></ion-refresher-content>
+      </ion-refresher>
       <ion-list lines="none" class="tg-chat-list">
         @for (c of filteredConversations(); track c.id) {
           <ion-item
@@ -53,7 +53,7 @@
           </ion-item>
         }
       </ion-list>
-    </div>
+    </ion-content>
   </div>
 
   <!-- Область чата -->

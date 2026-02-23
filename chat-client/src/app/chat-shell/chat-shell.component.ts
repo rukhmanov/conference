@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterOutlet, RouterLink, ActivatedRoute, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs';
 import {
+  IonContent,
   IonRefresher,
   IonRefresherContent,
   IonList,
@@ -34,6 +35,7 @@ import { ChatApiService, ConversationListItem } from '../services/chat-api.servi
     CommonModule,
     RouterOutlet,
     RouterLink,
+    IonContent,
     IonRefresher,
     IonRefresherContent,
     IonList,
