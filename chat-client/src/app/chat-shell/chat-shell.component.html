@@ -10,13 +10,8 @@
         <ion-icon name="create-outline"></ion-icon>
       </ion-button>
     </div>
-    <ion-searchbar
-      placeholder="Поиск (⌘K)"
-      [value]="searchQuery()"
-      (ionInput)="onSearch($event)"
-      class="tg-search"
-      debounce="200"
-    ></ion-searchbar>
+    <ion-searchbar placeholder="Поиск" [value]="searchQuery()" (ionInput)="onSearch($event)" class="tg-search"
+      debounce="200"></ion-searchbar>
     <div class="tg-archive-row">
       <ion-button fill="clear" size="small" class="tg-archive-btn">
         <ion-icon name="archive-outline"></ion-icon>
@@ -29,28 +24,23 @@
       </ion-refresher>
       <ion-list lines="none" class="tg-chat-list">
         @for (c of filteredConversations(); track c.id) {
-          <ion-item
-            button
-            [class.tg-selected]="conversationId() === c.id"
-            (click)="openChat(c)"
-            detail="false"
-            class="tg-chat-item"
-          >
-            <ion-avatar slot="start" class="tg-avatar">
-              @if (c.avatarUrl) {
-                <img [src]="c.avatarUrl" [alt]="c.title" referrerpolicy="no-referrer" />
-              } @else {
-                <ion-icon name="person-circle-outline"></ion-icon>
-              }
-            </ion-avatar>
-            <ion-label class="tg-chat-label">
-              <div class="tg-chat-row">
-                <span class="tg-chat-name">{{ c.title }}</span>
-                <ion-note class="tg-chat-time">{{ formatTime(c.lastMessage?.createdAt ?? c.updatedAt) }}</ion-note>
-              </div>
-              <ion-note class="tg-chat-preview">{{ c.lastMessage?.content ?? 'Нет сообщений' }}</ion-note>
-            </ion-label>
-          </ion-item>
+        <ion-item button [class.tg-selected]="conversationId() === c.id" (click)="openChat(c)" detail="false"
+          class="tg-chat-item">
+          <ion-avatar slot="start" class="tg-avatar">
+            @if (c.avatarUrl) {
+            <img [src]="c.avatarUrl" [alt]="c.title" referrerpolicy="no-referrer" />
+            } @else {
+            <ion-icon name="person-circle-outline"></ion-icon>
+            }
+          </ion-avatar>
+          <ion-label class="tg-chat-label">
+            <div class="tg-chat-row">
+              <span class="tg-chat-name">{{ c.title }}</span>
+              <ion-note class="tg-chat-time">{{ formatTime(c.lastMessage?.createdAt ?? c.updatedAt) }}</ion-note>
+            </div>
+            <ion-note class="tg-chat-preview">{{ c.lastMessage?.content ?? 'Нет сообщений' }}</ion-note>
+          </ion-label>
+        </ion-item>
         }
       </ion-list>
     </ion-content>
@@ -59,11 +49,11 @@
   <!-- Область чата -->
   <div class="tg-chat-panel" [class.empty]="!hasChatOpen()" [class.hidden-on-mobile]="!hasChatOpen()">
     @if (hasChatOpen()) {
-      <router-outlet></router-outlet>
+    <router-outlet></router-outlet>
     } @else {
-      <div class="tg-empty-state">
-        <p>Выберите чат или начните новый</p>
-      </div>
+    <div class="tg-empty-state">
+      <p>Выберите чат или начните новый</p>
+    </div>
     }
   </div>
 </div>

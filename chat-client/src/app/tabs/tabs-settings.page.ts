@@ -44,6 +44,7 @@ export class TabsSettingsPage implements OnInit {
 
   currentUser$ = this.currentUser.currentUser$;
   loginMethodLabel$ = this.currentUser.loginMethodLabel$;
+  loginEmail$ = this.currentUser.loginEmail$;
 
   /** Полная ссылка на чат с текущим пользователем (если есть username). */
   chatLink = signal<string | null>(null);

@@ -36,6 +36,19 @@ export class CurrentUserService {
     })
   );
 
+  /** Email, использованный для входа (локальный, Яндекс default_email или Google). */
+  loginEmail$: Observable<string | null> = combineLatest([
+    this.authService.user$,
+    this.localAuth.currentUser$,
+  ]).pipe(
+    map(([oauth, local]) => {
+      if (local?.email) return local.email;
+      if (oauth?.provider === 'yandex' && oauth.yandexUser?.default_email) return oauth.yandexUser.default_email;
+      if (oauth?.provider === 'google' && oauth.googleUser?.email) return oauth.googleUser.email;
+      return null;
+    })
+  );
+
   private toCurrentUserInfo(oauthUser: AuthUser | null, localUser: LocalUser | null): CurrentUserInfo | null {
     if (localUser) {
       return {

@@ -17,7 +17,12 @@
       <ion-label>
         <h2>{{ user.displayName }}</h2>
         @if (loginMethodLabel$ | async; as method) {
-        <p class="login-method">Вход через: {{ method }}</p>
+        <p class="login-method">
+          Вход через: {{ method }}
+          @if (loginEmail$ | async; as email) {
+            · {{ email }}
+          }
+        </p>
         }
       </ion-label>
     </ion-item>
