@@ -20,11 +20,11 @@ export class User {
   @Index('users_username_unique', { unique: true })
   username: string | null;
 
-  @Column('varchar', { length: 255 })
-  email: string;
+  @Column('varchar', { length: 255, nullable: true })
+  email: string | null;
 
-  @Column('varchar', { length: 255 })
-  displayName: string;
+  @Column('varchar', { length: 255, nullable: true })
+  displayName: string | null;
 
   @Column('varchar', { length: 512, nullable: true })
   avatarUrl: string | null;
