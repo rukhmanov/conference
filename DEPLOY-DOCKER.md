@@ -66,14 +66,36 @@ curl -s http://localhost/ || true
 - По IP: `http://91.210.168.138` — чат (default_server).
 - Если DNS настроен: `http://chat.parsefal.ru`, `http://conference.parsefal.ru`.
 
-## 4. HTTPS (рекомендуется для продакшена)
+## 4. HTTPS (parsefal.ru, chat.parsefal.ru, conference.parsefal.ru)
 
-Сейчас nginx в контейнере слушает только порт 80. Чтобы включить HTTPS:
+Сейчас по **http://** всё уже отдаётся. Чтобы работал **https://**:
 
-1. На хосте поставить certbot и получить сертификаты (например в `/etc/letsencrypt/live/...`).
-2. Добавить в `docker-compose.yml` для сервиса `nginx` маппинг порта 443 и volume с сертификатами, либо вынести nginx на хост (как в `scripts/nginx-parsefal.conf`) и проксировать на `127.0.0.1:80` контейнера.
+**Шаг 1.** Убедись, что деплой выполнен (nginx слушает 80, в конфиге есть `location /.well-known/acme-challenge/`).
 
-Вариант «nginx на хосте» (как в DEPLOY.md): установить nginx на сервер, настроить конфиг с SSL и `proxy_pass http://127.0.0.1:80` для чата/конференций/API. Тогда в compose не публиковать порт 80 наружу, а только на localhost: `ports: - "127.0.0.1:80:80"`.
+**Шаг 2.** Получить сертификат Let's Encrypt (один раз на сервере):
+
+```bash
+cd /var/www/chat
+docker compose run --rm certbot certonly \
+  --webroot -w /var/www/certbot \
+  -d parsefal.ru -d www.parsefal.ru -d chat.parsefal.ru -d conference.parsefal.ru \
+  --email admin@parsefal.ru --agree-tos --no-eff-email
+```
+
+**Шаг 3.** Включить HTTPS в nginx:
+
+```bash
+cp docker/nginx-https.conf docker/nginx.conf
+docker compose up -d nginx
+```
+
+После этого будут работать:
+
+- https://parsefal.ru (лендинг)
+- https://chat.parsefal.ru
+- https://conference.parsefal.ru
+
+HTTP будет редиректить на HTTPS. Для продления сертификата добавь в cron на сервере (или используй systemd timer certbot): `docker compose run --rm certbot renew` и после успешного продления — `docker compose exec nginx nginx -s reload`.
 
 ## 5. Обновление
 
