@@ -1,6 +1,7 @@
-// Боевой бэкенд (chat.parsefal.ru)
-// const API_BASE = 'http://localhost:3000';
-const API_BASE = 'https://chat.parsefal.ru';
+// Локальная разработка: API на localhost (запусти backend: npm run start:dev в backend/).
+// Чтобы стучаться в прод — раскомментируй строку с chat.parsefal.ru и закомментируй localhost.
+const API_BASE = 'http://localhost:3000';
+// const API_BASE = 'https://chat.parsefal.ru';
 const API_URL = `${API_BASE}/api`;
 
 export const environment = {

@@ -31,7 +31,26 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.setGlobalPrefix('api');
   app.useWebSocketAdapter(new IoAdapter(app));
-  app.enableCors({ origin: true }); // в проде указать конкретный origin
+  const corsOrigins = process.env.CORS_ORIGINS?.split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const origin = corsOrigins?.length
+    ? corsOrigins
+    : [
+        'https://chat.parsefal.ru',
+        'https://conference.parsefal.ru',
+        'http://localhost:4200',
+        'http://localhost:4201',
+        'http://localhost:8080',
+        'http://localhost:8100',
+        'http://127.0.0.1:4200',
+        'http://127.0.0.1:4201',
+      ];
+  app.enableCors({
+    origin,
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS',
+    credentials: true,
+  });
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
   console.log(`Chat backend: http://localhost:${port}/api`);
