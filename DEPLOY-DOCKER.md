@@ -70,7 +70,12 @@ curl -s http://localhost/ || true
 
 Сейчас по **http://** всё уже отдаётся. Чтобы работал **https://**:
 
-**Шаг 1.** Убедись, что деплой выполнен (nginx слушает 80, в конфиге есть `location /.well-known/acme-challenge/`).
+**Шаг 1.** Убедись, что деплой выполнен и nginx перезапущен **с томами** certbot и letsencrypt (иначе в контейнере нет каталога для challenge):
+
+```bash
+cd /var/www/chat
+docker compose up -d nginx
+```
 
 **Шаг 2.** Получить сертификат Let's Encrypt (один раз на сервере):
 
