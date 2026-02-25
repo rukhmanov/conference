@@ -51,15 +51,32 @@ export class LivekitController {
     @Body() dto: TokenDto,
     @Headers('authorization') authorization?: string,
     @Headers('host') hostHeader?: string,
+    @Headers('x-forwarded-proto') forwardedProto?: string,
   ): Promise<{ token: string; serverUrl: string }> {
     const resolveServerUrl = (): string => {
       let url = this.livekit.clientServerUrl;
       const host = hostHeader?.replace(/:443$/, '');
-      if (url.includes('localhost') && host && !host.startsWith('localhost')) {
-        url = `wss://${host}`;
-        this.logger.warn(
-          `LIVEKIT_URL указывает на localhost; для клиента подставлен wss://${host}. SDK сам добавит путь /rtc. Задайте LIVEKIT_URL=wss://conference.parsefal.ru в .env.`,
-        );
+      try {
+        const u = new URL(url);
+        const usePublicHost =
+          host &&
+          (u.hostname === 'localhost' || u.hostname === 'livekit') &&
+          !host.startsWith('localhost');
+        if (usePublicHost) {
+          const scheme = forwardedProto === 'https' ? 'wss' : 'ws';
+          url = `${scheme}://${host}`;
+          if (u.hostname === 'livekit') {
+            this.logger.warn(
+              `LIVEKIT_URL указывает на внутренний хост livekit; для клиента подставлен ${url}. Задайте LIVEKIT_PUBLIC_URL=wss://conference.parsefal.ru в .env.`,
+            );
+          } else {
+            this.logger.warn(
+              `LIVEKIT_URL указывает на localhost; для клиента подставлен ${url}. Задайте LIVEKIT_URL=wss://conference.parsefal.ru в .env.`,
+            );
+          }
+        }
+      } catch {
+        // оставляем url как есть
       }
       return url;
     };
@@ -124,15 +141,32 @@ export class LivekitController {
   async tokenByJoin(
     @Body() dto: TokenByJoinDto,
     @Headers('host') hostHeader?: string,
+    @Headers('x-forwarded-proto') forwardedProto?: string,
   ): Promise<{ token: string; serverUrl: string }> {
     const resolveServerUrl = (): string => {
       let url = this.livekit.clientServerUrl;
       const host = hostHeader?.replace(/:443$/, '');
-      if (url.includes('localhost') && host && !host.startsWith('localhost')) {
-        url = `wss://${host}`;
-        this.logger.warn(
-          `LIVEKIT_URL указывает на localhost; для клиента подставлен wss://${host}. SDK сам добавит путь /rtc. Задайте LIVEKIT_URL=wss://conference.parsefal.ru в .env.`,
-        );
+      try {
+        const u = new URL(url);
+        const usePublicHost =
+          host &&
+          (u.hostname === 'localhost' || u.hostname === 'livekit') &&
+          !host.startsWith('localhost');
+        if (usePublicHost) {
+          const scheme = forwardedProto === 'https' ? 'wss' : 'ws';
+          url = `${scheme}://${host}`;
+          if (u.hostname === 'livekit') {
+            this.logger.warn(
+              `LIVEKIT_URL указывает на внутренний хост livekit; для клиента подставлен ${url}. Задайте LIVEKIT_PUBLIC_URL=wss://conference.parsefal.ru в .env.`,
+            );
+          } else {
+            this.logger.warn(
+              `LIVEKIT_URL указывает на localhost; для клиента подставлен ${url}. Задайте LIVEKIT_URL=wss://conference.parsefal.ru в .env.`,
+            );
+          }
+        }
+      } catch {
+        // оставляем url как есть
       }
       return url;
     };
