@@ -1,7 +1,6 @@
 # Деплой Docker-стека на сервер при пуше в main.
-# Включи этот workflow и отключи «Deploy to Server», когда переходишь на новый сервер с Docker.
-# Секреты: SERVER_HOST (IP нового сервера), SERVER_USER, SSH_PRIVATE_KEY.
-# На сервере должен быть создан .env из .env.docker.example.
+# Код синхронизируется с GitHub на сервер через rsync (репозиторий может быть приватным).
+# Секреты: SERVER_HOST, SERVER_USER, SSH_PRIVATE_KEY. На сервере уже должен быть .env.
 name: Deploy Docker to Server
 
 on:
@@ -14,24 +13,43 @@ jobs:
     steps:
       - name: Check SSH config
         run: |
-          if [ -z "${{ secrets.SSH_PRIVATE_KEY }}" ]; then
-            echo "::error::Добавьте секрет SSH_PRIVATE_KEY в Settings → Secrets and variables → Actions"
+          if [ -z "${{ secrets.SSH_PRIVATE_KEY }}" ] || [ -z "${{ secrets.SERVER_HOST }}" ]; then
+            echo "::error::Добавьте секреты SERVER_HOST и SSH_PRIVATE_KEY в Settings → Secrets and variables → Actions"
             exit 1
           fi
           echo "Config OK"
 
-      - name: Deploy via SSH (Docker Compose)
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ vars.SERVER_HOST || secrets.SERVER_HOST }}
-          username: ${{ vars.SERVER_USER || secrets.SERVER_USER || 'root' }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          script: |
-            set -e
-            REPO_PATH="${REPO_PATH:-/var/www/chat}"
-            cd "$REPO_PATH"
-            git fetch origin main
-            git reset --hard origin/main
-            docker compose build
-            docker compose up -d
-            docker compose ps
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy via rsync + Docker Compose
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ vars.SERVER_USER || secrets.SERVER_USER || 'root' }}
+          REPO_PATH: ${{ vars.DEPLOY_PATH || secrets.DEPLOY_PATH }}
+        run: |
+          set -e
+          REPO_PATH="${REPO_PATH:-/var/www/chat}"
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          echo "→ Syncing files to server..."
+          rsync -avz --delete \
+            --filter 'protect .env' \
+            --exclude=node_modules \
+            --exclude=.git \
+            --exclude=www \
+            --exclude=dist \
+            --exclude=.angular \
+            --exclude=backend/node_modules \
+            --exclude=chat-client/node_modules \
+            --exclude=conference-client/node_modules \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            . "$SERVER_USER@$SERVER_HOST:$REPO_PATH/"
+          echo "→ Building and starting containers..."
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_USER@$SERVER_HOST" \
+            "cd $REPO_PATH && docker compose build && docker compose up -d"
+          echo "→ Containers:"
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_USER@$SERVER_HOST" \
+            "cd $REPO_PATH && docker compose ps"

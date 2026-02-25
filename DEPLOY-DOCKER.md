@@ -94,27 +94,21 @@ docker compose logs -f nginx
 docker compose exec postgres psql -U parsifal -d parsifal_db -c '\dt'
 ```
 
-## 7. GitHub Actions (деплой по push)
+## 7. GitHub Actions (деплой по push в main)
 
-Чтобы при пуше в `main` обновлялся именно Docker-стек на новом сервере, в репозитории нужно:
+При пуше в ветку `main` workflow **«Deploy Docker to Server»**:
 
-- В **Secrets** задать `SERVER_HOST=91.210.168.138`, `SERVER_USER=root`, `SSH_PRIVATE_KEY` (или `SERVER_PASSWORD`).
-- Добавить отдельный workflow или изменить существующий: по SSH заходить на сервер и выполнять `cd /var/www/chat && git pull && docker compose build && docker compose up -d`.
+1. Забирает код из репозитория (доступ есть у GitHub Actions).
+2. Синхронизирует файлы на сервер через **rsync** (репозиторий может быть приватным — на сервере git не нужен). Файл `.env` на сервере не перезаписывается.
+3. По SSH запускает на сервере `docker compose build && docker compose up -d`.
 
-Пример шага для существующего workflow:
+**Секреты в репозитории** (Settings → Secrets and variables → Actions):
 
-```yaml
-- name: Deploy Docker on server
-  uses: appleboy/ssh-action@v1.0.3
-  with:
-    host: ${{ secrets.SERVER_HOST }}
-    username: ${{ secrets.SERVER_USER }}
-    key: ${{ secrets.SSH_PRIVATE_KEY }}
-    script: |
-      cd /var/www/chat
-      git pull origin main
-      docker compose build
-      docker compose up -d
-```
+| Секрет            | Обязательно | Описание                          |
+|-------------------|------------|-----------------------------------|
+| `SERVER_HOST`     | Да         | IP или домен сервера (например `91.210.168.138`) |
+| `SSH_PRIVATE_KEY` | Да         | Приватный SSH-ключ для входа на сервер |
+| `SERVER_USER`     | Нет        | Пользователь SSH (по умолчанию `root`) |
+| `DEPLOY_PATH`     | Нет        | Каталог на сервере (по умолчанию `/var/www/chat`) |
 
-При необходимости можно переключить весь деплой на новый сервер, изменив `SERVER_HOST` в секретах на `91.210.168.138`.
+После добавления секретов при следующем пуше в `main` деплой выполнится автоматически.
