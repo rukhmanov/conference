@@ -1,0 +1,37 @@
+# Деплой Docker-стека на сервер при пуше в main.
+# Включи этот workflow и отключи «Deploy to Server», когда переходишь на новый сервер с Docker.
+# Секреты: SERVER_HOST (IP нового сервера), SERVER_USER, SSH_PRIVATE_KEY.
+# На сервере должен быть создан .env из .env.docker.example.
+name: Deploy Docker to Server
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check SSH config
+        run: |
+          if [ -z "${{ secrets.SSH_PRIVATE_KEY }}" ]; then
+            echo "::error::Добавьте секрет SSH_PRIVATE_KEY в Settings → Secrets and variables → Actions"
+            exit 1
+          fi
+          echo "Config OK"
+
+      - name: Deploy via SSH (Docker Compose)
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ vars.SERVER_HOST || secrets.SERVER_HOST }}
+          username: ${{ vars.SERVER_USER || secrets.SERVER_USER || 'root' }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -e
+            REPO_PATH="${REPO_PATH:-/var/www/chat}"
+            cd "$REPO_PATH"
+            git fetch origin main
+            git reset --hard origin/main
+            docker compose build
+            docker compose up -d
+            docker compose ps
