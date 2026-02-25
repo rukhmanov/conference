@@ -86,7 +86,30 @@ docker compose up -d
 
 Данные БД хранятся в volume `postgres_data` и не теряются при пересборке.
 
-## 6. Логи и отладка
+## 6. Доступ к БД с локальной машины (локальный backend → БД на сервере)
+
+На сервере PostgreSQL слушает порт **5432** и принимает подключения извне (см. `docker/pg_hba.conf`). Чтобы локальный backend подключался к этой БД:
+
+1. **Открыть порт 5432 на сервере** (один раз):
+   ```bash
+   ssh root@91.210.168.138
+   sudo ufw allow 5432/tcp
+   sudo ufw status
+   ```
+   (Если ufw не установлен или не используется — убедись, что 5432 не режется файрволом.)
+
+2. **После деплоя** перезапустить postgres, чтобы подхватить новый `pg_hba.conf`:
+   ```bash
+   cd /var/www/chat && docker compose up -d postgres
+   ```
+
+3. **Локально** в `backend/.env` задать:
+   ```env
+   DATABASE_URL=postgresql://parsifal:ПАРОЛЬ_БД@91.210.168.138:5432/parsifal_db
+   ```
+   Пароль `ПАРОЛЬ_БД` — значение `POSTGRES_PASSWORD` из файла `/var/www/chat/.env` на сервере (посмотреть: `grep POSTGRES_PASSWORD /var/www/chat/.env`).
+
+## 7. Логи и отладка
 
 ```bash
 docker compose logs -f backend
@@ -94,7 +117,7 @@ docker compose logs -f nginx
 docker compose exec postgres psql -U parsifal -d parsifal_db -c '\dt'
 ```
 
-## 7. GitHub Actions (деплой по push в main)
+## 8. GitHub Actions (деплой по push в main)
 
 При пуше в ветку `main` workflow **«Deploy Docker to Server»**:
 
