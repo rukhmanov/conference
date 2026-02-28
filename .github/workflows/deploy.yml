@@ -1,9 +1,11 @@
 # Деплой backend + frontend на сервер при пуше в main
+# Отключено при пуше — используется deploy-docker.yml. Запуск вручную: Actions → Deploy to Server → Run workflow
 name: Deploy to Server
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:  # раньше: push branches [main]
+  # push:
+  #   branches: [main]
 
 jobs:
   deploy:
