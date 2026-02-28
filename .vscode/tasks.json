@@ -21,7 +21,7 @@
       "type": "shell",
       "command": "source ~/.nvm/nvm.sh && nvm use default && npm start",
       "options": {
-        "cwd": "${workspaceFolder}/chat-client",
+        "cwd": "${workspaceFolder}/client",
         "env": {}
       },
       "problemMatcher": [],

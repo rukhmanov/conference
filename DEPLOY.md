@@ -43,7 +43,7 @@ PM2 запускается через `backend/ecosystem.config.cjs` (рабоч
 
 ### Frontend: продакшен-URL
 
-Перед первым деплоем проверьте **`chat-client/src/environments/environment.prod.ts`** (один домен parsefal.ru, разделы /chat и /conference):
+Перед первым деплоем проверьте **`client/src/environments/environment.prod.ts`** (один домен parsefal.ru, разделы /chat и /conference):
 
 - `FRONTEND_ORIGIN` = `https://parsefal.ru`
 - OAuth redirect: в провайдерах добавьте `https://parsefal.ru/chat/google-callback`, `https://parsefal.ru/chat/yandex-callback`, `https://parsefal.ru/conference/google-callback`, `https://parsefal.ru/conference/yandex-callback`.
@@ -140,7 +140,7 @@ docker compose up -d livekit
 - **Автоматически:** сделайте `git push origin main`. Workflow «Deploy to Server» выполнится и на сервере:
   - сделает `git pull`
   - установит зависимости и соберёт бэкенд, перезапустит его через PM2 (`chat-backend`)
-  - соберёт **chat-client** (единое приложение с разделами /chat и /conference) и скопирует в `FRONTEND_DEST` (например `/var/www/html/chat/`).
+  - соберёт **client** (единое приложение с разделами /chat и /conference) и скопирует в `FRONTEND_DEST` (например `/var/www/html/chat/`).
   - скопирует лендинг `scripts/landing-parsefal.html` в `/var/www/html/parsefal-landing/` (для parsefal.ru)
 
 - **Вручную на сервере** (если нужно обновиться без пуша):
@@ -152,10 +152,10 @@ git pull origin main
 cd backend && npm ci && npm run build
 pm2 reload ecosystem.config.cjs --update-env
 
-cd ../chat-client && npm ci && npm run build -- --configuration production
+cd ../client && npm ci && npm run build -- --configuration production
 mkdir -p /var/www/html/chat && cp -r www/* /var/www/html/chat/
 
-cd "$REPO_PATH/chat-client" && npm ci && npm run build -- --configuration production
+cd "$REPO_PATH/client" && npm ci && npm run build -- --configuration production
 mkdir -p "$FRONTEND_DEST" && cp -r www/* "$FRONTEND_DEST/"
 
 mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var/www/html/parsefal-landing/index.html

@@ -57,9 +57,9 @@ services:
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-blackbabydevkey}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-blackbabysecret}
 
-  chat-client:
+  client:
     build:
-      context: ./chat-client
+      context: ./client
       dockerfile: Dockerfile
     restart: unless-stopped
 
@@ -76,7 +76,7 @@ services:
       - letsencrypt:/etc/letsencrypt:ro
     depends_on:
       - backend
-      - chat-client
+      - client
       - livekit
 
   certbot:

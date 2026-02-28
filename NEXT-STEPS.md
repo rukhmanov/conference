@@ -7,7 +7,7 @@
 - На сервере установлены: Node.js 20, PM2, nginx.
 - Созданы каталоги: `/var/www`, `/var/www/html/chat`.
 - На сервер скопирован и включён конфиг nginx (сайт и прокси на бэкенд).
-- В корне проекта инициализирован git, сделан первый коммит (backend + chat-client в одном репо).
+- В корне проекта инициализирован git, сделан первый коммит (backend + client в одном репо).
 
 ## Что нужно сделать тебе (3 шага)
 
@@ -57,7 +57,7 @@ pm2 save
 pm2 startup
 # на вопрос pm2 про команду запуска нажми Enter
 
-cd /var/www/chat/chat-client
+cd /var/www/chat/client
 npm ci
 npm run build -- --configuration production
 cp -r www/* /var/www/html/chat/
@@ -68,4 +68,4 @@ cp -r www/* /var/www/html/chat/
 - Сайт: http://185.207.65.196  
 - API: http://185.207.65.196/api  
 
-При каждом `git push` в `main` GitHub Actions будет подтягивать код, пересобирать backend и chat-client и перезапускать приложение.
+При каждом `git push` в `main` GitHub Actions будет подтягивать код, пересобирать backend и client и перезапускать приложение.

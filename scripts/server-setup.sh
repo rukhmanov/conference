@@ -38,7 +38,7 @@ pm2 save
 pm2 startup
 
 echo "→ Client build (unified app: /chat, /conference)..."
-cd "$DEPLOY_PATH/chat-client"
+cd "$DEPLOY_PATH/client"
 npm ci
 npm run build -- --configuration production
 mkdir -p "$FRONTEND_DEST"

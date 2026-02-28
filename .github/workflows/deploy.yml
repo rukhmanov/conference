@@ -48,7 +48,7 @@ jobs:
             pm2 save
 
             echo "→ Chat client (unified app: /chat, /conference): install, build (production)..."
-            cd "$REPO_PATH/chat-client"
+            cd "$REPO_PATH/client"
             npm ci
             npm run build -- --configuration production
             mkdir -p "$FRONTEND_DEST"
