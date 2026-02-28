@@ -697,7 +697,7 @@ export class RoomPage implements OnDestroy {
       audioEls.forEach((el) => el.remove());
       (this as { _remoteAudioElements?: HTMLAudioElement[] })._remoteAudioElements = [];
     }
-    this.router.navigate(['/home']);
+    this.router.navigate(['/chat/tabs/chats']);
   }
 
   ngOnDestroy() {

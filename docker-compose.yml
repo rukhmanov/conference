@@ -63,12 +63,6 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
 
-  conference-client:
-    build:
-      context: ./conference-client
-      dockerfile: Dockerfile
-    restart: unless-stopped
-
   nginx:
     image: nginx:alpine
     restart: unless-stopped
@@ -83,7 +77,6 @@ services:
     depends_on:
       - backend
       - chat-client
-      - conference-client
       - livekit
 
   certbot:

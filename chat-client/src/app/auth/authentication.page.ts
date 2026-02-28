@@ -119,16 +119,16 @@ export class AuthenticationPage implements OnInit {
     this.authService.user$.subscribe((user) => {
       this.user = user;
       this.cdr.detectChanges();
-      if (user && this.router.url === '/authentication') {
-        this.router.navigate(['/tabs/chats']);
+      if (user && this.router.url.startsWith('/chat/authentication')) {
+        this.router.navigate(['/chat/tabs/chats']);
       }
     });
 
     this.localAuthService.currentUser$.subscribe((localUser) => {
       this.localUser = localUser;
       this.cdr.detectChanges();
-      if (localUser && this.router.url === '/authentication') {
-        this.router.navigate(['/tabs/chats']);
+      if (localUser && this.router.url.startsWith('/chat/authentication')) {
+        this.router.navigate(['/chat/tabs/chats']);
       }
     });
   }
@@ -186,7 +186,7 @@ export class AuthenticationPage implements OnInit {
         position: 'top',
       });
       await toast.present();
-      this.router.navigate(['/tabs/chats']);
+      this.router.navigate(['/chat/tabs/chats']);
     } catch (error: unknown) {
       const msg = (error as { error?: { message?: string } })?.error?.message || 'Ошибка при входе';
       const toast = await this.toastController.create({
@@ -223,7 +223,7 @@ export class AuthenticationPage implements OnInit {
         position: 'top',
       });
       await toast.present();
-      this.router.navigate(['/tabs/chats']);
+      this.router.navigate(['/chat/tabs/chats']);
     } catch (error: unknown) {
       const msg = (error as { error?: { message?: string } })?.error?.message || 'Ошибка при регистрации';
       const toast = await this.toastController.create({
@@ -275,7 +275,7 @@ export class AuthenticationPage implements OnInit {
       if (this.localUser) await this.localAuthService.logout();
       this.user = null;
       this.localUser = null;
-      window.location.href = '/authentication';
+      window.location.href = '/chat/authentication';
     } finally {
       this.isLoading = false;
     }

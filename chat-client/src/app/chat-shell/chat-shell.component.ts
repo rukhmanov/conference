@@ -116,7 +116,7 @@ export class ChatShellComponent {
   }
 
   openChat(c: ConversationListItem) {
-    this.router.navigate(['/tabs/chats', c.id]);
+    this.router.navigate(['/chat/tabs/chats', c.id]);
   }
 
   onSearch(ev: Event) {

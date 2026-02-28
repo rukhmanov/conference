@@ -17,7 +17,7 @@ export class RoomLinkService {
   ) {}
 
   private conferenceBaseUrl(): string {
-    return (process.env.CONFERENCE_BASE_URL || 'https://conference.parsefal.ru').replace(/\/$/, '');
+    return (process.env.CONFERENCE_BASE_URL || 'https://parsefal.ru/conference').replace(/\/$/, '');
   }
 
   private async ensureParticipant(conversationId: string, userId: string): Promise<void> {

@@ -37,10 +37,10 @@ pm2 start dist/main.js --name chat-backend
 pm2 save
 pm2 startup
 
-echo "→ Client build..."
-cd "$DEPLOY_PATH/conference-client"
+echo "→ Client build (unified app: /chat, /conference)..."
+cd "$DEPLOY_PATH/chat-client"
 npm ci
-npm run build
+npm run build -- --configuration production
 mkdir -p "$FRONTEND_DEST"
 cp -r www/* "$FRONTEND_DEST/"
 

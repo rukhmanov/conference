@@ -236,6 +236,6 @@ export class ChatPage implements OnDestroy {
   }
 
   back() {
-    this.router.navigate(['/tabs/chats']);
+    this.router.navigate(['/chat/tabs/chats']);
   }
 }

@@ -47,21 +47,14 @@ jobs:
             pm2 reload ecosystem.config.cjs --update-env 2>/dev/null || pm2 start ecosystem.config.cjs
             pm2 save
 
-            echo "→ Chat client: install, build (production)..."
+            echo "→ Chat client (unified app: /chat, /conference): install, build (production)..."
             cd "$REPO_PATH/chat-client"
             npm ci
             npm run build -- --configuration production
-            mkdir -p /var/www/html/chat
-            cp -r www/* /var/www/html/chat/
+            mkdir -p "$FRONTEND_DEST"
+            cp -r www/* "$FRONTEND_DEST/"
 
-            echo "→ Conference client: install, build (production)..."
-            cd "$REPO_PATH/conference-client"
-            npm ci
-            npm run build -- --configuration production
-            mkdir -p /var/www/html/conference
-            cp -r www/* /var/www/html/conference/
-
-            echo "→ Copy landing (parsefal.ru)..."
+            echo "→ Copy landing (parsefal.ru root)..."
             mkdir -p /var/www/html/parsefal-landing
             cp "$REPO_PATH/scripts/landing-parsefal.html" /var/www/html/parsefal-landing/index.html
 

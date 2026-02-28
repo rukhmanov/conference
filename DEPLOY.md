@@ -43,14 +43,10 @@ PM2 запускается через `backend/ecosystem.config.cjs` (рабоч
 
 ### Frontend: продакшен-URL
 
-Перед первым деплоем замените плейсхолдеры в **`conference-client/src/environments/environment.prod.ts`** на реальные URL:
+Перед первым деплоем проверьте **`chat-client/src/environments/environment.prod.ts`** (один домен parsefal.ru, разделы /chat и /conference):
 
-- `API_BASE` / `API_URL` — адрес бэкенда (для parsefal: `https://conference.parsefal.ru` и `/api` на том же домене). **Не оставляйте плейсхолдер** — иначе запросы (в т.ч. `POST /api/livekit/token`) пойдут не на ваш бэкенд.
-- `FRONTEND_ORIGIN` / `redirectUri.web` для Google и Yandex — URL фронтенда приложения (например `https://conference.parsefal.ru`, `https://conference.parsefal.ru/google-callback`, `https://conference.parsefal.ru/yandex-callback`).
-
-**Важно: Callback URI в провайдерах OAuth.** Для продакшена эти же URL должны быть добавлены в настройках приложений у провайдеров, иначе обмен кода на токен вернёт 401:
-- **Яндекс:** [oauth.yandex.ru](https://oauth.yandex.ru) → ваше приложение → блок «Callback URI» — добавить `https://conference.parsefal.ru/yandex-callback` (и другие домены, если есть).
-- **Google:** Google Cloud Console → APIs & Services → Credentials → OAuth 2.0 Client → «Authorized redirect URIs» — добавить `https://conference.parsefal.ru/google-callback`.
+- `FRONTEND_ORIGIN` = `https://parsefal.ru`
+- OAuth redirect: в провайдерах добавьте `https://parsefal.ru/chat/google-callback`, `https://parsefal.ru/chat/yandex-callback`, `https://parsefal.ru/conference/google-callback`, `https://parsefal.ru/conference/yandex-callback`.
 
 На сервере в `backend/.env` должны быть те же `YANDEX_CLIENT_ID` и `YANDEX_CLIENT_SECRET` (и при необходимости Google), что и в приложении у провайдера.
 
@@ -97,11 +93,11 @@ server {
 
 Если браузер показывает **«Your connection to this site is not secure»**:
 
-1. **Сайт должен открываться по HTTPS.** Пользователи должны заходить на `https://parsefal.ru` и `https://conference.parsefal.ru`, а не по `http://`.
-2. **Редирект HTTP → HTTPS в Nginx.** Обязательно настройте блок `listen 80` с `return 301 https://$host$request_uri;` и отдельные блоки `listen 443 ssl` с сертификатами. Готовый пример: `scripts/nginx-parsefal.conf` — **chat.parsefal.ru** отдаёт чат из `/var/www/html/chat`, **conference.parsefal.ru** — видеоконференции из `/var/www/html/conference`. После правок на сервере: `sudo cp /var/www/chat/scripts/nginx-parsefal.conf /etc/nginx/sites-available/parsefal && sudo nginx -t && sudo systemctl reload nginx`.
-3. **Сертификат на сервере.** Для parsefal.ru используйте `scripts/setup-parsefal.sh` (Let's Encrypt). Скрипт запрашивает сертификат для parsefal.ru, www.parsefal.ru и conference.parsefal.ru. Если сертификат уже был выдан только для parsefal.ru и www, добавьте поддомен: `sudo certbot certonly --webroot -w /var/www/html/chat -d parsefal.ru -d www.parsefal.ru -d conference.parsefal.ru --expand --email admin@parsefal.ru`.
+1. **Сайт должен открываться по HTTPS.** Пользователи заходят на `https://parsefal.ru` (разделы /chat, /conference).
+2. **Редирект HTTP → HTTPS в Nginx.** Готовый пример для одного домена: `docker/nginx-https.conf`. Для деплоя без Docker: `scripts/nginx-parsefal.conf` (один домен, один билд).
+3. **Сертификат на сервере.** Для parsefal.ru: `scripts/setup-parsefal.sh` или certbot для parsefal.ru и www.parsefal.ru.
 4. **Фронт и API только по HTTPS.** В `environment.prod.ts` все URL должны быть `https://`. Запросы на `http://` с HTTPS-страницы дают mixed content.
-5. **Бэкенд по HTTPS.** API отдаётся с того же домена, что и фронт (conference.parsefal.ru/api), сертификат один.
+5. **Бэкенд по HTTPS.** API отдаётся с того же домена (parsefal.ru/api).
 
 #### Автообновление сертификатов Let's Encrypt
 
@@ -123,7 +119,7 @@ docker compose up -d livekit
 В `.env` бэкенда укажите, например:
 
 - `LIVEKIT_URL=wss://yourdomain.com/ws-livekit` (если проксируете через Nginx на порт 7880). **На проде всегда используйте wss://** — с HTTPS-страницы мобильные браузеры (iOS Safari, браузер в Telegram) блокируют незашифрованный `ws://`.
-- Либо `LIVEKIT_URL=ws://localhost:7880` для внутреннего доступа; в production бэкенд при выдаче токена клиенту автоматически подменит `ws://` на `wss://` для того же хоста. Если клиент подключается извне, задайте публичный URL: `LIVEKIT_URL=wss://conference.parsefal.ru` или отдельно `LIVEKIT_PUBLIC_URL=wss://conference.parsefal.ru`.
+- В production задайте публичный URL: `LIVEKIT_URL=wss://parsefal.ru` или `LIVEKIT_PUBLIC_URL=wss://parsefal.ru`.
 
 ## 2. Секреты GitHub
 
@@ -144,8 +140,7 @@ docker compose up -d livekit
 - **Автоматически:** сделайте `git push origin main`. Workflow «Deploy to Server» выполнится и на сервере:
   - сделает `git pull`
   - установит зависимости и соберёт бэкенд, перезапустит его через PM2 (`chat-backend`)
-  - соберёт **chat-client** и скопирует в `/var/www/html/chat/` (для **chat.parsefal.ru**)
-  - соберёт **conference-client** и скопирует в `/var/www/html/conference/` (для **conference.parsefal.ru**)
+  - соберёт **chat-client** (единое приложение с разделами /chat и /conference) и скопирует в `FRONTEND_DEST` (например `/var/www/html/chat/`).
   - скопирует лендинг `scripts/landing-parsefal.html` в `/var/www/html/parsefal-landing/` (для parsefal.ru)
 
 - **Вручную на сервере** (если нужно обновиться без пуша):
@@ -160,15 +155,15 @@ pm2 reload ecosystem.config.cjs --update-env
 cd ../chat-client && npm ci && npm run build -- --configuration production
 mkdir -p /var/www/html/chat && cp -r www/* /var/www/html/chat/
 
-cd ../conference-client && npm ci && npm run build -- --configuration production
-mkdir -p /var/www/html/conference && cp -r www/* /var/www/html/conference/
+cd "$REPO_PATH/chat-client" && npm ci && npm run build -- --configuration production
+mkdir -p "$FRONTEND_DEST" && cp -r www/* "$FRONTEND_DEST/"
 
 mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var/www/html/parsefal-landing/index.html
 ```
 
 ## 4. Проверка
 
-- Откройте в браузере: лендинг `https://parsefal.ru`, чат `https://chat.parsefal.ru`, видеоконференции `https://conference.parsefal.ru`.
+- Откройте в браузере: лендинг и приложение `https://parsefal.ru`, чат `https://parsefal.ru/chat`, видеоконференции `https://parsefal.ru/conference`.
 - Проверьте API (здоровье, логин и т.д.).
 - Убедитесь, что в `environment.prod.ts` прописаны правильные домены и callback URL для OAuth (Google/Yandex).
 
@@ -185,7 +180,7 @@ mkdir -p /var/www/html/parsefal-landing && cp scripts/landing-parsefal.html /var
 1. **Бэкенд запущен:** на сервере выполните `pm2 list` и убедитесь, что `chat-backend` в статусе `online`. При необходимости: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`.
 2. **Переменные LiveKit на проде:** в `.env` бэкенда на сервере должны быть заданы реальные значения (не плейсхолдеры):
    - `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET` — те же, что у вашего LiveKit-сервера.
-   - `LIVEKIT_URL` — URL для клиента (обязательно **wss://**, например `wss://conference.parsefal.ru`; путь `/rtc` SDK добавит сам). При `ws://` на телефоне будет «Load failed».
+   - `LIVEKIT_URL` — URL для клиента (обязательно **wss://**, например `wss://parsefal.ru`; путь `/rtc` SDK добавит сам).
    После смены `.env`: `cd /var/www/chat/backend && pm2 reload ecosystem.config.cjs --update-env`.
 3. **Логи бэкенда:** `pm2 logs chat-backend --lines 100`. При ошибке выдачи токена там появится сообщение «LiveKit token error» и стек. По нему можно понять, не падает ли приложение из-за неверных ключей или SDK.
-4. **Прокси Nginx:** в конфиге для `conference.parsefal.ru` блок `location /api/` должен проксировать на `http://127.0.0.1:3000` (или ваш `PORT`). Проверка: `curl -X POST https://conference.parsefal.ru/api/livekit/token -H "Content-Type: application/json" -d '{"roomName":"test"}'` — в ответ должен прийти JSON с полями `token` и `serverUrl` или 4xx/5xx с телом, а не пустая 502.
+4. **Прокси Nginx:** блок `location /api/` должен проксировать на бэкенд. Проверка: `curl -X POST https://parsefal.ru/api/livekit/token -H "Content-Type: application/json" -d '{"roomName":"test"}'` — в ответ JSON с полями `token` и `serverUrl` или 4xx/5xx.

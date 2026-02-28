@@ -67,11 +67,11 @@ export class LivekitController {
           url = `${scheme}://${host}`;
           if (u.hostname === 'livekit') {
             this.logger.warn(
-              `LIVEKIT_URL указывает на внутренний хост livekit; для клиента подставлен ${url}. Задайте LIVEKIT_PUBLIC_URL=wss://conference.parsefal.ru в .env.`,
+              `LIVEKIT_URL указывает на внутренний хост livekit; для клиента подставлен ${url}. Задайте LIVEKIT_PUBLIC_URL=wss://parsefal.ru в .env.`,
             );
           } else {
             this.logger.warn(
-              `LIVEKIT_URL указывает на localhost; для клиента подставлен ${url}. Задайте LIVEKIT_URL=wss://conference.parsefal.ru в .env.`,
+              `LIVEKIT_URL указывает на localhost; для клиента подставлен ${url}. Задайте LIVEKIT_URL=wss://parsefal.ru в .env.`,
             );
           }
         }
@@ -157,11 +157,11 @@ export class LivekitController {
           url = `${scheme}://${host}`;
           if (u.hostname === 'livekit') {
             this.logger.warn(
-              `LIVEKIT_URL указывает на внутренний хост livekit; для клиента подставлен ${url}. Задайте LIVEKIT_PUBLIC_URL=wss://conference.parsefal.ru в .env.`,
+              `LIVEKIT_URL указывает на внутренний хост livekit; для клиента подставлен ${url}. Задайте LIVEKIT_PUBLIC_URL=wss://parsefal.ru в .env.`,
             );
           } else {
             this.logger.warn(
-              `LIVEKIT_URL указывает на localhost; для клиента подставлен ${url}. Задайте LIVEKIT_URL=wss://conference.parsefal.ru в .env.`,
+              `LIVEKIT_URL указывает на localhost; для клиента подставлен ${url}. Задайте LIVEKIT_URL=wss://parsefal.ru в .env.`,
             );
           }
         }

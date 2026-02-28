@@ -142,7 +142,7 @@ export class CompleteRegistrationPage {
     this.isSubmitting = true;
     this.api.completeRegistration(raw).subscribe({
       next: () => {
-        this.router.navigate(['/tabs/chats']);
+        this.router.navigate(['/chat/tabs/chats']);
       },
       error: async (err) => {
         this.isSubmitting = false;

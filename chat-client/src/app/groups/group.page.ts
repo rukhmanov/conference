@@ -120,7 +120,7 @@ export class GroupPage {
 
   openChat() {
     const convoId = this.group()?.conversationId ?? null;
-    if (convoId) this.router.navigate(['/tabs/chats', convoId]);
+    this.router.navigate(['/chat/tabs/chats', convoId]);
   }
 
   startVideo() {

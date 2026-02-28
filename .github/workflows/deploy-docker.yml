@@ -44,7 +44,6 @@ jobs:
             --exclude=.angular \
             --exclude=backend/node_modules \
             --exclude=chat-client/node_modules \
-            --exclude=conference-client/node_modules \
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
             . "$SERVER_USER@$SERVER_HOST:$REPO_PATH/"
           echo "→ Building and starting containers..."

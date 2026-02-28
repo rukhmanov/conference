@@ -1,0 +1,65 @@
+import { Component } from '@angular/core';
+import {
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonContent,
+  IonButton,
+  IonButtons,
+  IonIcon,
+  IonInput,
+  IonItem,
+} from '@ionic/angular/standalone';
+import { HeaderUserMenuComponent } from '../shared/header-user-menu/header-user-menu.component';
+import { Router } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { addIcons } from 'ionicons';
+import { videocamOutline } from 'ionicons/icons';
+
+@Component({
+  selector: 'app-home',
+  templateUrl: 'home.page.html',
+  styleUrls: ['home.page.scss'],
+  imports: [
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
+    IonContent,
+    IonButton,
+    IonIcon,
+    IonInput,
+    IonItem,
+    FormsModule,
+    HeaderUserMenuComponent,
+  ],
+})
+export class HomePage {
+  roomIdInput = '';
+
+  constructor(private router: Router) {
+    addIcons({ videocamOutline });
+  }
+
+  /** URL-безопасный случайный id комнаты (crypto), валиден в пути браузера. */
+  private generateRoomId(): string {
+    const arr = new Uint8Array(16);
+    crypto.getRandomValues(arr);
+    const base64 = btoa(String.fromCharCode(...arr))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    return base64;
+  }
+
+  createRoom(): void {
+    const id = this.generateRoomId();
+    this.router.navigate(['/conference/room', id]);
+  }
+
+  joinByRoomId(): void {
+    const id = this.roomIdInput.trim();
+    if (!id) return;
+    this.router.navigate(['/conference/room', id]);
+  }
+}

@@ -37,8 +37,7 @@ async function bootstrap() {
   const origin = corsOrigins?.length
     ? corsOrigins
     : [
-        'https://chat.parsefal.ru',
-        'https://conference.parsefal.ru',
+        'https://parsefal.ru',
         'http://localhost:4200',
         'http://localhost:4201',
         'http://localhost:8080',

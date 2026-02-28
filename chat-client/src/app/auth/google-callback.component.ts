@@ -60,9 +60,9 @@ export class GoogleCallbackComponent implements OnInit {
       const synced = await firstValueFrom(this.chatApi.syncMe()).catch(() => null);
       const me = synced ?? await firstValueFrom(this.chatApi.getMe()).catch(() => null);
       if (me?.needsRegistration) {
-        this.router.navigate(['/complete-registration']);
+        this.router.navigate(['/chat/complete-registration']);
       } else {
-        this.router.navigate(['/home']);
+        this.router.navigate(['/chat/tabs/chats']);
       }
     } catch (e: any) {
       this.error = e?.message || 'Ошибка авторизации';
@@ -70,6 +70,6 @@ export class GoogleCallbackComponent implements OnInit {
   }
 
   goBack(): void {
-    this.router.navigate(['/authentication']);
+    this.router.navigate(['/chat/authentication']);
   }
 }

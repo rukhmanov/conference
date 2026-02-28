@@ -47,7 +47,7 @@ export class YandexAuthService {
 
   private getRedirectUri(): string {
     if (Capacitor.isNativePlatform()) return environment.yandex.redirectUri.mobile;
-    return typeof window !== 'undefined' ? `${window.location.origin}/yandex-callback` : environment.yandex.redirectUri.web;
+    return typeof window !== 'undefined' ? `${window.location.origin}/chat/yandex-callback` : environment.yandex.redirectUri.web;
   }
 
   async initiateAuth(): Promise<void> {

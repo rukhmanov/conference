@@ -79,7 +79,7 @@ export class GroupsPage {
         const toast = await this.toastCtrl.create({ message: 'Группа создана', duration: 1600, color: 'success' });
         await toast.present();
         this.load();
-        this.router.navigate(['/tabs/groups', res.group.id]);
+        this.router.navigate(['/chat/tabs/groups', res.group.id]);
       },
       error: async (e) => {
         const toast = await this.toastCtrl.create({
@@ -93,7 +93,7 @@ export class GroupsPage {
   }
 
   openGroup(id: string) {
-    this.router.navigate(['/tabs/groups', id]);
+    this.router.navigate(['/chat/tabs/groups', id]);
   }
 }
 

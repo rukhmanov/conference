@@ -18,7 +18,7 @@ export const authGuard: CanActivateFn = async (_, state: RouterStateSnapshot) =>
   const token = localStorage.getItem('auth_token');
 
   if (!token && !hasOAuth && !hasLocal) {
-    router.navigate(['/authentication']);
+    router.navigate(['/chat/authentication']);
     return false;
   }
 
@@ -42,17 +42,17 @@ export const authGuard: CanActivateFn = async (_, state: RouterStateSnapshot) =>
   ).catch(() => null);
 
   if (!me) {
-    router.navigate(['/authentication']);
+    router.navigate(['/chat/authentication']);
     return false;
   }
 
   const onCompleteRegistration = state.url.includes('complete-registration');
   if (me.needsRegistration && !onCompleteRegistration) {
-    router.navigate(['/complete-registration']);
+    router.navigate(['/chat/complete-registration']);
     return false;
   }
   if (!me.needsRegistration && onCompleteRegistration) {
-    router.navigate(['/tabs/chats']);
+    router.navigate(['/chat/tabs/chats']);
     return false;
   }
   return true;
@@ -64,7 +64,7 @@ export const guestGuard: CanActivateFn = () => {
   const localAuth = inject(LocalAuthService);
   const isAuth = authService.getCurrentUser() !== null || localAuth.getCurrentUser() !== null;
   if (isAuth) {
-    router.navigate(['/tabs/chats']);
+    router.navigate(['/chat/tabs/chats']);
     return false;
   }
   return true;

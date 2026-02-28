@@ -25,7 +25,7 @@ import { of } from 'rxjs';
         <ion-spinner name="crescent"></ion-spinner>
       } @else if (error) {
         <p class="ion-padding-top">{{ error }}</p>
-        <ion-button fill="clear" routerLink="/tabs/chats">К чатам</ion-button>
+        <ion-button fill="clear" routerLink="/chat/tabs/chats">К чатам</ion-button>
       }
     </ion-content>
   `,
@@ -58,7 +58,7 @@ export class UserChatRedirectPage {
       .subscribe({
         next: (res) => {
           if (res?.id) {
-            this.router.navigate(['/tabs/chats', res.id]);
+            this.router.navigate(['/chat/tabs/chats', res.id]);
           } else {
             this.loading = false;
             this.error = 'Не удалось открыть чат';

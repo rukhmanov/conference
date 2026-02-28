@@ -10,6 +10,8 @@ export const environment = {
   authApiUrl: API_URL,
   /** Базовый URL для WebSocket (Socket.IO). Тот же хост, что и API, без /api */
   socketUrl: API_BASE,
+  /** URL раздела чата (редирект профиля из конференции) */
+  chatAppUrl: 'http://localhost:8101/chat',
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {

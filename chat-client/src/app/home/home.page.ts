@@ -71,6 +71,6 @@ export class HomePage {
   }
 
   openChat(id: string) {
-    this.router.navigate(['/chats', id]);
+    this.router.navigate(['/chat/tabs/chats', id]);
   }
 }

@@ -30,7 +30,7 @@ export class InvitePage {
     this.api.joinGroupByInvite(decodeURIComponent(token)).subscribe({
       next: (res) => {
         this.loading.set(false);
-        this.router.navigate(['/tabs/chats', res.conversationId]);
+        this.router.navigate(['/chat/tabs/chats', res.conversationId]);
       },
       error: (err) => {
         const msg = err?.error?.message || 'Ссылка недействительна или истекла';

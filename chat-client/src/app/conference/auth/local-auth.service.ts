@@ -1,0 +1,135 @@
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, BehaviorSubject, firstValueFrom } from 'rxjs';
+import { tap } from 'rxjs/operators';
+import { environment } from '../../../environments/environment';
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface AuthResponse {
+  user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    displayName?: string;
+    avatar?: string;
+    provider?: string;
+  };
+  token: string;
+  refreshToken?: string;
+}
+
+export interface User {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  displayName?: string;
+  avatar?: string;
+  photos?: string[];
+  provider?: string;
+  role?: { id: string; name: string };
+}
+
+@Injectable({ providedIn: 'root' })
+export class LocalAuthService {
+  private readonly apiUrl = environment.authApiUrl + '/auth';
+  private currentUserSubject = new BehaviorSubject<User | null>(null);
+  public currentUser$ = this.currentUserSubject.asObservable();
+
+  constructor(private http: HttpClient) {
+    this.loadStoredUser();
+  }
+
+  login(loginData: LoginRequest): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.apiUrl}/login`, loginData).pipe(
+      tap((response) => {
+        this.setCurrentUser(response.user, response.token, response.refreshToken);
+      })
+    );
+  }
+
+  async refreshAccessToken(): Promise<boolean> {
+    const refreshToken = localStorage.getItem('refresh_token');
+    if (!refreshToken) return false;
+    try {
+      const response = await firstValueFrom(
+        this.http.post<{ token: string; refreshToken: string }>(`${this.apiUrl}/refresh`, {
+          refreshToken,
+        })
+      );
+      if (response?.token) {
+        localStorage.setItem('auth_token', response.token);
+        if (response.refreshToken) {
+          localStorage.setItem('refresh_token', response.refreshToken);
+        }
+        return true;
+      }
+    } catch {
+      this.logout();
+    }
+    return false;
+  }
+
+  async logout(): Promise<void> {
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('current_user');
+    this.currentUserSubject.next(null);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+
+  getCurrentUser(): User | null {
+    return this.currentUserSubject.value;
+  }
+
+  isAuthenticated(): boolean {
+    return this.getCurrentUser() !== null;
+  }
+
+  private setCurrentUser(user: User, token: string, refreshToken?: string): void {
+    localStorage.setItem('auth_token', token);
+    if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
+    localStorage.setItem('current_user', JSON.stringify(user));
+    this.currentUserSubject.next(user);
+  }
+
+  async validateTokenAndGetUser(): Promise<User | null> {
+    const token = localStorage.getItem('auth_token');
+    if (!token) return null;
+    try {
+      const user = await firstValueFrom(
+        this.http.get<User>(`${environment.authApiUrl}/auth/me`)
+      );
+      if (user) {
+        this.setCurrentUserFromResponse(user);
+        return user;
+      }
+    } catch {
+      this.logout();
+    }
+    return null;
+  }
+
+  /** Восстановить состояние пользователя из ответа /auth/me (для authGuard и validateTokensAndGetUser). */
+  setCurrentUserFromResponse(user: User): void {
+    this.currentUserSubject.next(user);
+    localStorage.setItem('current_user', JSON.stringify(user));
+  }
+
+  private loadStoredUser(): void {
+    const storedUser = localStorage.getItem('current_user');
+    const storedToken = localStorage.getItem('auth_token');
+    if (storedUser && storedToken) {
+      try {
+        this.currentUserSubject.next(JSON.parse(storedUser));
+      } catch {
+        this.logout();
+      }
+    }
+  }
+}
