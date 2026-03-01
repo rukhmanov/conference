@@ -1,6 +1,9 @@
 # Деплой на сервер по SSH при пуше в main.
 # Образы backend и client собираются в CI и пушатся в GHCR; на сервере только pull и up (без долгой сборки).
 #
+# Если деплой падает с "Connection timed out" — на сервере нужно разрешить SSH (порт 22) с IP GitHub Actions:
+#   https://api.github.com/meta → блок "actions" — добавить эти диапазоны в фаервол/security group.
+#
 # Секреты в GitHub:
 #   SERVER_DOTENV   — содержимое .env для сервера (одной строкой или с \n).
 #   SERVER_HOST     — обязательно в формате user@host (например root@91.210.168.138).
@@ -110,7 +113,7 @@ jobs:
         run: |
           printf '%s' "$SERVER_DOTENV" > .env.upload
           printf 'BACKEND_IMAGE=ghcr.io/%s/chat-backend:latest\nCLIENT_IMAGE=ghcr.io/%s/chat-client:latest\n' "$GITHUB_ACTOR" "$GITHUB_ACTOR" > .env.images
-          opts="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+          opts="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=60 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
           for i in 1 2 3; do
             if ssh $opts "$SERVER_HOST" "mkdir -p $APP_PATH" && scp $opts .env.upload "$SERVER_HOST:$APP_PATH/.env" && scp $opts .env.images "$SERVER_HOST:$APP_PATH/.env.images"; then
               exit 0
@@ -129,7 +132,7 @@ jobs:
       - name: Sync files to server
         run: |
           rsync -avz --delete \
-            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=30" \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=60" \
             --exclude .git --exclude .env --exclude .env.upload --exclude .env.images \
             . "$SERVER_HOST:$APP_PATH/"
         env:
@@ -139,7 +142,7 @@ jobs:
       - name: Login to GHCR on server
         run: |
           if [[ -z "${GHCR_READ_TOKEN:-}" ]]; then
-            echo "GHCR_READ_TOKEN not set, skipping docker login (use public images or add secret)"
+            echo "::warning::GHCR_READ_TOKEN not set. Pull will fail with 'unauthorized' unless you: (1) Add secret GHCR_READ_TOKEN (PAT with read:packages), or (2) Make packages public: GitHub → Profile → Packages → chat-backend / chat-client → Package settings → Change visibility → Public"
             exit 0
           fi
           printf '%s' "$GHCR_READ_TOKEN" > .ghcr_token
@@ -154,7 +157,7 @@ jobs:
 
       - name: Deploy on server
         run: |
-          opts="-i ~/.ssh/deploy_key -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+          opts="-i ~/.ssh/deploy_key -o ConnectTimeout=60 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
           cmd="cd $APP_PATH && docker compose -f docker-compose.yml -f docker-compose.ci.yml --env-file .env --env-file .env.images pull && docker compose -f docker-compose.yml -f docker-compose.ci.yml --env-file .env --env-file .env.images up -d"
           for i in 1 2 3; do
             if ssh $opts "$SERVER_HOST" "$cmd"; then

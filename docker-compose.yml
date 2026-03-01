@@ -8,6 +8,10 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     ports:
       - "5432:5432"
     environment:
@@ -29,6 +33,10 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 512M
     environment:
       PORT: 3000
       NODE_ENV: production
@@ -48,6 +56,10 @@ services:
   livekit:
     image: livekit/livekit-server:latest
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 384M
     command: --dev --bind 0.0.0.0 --node-ip 0.0.0.0
     ports:
       - "7880:7880"
@@ -62,10 +74,18 @@ services:
       context: ./client
       dockerfile: Dockerfile
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128M
 
   nginx:
     image: nginx:alpine
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 128M
     ports:
       - "80:80"
       - "443:443"
