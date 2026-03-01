@@ -1,11 +1,10 @@
-# Деплой Docker-стека на сервер при пуше в main.
-# Простой вариант: rsync кода + на сервере docker compose build && up -d.
-# Секреты: SERVER_HOST, SSH_PRIVATE_KEY. Опционально: SERVER_USER, DEPLOY_PATH, SERVER_DOTENV (содержимое .env).
+# Деплой Docker-стека на сервер (только вручную; при push в main идёт быстрый деплой через deploy.yml).
+# rsync кода + на сервере docker compose build && up -d (~15–25 мин).
+# Секреты: SERVER_HOST, SSH_PRIVATE_KEY. Опционально: SERVER_USER, DEPLOY_PATH, SERVER_DOTENV.
 name: Deploy Docker to Server
 
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   deploy:
@@ -41,6 +40,9 @@ jobs:
             --filter 'protect .env' \
             --exclude=node_modules --exclude=.git --exclude=www --exclude=dist --exclude=.angular \
             --exclude=backend/node_modules --exclude=client/node_modules \
+            --exclude='.cursor' --exclude='.vscode' --exclude='.github' \
+            --exclude='*.spec.ts' --exclude='backend/.env.test' \
+            --exclude='.env.docker.example' --exclude='DEPLOY.md' --exclude='README-RUN.md' \
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
             . "$SERVER_USER@$SERVER_HOST:$REPO_PATH/"
           if [ -n "$SERVER_DOTENV" ]; then
