@@ -1,7 +1,7 @@
 # Деплой Docker-стека на сервер при пуше в main.
 # Образы backend и client собираются в GHA (с кэшем), пушатся в GHCR.
 # На сервере только pull и up — без долгой сборки.
-# Секреты: SERVER_HOST, SERVER_USER, SSH_PRIVATE_KEY. На сервере: .env с REGISTRY_OWNER и остальным.
+# Секреты: SERVER_HOST, SERVER_USER, SSH_PRIVATE_KEY. Опционально: SERVER_DOTENV — содержимое .env для копирования на сервер.
 name: Deploy Docker to Server
 
 on:
@@ -71,6 +71,7 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_USER: ${{ vars.SERVER_USER || secrets.SERVER_USER || 'root' }}
           REPO_PATH: ${{ vars.DEPLOY_PATH || secrets.DEPLOY_PATH }}
+          SERVER_DOTENV: ${{ secrets.SERVER_DOTENV }}
         run: |
           set -e
           REPO_PATH="${REPO_PATH:-/var/www/chat}"
@@ -90,6 +91,12 @@ jobs:
             --exclude=client/node_modules \
             -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
             . "$SERVER_USER@$SERVER_HOST:$REPO_PATH/"
+          if [ -n "$SERVER_DOTENV" ]; then
+            echo "→ Writing .env on server..."
+            printf '%s' "$SERVER_DOTENV" > .env.deploy
+            scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no .env.deploy "$SERVER_USER@$SERVER_HOST:$REPO_PATH/.env"
+            rm -f .env.deploy
+          fi
           echo "→ Pulling images and starting containers..."
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_USER@$SERVER_HOST" \
             "cd $REPO_PATH && docker compose -f docker-compose.yml -f docker-compose.images.yml pull && docker compose -f docker-compose.yml -f docker-compose.images.yml up -d"
