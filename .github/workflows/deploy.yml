@@ -1,6 +1,9 @@
 # Деплой на сервер по SSH при пуше в main.
-# Секреты в GitHub: SERVER_DOTENV, SERVER_HOST, SSH_PRIVATE_KEY
-# На сервере: репозиторий должен быть клонирован в APP_PATH (/var/www/chat), установлены Docker и Docker Compose.
+# Секреты в GitHub:
+#   SERVER_DOTENV — содержимое .env для сервера (одной строкой или с \n).
+#   SERVER_HOST   — обязательно в формате user@host (например root@91.210.168.138).
+#   SSH_PRIVATE_KEY — приватный ключ для user на сервере; соответствующий публичный ключ должен быть в ~/.ssh/authorized_keys на сервере.
+# На сервере: репозиторий клонирован в APP_PATH (/var/www/chat), установлены Docker и Docker Compose.
 
 name: Deploy
 
@@ -16,10 +19,24 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate SERVER_HOST
+        run: |
+          if [[ "$SERVER_HOST" != *"@"* ]]; then
+            echo "::error::SERVER_HOST must be in the form user@host (e.g. root@91.210.168.138), got: $SERVER_HOST"
+            exit 1
+          fi
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          # Восстанавливаем переносы строк, если ключ сохранён с буквальными \n
+          key="$SSH_PRIVATE_KEY"
+          if [[ "$key" == *'\\n'* ]]; then
+            key="$(printf '%b' "$key")"
+          fi
+          printf '%s' "$key" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "${SERVER_HOST#*@}" >> ~/.ssh/known_hosts 2>/dev/null || true
         env:
