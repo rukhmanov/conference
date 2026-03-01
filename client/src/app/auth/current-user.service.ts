@@ -123,6 +123,6 @@ export class CurrentUserService {
     await this.authService.clearAllAuthData();
     const local = this.localAuth.getCurrentUser();
     if (local) await this.localAuth.logout();
-    this.router.navigate(['/chat/authentication']);
+    this.router.navigate(['/auth']);
   }
 }

@@ -18,7 +18,7 @@ export const authGuard: CanActivateFn = async (_, state: RouterStateSnapshot) =>
   const token = localStorage.getItem('auth_token');
 
   if (!token && !hasOAuth && !hasLocal) {
-    router.navigate(['/chat/authentication']);
+    router.navigate(['/auth'], { queryParams: { returnUrl: state.url } });
     return false;
   }
 
@@ -29,7 +29,6 @@ export const authGuard: CanActivateFn = async (_, state: RouterStateSnapshot) =>
     ]);
   }
 
-  // Сначала sync, чтобы пользователь был в БД чата (после OAuth мог ещё не быть)
   await firstValueFrom(
     chatApi.syncMe().pipe(catchError(() => of(null))),
   ).catch(() => null);
@@ -42,29 +41,34 @@ export const authGuard: CanActivateFn = async (_, state: RouterStateSnapshot) =>
   ).catch(() => null);
 
   if (!me) {
-    router.navigate(['/chat/authentication']);
+    router.navigate(['/auth'], { queryParams: { returnUrl: state.url } });
     return false;
   }
 
   const onCompleteRegistration = state.url.includes('complete-registration');
   if (me.needsRegistration && !onCompleteRegistration) {
-    router.navigate(['/chat/complete-registration']);
+    router.navigate(['/auth/complete-registration'], { queryParams: { returnUrl: state.url } });
     return false;
   }
   if (!me.needsRegistration && onCompleteRegistration) {
-    router.navigate(['/chat/tabs/chats']);
+    const match = state.url.match(/returnUrl=([^&]+)/);
+    const returnUrl = match ? decodeURIComponent(match[1]) : '/chat/tabs/chats';
+    router.navigateByUrl(returnUrl);
     return false;
   }
   return true;
 };
 
-export const guestGuard: CanActivateFn = () => {
+export const guestGuard: CanActivateFn = (_, state) => {
   const router = inject(Router);
   const authService = inject(AuthService);
   const localAuth = inject(LocalAuthService);
   const isAuth = authService.getCurrentUser() !== null || localAuth.getCurrentUser() !== null;
   if (isAuth) {
-    router.navigate(['/chat/tabs/chats']);
+    const q = state.url.indexOf('?');
+    const returnUrlRaw = q >= 0 ? new URLSearchParams(state.url.slice(q + 1)).get('returnUrl') : null;
+    const returnUrl = returnUrlRaw ? decodeURIComponent(returnUrlRaw) : '/chat/tabs/chats';
+    router.navigateByUrl(returnUrl);
     return false;
   }
   return true;

@@ -119,16 +119,18 @@ export class AuthenticationPage implements OnInit {
     this.authService.user$.subscribe((user) => {
       this.user = user;
       this.cdr.detectChanges();
-      if (user && this.router.url.startsWith('/chat/authentication')) {
-        this.router.navigate(['/chat/tabs/chats']);
+      if (user && this.router.url.startsWith('/auth/authentication')) {
+        const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
+        this.router.navigateByUrl(returnUrl);
       }
     });
 
     this.localAuthService.currentUser$.subscribe((localUser) => {
       this.localUser = localUser;
       this.cdr.detectChanges();
-      if (localUser && this.router.url.startsWith('/chat/authentication')) {
-        this.router.navigate(['/chat/tabs/chats']);
+      if (localUser && this.router.url.startsWith('/auth/authentication')) {
+        const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
+        this.router.navigateByUrl(returnUrl);
       }
     });
   }
@@ -186,7 +188,8 @@ export class AuthenticationPage implements OnInit {
         position: 'top',
       });
       await toast.present();
-      this.router.navigate(['/chat/tabs/chats']);
+      const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
+      this.router.navigateByUrl(returnUrl);
     } catch (error: unknown) {
       const msg = (error as { error?: { message?: string } })?.error?.message || 'Ошибка при входе';
       const toast = await this.toastController.create({
@@ -223,7 +226,8 @@ export class AuthenticationPage implements OnInit {
         position: 'top',
       });
       await toast.present();
-      this.router.navigate(['/chat/tabs/chats']);
+      const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
+      this.router.navigateByUrl(returnUrl);
     } catch (error: unknown) {
       const msg = (error as { error?: { message?: string } })?.error?.message || 'Ошибка при регистрации';
       const toast = await this.toastController.create({
@@ -247,6 +251,8 @@ export class AuthenticationPage implements OnInit {
     localStorage.setItem('oauth_acceptTerms', 'true');
     localStorage.setItem('oauth_acceptPrivacy', 'true');
     localStorage.setItem('oauth_confirmAge', 'true');
+    const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
+    localStorage.setItem('auth_return_url', returnUrl);
     this.isLoading = true;
     try {
       await this.authService.signInWithYandex();
@@ -260,6 +266,8 @@ export class AuthenticationPage implements OnInit {
     localStorage.setItem('oauth_acceptTerms', 'true');
     localStorage.setItem('oauth_acceptPrivacy', 'true');
     localStorage.setItem('oauth_confirmAge', 'true');
+    const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
+    localStorage.setItem('auth_return_url', returnUrl);
     this.isLoading = true;
     try {
       await this.authService.signInWithGoogle();
@@ -275,7 +283,7 @@ export class AuthenticationPage implements OnInit {
       if (this.localUser) await this.localAuthService.logout();
       this.user = null;
       this.localUser = null;
-      window.location.href = '/chat/authentication';
+      window.location.href = '/auth';
     } finally {
       this.isLoading = false;
     }

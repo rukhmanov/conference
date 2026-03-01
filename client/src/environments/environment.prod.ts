@@ -13,7 +13,7 @@ export const environment = {
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {
-      web: `${FRONTEND_ORIGIN}/chat/google-callback`,
+      web: `${FRONTEND_ORIGIN}/auth/google-callback`,
       mobile: 'parsifal://google-callback',
       ios: `${API_BASE}/api/auth/google/mobile-callback`,
       android: `${API_BASE}/api/auth/google/mobile-callback`,
@@ -26,7 +26,7 @@ export const environment = {
   yandex: {
     clientId: '043101fe4b31450cad5e3215c18512f2',
     redirectUri: {
-      web: `${FRONTEND_ORIGIN}/chat/yandex-callback`,
+      web: `${FRONTEND_ORIGIN}/auth/yandex-callback`,
       mobile: 'parsifal://yandex-callback',
     },
     authUrl: 'https://oauth.yandex.ru/authorize',

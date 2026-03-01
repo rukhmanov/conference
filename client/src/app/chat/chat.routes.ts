@@ -3,32 +3,12 @@ import { authGuard, guestGuard } from '../auth/auth.guard';
 
 export const chatRoutes: Routes = [
   {
-    path: 'authentication',
-    loadComponent: () => import('../auth/authentication.page').then((m) => m.AuthenticationPage),
-    canActivate: [guestGuard],
-  },
-  {
     path: 'terms',
     loadComponent: () => import('../legal/terms.page').then((m) => m.TermsPage),
   },
   {
     path: 'privacy',
     loadComponent: () => import('../legal/privacy.page').then((m) => m.PrivacyPage),
-  },
-  {
-    path: 'google-callback',
-    loadComponent: () => import('../auth/google-callback.component').then((m) => m.GoogleCallbackComponent),
-    canActivate: [guestGuard],
-  },
-  {
-    path: 'yandex-callback',
-    loadComponent: () => import('../auth/yandex-callback.component').then((m) => m.YandexCallbackComponent),
-    canActivate: [guestGuard],
-  },
-  {
-    path: 'complete-registration',
-    loadComponent: () => import('../complete-registration/complete-registration.page').then((m) => m.CompleteRegistrationPage),
-    canActivate: [authGuard],
   },
   {
     path: 'user/:username',
@@ -71,6 +51,10 @@ export const chatRoutes: Routes = [
       },
     ],
   },
+  { path: 'authentication', redirectTo: '/auth', pathMatch: 'full' },
+  { path: 'google-callback', redirectTo: '/auth/google-callback', pathMatch: 'full' },
+  { path: 'yandex-callback', redirectTo: '/auth/yandex-callback', pathMatch: 'full' },
+  { path: 'complete-registration', redirectTo: '/auth/complete-registration', pathMatch: 'full' },
   { path: 'chats', redirectTo: 'tabs/chats', pathMatch: 'full' },
   { path: 'friends', redirectTo: 'tabs/friends', pathMatch: 'full' },
   { path: 'groups', redirectTo: 'tabs/groups', pathMatch: 'full' },

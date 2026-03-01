@@ -36,7 +36,7 @@ cd client
 npm install
 npm start
 ```
-Откройте http://localhost:8101 → по умолчанию откроется раздел чата. Конференции: http://localhost:8101/conference .
+Откройте http://localhost:8100 → по умолчанию откроется раздел чата. Конференции: http://localhost:8100/conference .
 
 ## Порядок запуска
 

@@ -11,11 +11,11 @@ export const environment = {
   /** Базовый URL для WebSocket (Socket.IO). Тот же хост, что и API, без /api */
   socketUrl: API_BASE,
   /** URL раздела чата (редирект профиля из конференции) */
-  chatAppUrl: 'http://localhost:8101/chat',
+  chatAppUrl: 'http://localhost:8100/chat',
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {
-      web: 'http://localhost:8101/google-callback',
+      web: 'http://localhost:8100/auth/google-callback',
       mobile: 'parsifal://google-callback',
       ios: `${API_BASE}/api/auth/google/mobile-callback`,
       android: `${API_BASE}/api/auth/google/mobile-callback`,
@@ -28,7 +28,7 @@ export const environment = {
   yandex: {
     clientId: '043101fe4b31450cad5e3215c18512f2',
     redirectUri: {
-      web: 'http://localhost:8101/yandex-callback',
+      web: 'http://localhost:8100/auth/yandex-callback',
       mobile: 'parsifal://yandex-callback',
     },
     authUrl: 'https://oauth.yandex.ru/authorize',

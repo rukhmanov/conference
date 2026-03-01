@@ -11,7 +11,7 @@ import {
   IonSpinner,
 } from '@ionic/angular/standalone';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { CommonModule } from '@angular/common';
 import { Subject, of } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
@@ -42,6 +42,7 @@ const USERNAME_PATTERN = /^[a-z0-9_]{5,32}$/;
 export class CompleteRegistrationPage {
   private fb = inject(FormBuilder);
   private router = inject(Router);
+  private route = inject(ActivatedRoute);
   private api = inject(ChatApiService);
   private toast = inject(ToastController);
 
@@ -142,7 +143,8 @@ export class CompleteRegistrationPage {
     this.isSubmitting = true;
     this.api.completeRegistration(raw).subscribe({
       next: () => {
-        this.router.navigate(['/chat/tabs/chats']);
+        const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
+        this.router.navigateByUrl(returnUrl);
       },
       error: async (err) => {
         this.isSubmitting = false;

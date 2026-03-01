@@ -76,7 +76,7 @@
         "serve": {
           "builder": "@angular-devkit/build-angular:dev-server",
           "options": {
-            "port": 8101
+            "port": 8100
           },
           "configurations": {
             "production": {

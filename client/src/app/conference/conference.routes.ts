@@ -1,19 +1,7 @@
 import { Routes } from '@angular/router';
-import { conferenceAuthGuard, conferenceGuestGuard } from './auth/auth.guard';
+import { authGuard } from '../auth/auth.guard';
 
 export const conferenceRoutes: Routes = [
-  {
-    path: 'authentication',
-    loadComponent: () => import('./auth/authentication.page').then((m) => m.AuthenticationPage),
-  },
-  {
-    path: 'google-callback',
-    loadComponent: () => import('./auth/google-callback.component').then((m) => m.GoogleCallbackComponent),
-  },
-  {
-    path: 'yandex-callback',
-    loadComponent: () => import('./auth/yandex-callback.component').then((m) => m.YandexCallbackComponent),
-  },
   {
     path: 'home',
     loadComponent: () => import('./home/home.page').then((m) => m.HomePage),
@@ -30,7 +18,11 @@ export const conferenceRoutes: Routes = [
   {
     path: 'room/:roomId',
     loadComponent: () => import('./room/room.page').then((m) => m.RoomPage),
+    canActivate: [authGuard],
   },
+  { path: 'authentication', redirectTo: '/auth', pathMatch: 'full' },
+  { path: 'google-callback', redirectTo: '/auth/google-callback', pathMatch: 'full' },
+  { path: 'yandex-callback', redirectTo: '/auth/yandex-callback', pathMatch: 'full' },
   {
     path: '',
     redirectTo: 'home',

@@ -50,7 +50,7 @@ export class GoogleAuthService {
         `${environment.authApiUrl.replace('/api', '')}/api/auth/google/mobile-callback`
       );
     }
-    return typeof window !== 'undefined' ? `${window.location.origin}/chat/google-callback` : environment.google.redirectUri.web;
+    return typeof window !== 'undefined' ? `${window.location.origin}/auth/google-callback` : environment.google.redirectUri.web;
   }
 
   async initiateAuth(): Promise<void> {

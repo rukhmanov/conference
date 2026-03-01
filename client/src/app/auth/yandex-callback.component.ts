@@ -59,10 +59,12 @@ export class YandexCallbackComponent implements OnInit {
       await new Promise((r) => setTimeout(r, 300));
       const synced = await firstValueFrom(this.chatApi.syncMe()).catch(() => null);
       const me = synced ?? await firstValueFrom(this.chatApi.getMe()).catch(() => null);
+      const returnUrl = localStorage.getItem('auth_return_url') || '/chat/tabs/chats';
+      localStorage.removeItem('auth_return_url');
       if (me?.needsRegistration) {
-        this.router.navigate(['/chat/complete-registration']);
+        this.router.navigate(['/auth/complete-registration'], { queryParams: { returnUrl } });
       } else {
-        this.router.navigate(['/chat/tabs/chats']);
+        this.router.navigateByUrl(returnUrl);
       }
     } catch (e: any) {
       this.error = e?.message || 'Ошибка авторизации';
@@ -70,6 +72,7 @@ export class YandexCallbackComponent implements OnInit {
   }
 
   goBack(): void {
-    this.router.navigate(['/chat/authentication']);
+    const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
+    this.router.navigate(['/auth'], { queryParams: { returnUrl } });
   }
 }

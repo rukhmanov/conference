@@ -2,6 +2,10 @@ import { Routes } from '@angular/router';
 
 export const routes: Routes = [
   {
+    path: 'auth',
+    loadChildren: () => import('./auth/auth.routes').then((m) => m.authRoutes),
+  },
+  {
     path: 'chat',
     loadChildren: () => import('./chat/chat.routes').then((m) => m.chatRoutes),
   },
@@ -9,6 +13,6 @@ export const routes: Routes = [
     path: 'conference',
     loadChildren: () => import('./conference/conference.routes').then((m) => m.conferenceRoutes),
   },
-  { path: '', pathMatch: 'full', redirectTo: 'chat' },
-  { path: '**', redirectTo: 'chat' },
+  { path: '', pathMatch: 'full', redirectTo: 'auth' },
+  { path: '**', redirectTo: 'auth' },
 ];

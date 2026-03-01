@@ -79,7 +79,7 @@ export class HeaderUserMenuComponent {
   }
 
   goToLogin(): void {
-    this.router.navigate(['/chat/authentication']);
+    this.router.navigate(['/auth']);
   }
 
   async logout(): Promise<void> {
