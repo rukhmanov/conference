@@ -1,0 +1,45 @@
+# Деплой на сервер по SSH при пуше в main.
+# Секреты в GitHub: SERVER_DOTENV, SERVER_HOST, SSH_PRIVATE_KEY
+# На сервере: репозиторий должен быть клонирован в APP_PATH (/var/www/chat), установлены Docker и Docker Compose.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  APP_PATH: /var/www/chat
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "${SERVER_HOST#*@}" >> ~/.ssh/known_hosts 2>/dev/null || true
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+
+      - name: Upload .env to server
+        run: |
+          printf '%s' "$SERVER_DOTENV" > .env.upload
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new .env.upload "$SERVER_HOST:$APP_PATH/.env"
+        env:
+          SERVER_DOTENV: ${{ secrets.SERVER_DOTENV }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          APP_PATH: ${{ env.APP_PATH }}
+
+      - name: Deploy on server
+        run: |
+          ssh -i ~/.ssh/deploy_key "$SERVER_HOST" "cd $APP_PATH && git fetch origin && git reset --hard origin/main && docker compose up -d --build"
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          APP_PATH: ${{ env.APP_PATH }}
+        continue-on-error: false
+        timeout-minutes: 15
