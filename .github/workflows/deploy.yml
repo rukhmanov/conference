@@ -64,10 +64,18 @@ jobs:
         run: |
           REPO_PATH="${REPO_PATH:-/var/www/chat}"
           FRONTEND_DEST="${FRONTEND_DEST:-/var/www/html/chat}"
-          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+          CPATH="/tmp/cm_${SERVER_HOST//[^a-zA-Z0-9]/_}.sock"
+          SSH_OPTS="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o ControlMaster=auto -o ControlPath=$CPATH -o ControlPersist=90"
+          ssh $SSH_OPTS -f -N "$SERVER_USER@$SERVER_HOST" &
+          sleep 2
+          rsync -avz -e "ssh $SSH_OPTS" \
             backend/dist/ "$SERVER_USER@$SERVER_HOST:$REPO_PATH/backend/dist/"
-          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+          rsync -avz -e "ssh $SSH_OPTS" \
             client/www/ "$SERVER_USER@$SERVER_HOST:$FRONTEND_DEST/"
+          ssh $SSH_OPTS -O exit "$SERVER_USER@$SERVER_HOST" 2>/dev/null || true
+
+      - name: Wait before next SSH
+        run: sleep 3
 
       - name: Update repo and restart on server
         uses: appleboy/ssh-action@v1.0.3
