@@ -47,10 +47,11 @@ export class YandexAuthService {
 
   private getRedirectUri(): string {
     if (Capacitor.isNativePlatform()) return environment.yandex.redirectUri.mobile;
-    return typeof window !== 'undefined' ? `${window.location.origin}/conference/yandex-callback` : environment.yandex.redirectUri.web;
+    return typeof window !== 'undefined' ? `${window.location.origin}/auth/yandex-callback` : environment.yandex.redirectUri.web;
   }
 
   async initiateAuth(): Promise<void> {
+    localStorage.setItem('auth_return_section', 'conference');
     const state = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
     localStorage.setItem('yandex_auth_state', state);
     const redirectUri = this.getRedirectUri();

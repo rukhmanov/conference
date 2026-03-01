@@ -60,6 +60,8 @@ export class AuthenticationPage implements OnInit {
   loginForm!: FormGroup;
   showPassword = false;
   oauthAgreementsAccepted = false;
+  /** Включить отображение входа по email/паролю (пока скрыто) */
+  showEmailAuth = false;
 
   constructor(
     private authService: AuthService,

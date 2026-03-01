@@ -46,6 +46,17 @@ export class YandexCallbackComponent implements OnInit {
   }
 
   private async handleCallback(): Promise<void> {
+    const code = this.route.snapshot.queryParams['code'];
+    const state = this.route.snapshot.queryParams['state'];
+    // Единый callback на уровне домена — редирект с сохранением params
+    if (code && state) {
+      this.router.navigate(['/auth/yandex-callback'], { queryParams: this.route.snapshot.queryParams });
+      return;
+    }
+    this.handleCallbackInternal();
+  }
+
+  private async handleCallbackInternal(): Promise<void> {
     try {
       const code = this.route.snapshot.queryParams['code'];
       const state = this.route.snapshot.queryParams['state'];

@@ -45,3 +45,14 @@ npm start
 3. Запустить клиент (`npm start` в `client`).
 
 После этого видеокомнаты работают без сторонних облачных сервисов.
+
+## OAuth (Google / Yandex) и ошибка «redirect_uri не совпадает»
+
+Если при входе через Яндекс появляется **400: redirect_uri не совпадает с Callback URL**, в настройках OAuth-приложения у провайдера должен быть указан **точно такой же** Callback URL, какой уходит с фронта.
+
+- **Яндекс:** [oauth.yandex.ru](https://oauth.yandex.ru) → ваше приложение → «Права доступа» / «Callback URI». Добавьте только callback на уровне домена (один для чата и конференций):
+  - для локальной разработки: `http://localhost:8100/auth/yandex-callback`;
+  - для прода: `https://parsefal.ru/auth/yandex-callback` (без завершающего слеша).
+- **Google:** в Google Cloud Console добавьте те же URI с путём `/auth/google-callback` для нужного origin: `http://localhost:8100/auth/google-callback` и `https://parsefal.ru/auth/google-callback`.
+
+Предупреждение в консоли **«Connecting to wss://mc.yandex.ru/solid.ws violates Content Security Policy»** исходит со страницы Яндекса (их скрипт Метрики). На наш OAuth-флоу это не влияет; исправить это можем только мы, если на своей странице задаём CSP — в нашем проекте своей CSP с `connect-src` нет, блокировка происходит на стороне Яндекса.

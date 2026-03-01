@@ -2,6 +2,13 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User, USERNAME_REGEX } from './entities/user.entity';
+import { ConversationParticipant } from './entities/conversation-participant.entity';
+import { Message } from './entities/message.entity';
+import { Friendship } from './entities/friendship.entity';
+import { GroupMember } from './entities/group-member.entity';
+import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
+import { VideoRoom } from './entities/video-room.entity';
+import { Conversation } from './entities/conversation.entity';
 import type { JwtPayload } from '../auth/jwt-auth.guard';
 
 @Injectable()
@@ -9,6 +16,20 @@ export class UserService {
   constructor(
     @InjectRepository(User)
     private readonly userRepo: Repository<User>,
+    @InjectRepository(ConversationParticipant)
+    private readonly partRepo: Repository<ConversationParticipant>,
+    @InjectRepository(Message)
+    private readonly msgRepo: Repository<Message>,
+    @InjectRepository(Friendship)
+    private readonly friendshipRepo: Repository<Friendship>,
+    @InjectRepository(GroupMember)
+    private readonly groupMemberRepo: Repository<GroupMember>,
+    @InjectRepository(VideoRoomJoinToken)
+    private readonly joinTokenRepo: Repository<VideoRoomJoinToken>,
+    @InjectRepository(VideoRoom)
+    private readonly videoRoomRepo: Repository<VideoRoom>,
+    @InjectRepository(Conversation)
+    private readonly convoRepo: Repository<Conversation>,
   ) {}
 
   async findById(id: string): Promise<User | null> {
@@ -81,5 +102,28 @@ export class UserService {
       .orderBy('u.displayName')
       .take(limit)
       .getMany();
+  }
+
+  /**
+   * Удаляет пользователя и все связанные с ним данные (сообщения, участникства, друзья, группы, комнаты и т.д.).
+   */
+  async deleteAccount(userId: string): Promise<void> {
+    await this.joinTokenRepo.delete({ userId });
+    await this.msgRepo.delete({ senderId: userId });
+    await this.partRepo.delete({ userId });
+    const myRooms = await this.videoRoomRepo.find({ where: { createdById: userId } });
+    for (const room of myRooms) {
+      await this.joinTokenRepo.delete({ roomName: room.livekitRoomName });
+    }
+    await this.videoRoomRepo.delete({ createdById: userId });
+    await this.convoRepo.delete({ type: 'direct', userAId: userId });
+    await this.convoRepo.delete({ type: 'direct', userBId: userId });
+    await this.groupMemberRepo.delete({ userId });
+    await this.friendshipRepo
+      .createQueryBuilder()
+      .delete()
+      .where('userAId = :id OR userBId = :id', { id: userId })
+      .execute();
+    await this.userRepo.delete({ id: userId });
   }
 }

@@ -42,6 +42,10 @@ export class ChatApiService {
     return this.http.get<MeResponse | null>(`${this.api}/users/me`);
   }
 
+  deleteAccount() {
+    return this.http.delete<void>(`${this.api}/users/me`);
+  }
+
   checkUsername(username: string) {
     return this.http.get<{ available: boolean }>(`${this.api}/users/check-username`, {
       params: { username: username.trim().toLowerCase() },

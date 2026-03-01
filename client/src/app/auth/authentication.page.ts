@@ -73,6 +73,8 @@ export class AuthenticationPage implements OnInit {
   showPassword = false;
   oauthAgreementsAccepted = false;
   mode = signal<'login' | 'register'>('login');
+  /** Включить отображение входа по email/паролю (пока скрыто) */
+  showEmailAuth = false;
 
   constructor() {
     addIcons({ eyeOutline, eyeOffOutline });
@@ -104,6 +106,16 @@ export class AuthenticationPage implements OnInit {
 
   ngOnInit(): void {
     this.route.queryParams.subscribe(async (params: Record<string, string>) => {
+      if (params['tab'] === 'register') this.mode.set('register');
+      if (params['error'] === 'not_registered') {
+        this.toastController.create({
+          message: 'Сначала зарегистрируйтесь. Используйте вкладку «Регистрация».',
+          duration: 4000,
+          color: 'warning',
+          position: 'top',
+        }).then((t) => t.present());
+        this.router.navigate([], { relativeTo: this.route, queryParams: { tab: 'register' }, replaceUrl: true });
+      }
       if (params['error'] === 'blocked' && params['message']) {
         const toast = await this.toastController.create({
           message: params['message'],
@@ -251,6 +263,7 @@ export class AuthenticationPage implements OnInit {
     localStorage.setItem('oauth_acceptTerms', 'true');
     localStorage.setItem('oauth_acceptPrivacy', 'true');
     localStorage.setItem('oauth_confirmAge', 'true');
+    localStorage.setItem('auth_oauth_tab', this.mode());
     const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
     localStorage.setItem('auth_return_url', returnUrl);
     this.isLoading = true;
@@ -266,6 +279,7 @@ export class AuthenticationPage implements OnInit {
     localStorage.setItem('oauth_acceptTerms', 'true');
     localStorage.setItem('oauth_acceptPrivacy', 'true');
     localStorage.setItem('oauth_confirmAge', 'true');
+    localStorage.setItem('auth_oauth_tab', this.mode());
     const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
     localStorage.setItem('auth_return_url', returnUrl);
     this.isLoading = true;

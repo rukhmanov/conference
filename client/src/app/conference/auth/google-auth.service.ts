@@ -50,10 +50,11 @@ export class GoogleAuthService {
         `${environment.authApiUrl.replace('/api', '')}/api/auth/google/mobile-callback`
       );
     }
-    return typeof window !== 'undefined' ? `${window.location.origin}/conference/google-callback` : environment.google.redirectUri.web;
+    return typeof window !== 'undefined' ? `${window.location.origin}/auth/google-callback` : environment.google.redirectUri.web;
   }
 
   async initiateAuth(): Promise<void> {
+    localStorage.setItem('auth_return_section', 'conference');
     const state = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
     localStorage.setItem('google_auth_state', state);
     const redirectUri = this.getRedirectUri();

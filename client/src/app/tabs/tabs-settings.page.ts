@@ -13,10 +13,11 @@ import {
   IonButton,
   IonToast,
 } from '@ionic/angular/standalone';
+import { AlertController, ToastController } from '@ionic/angular';
 import { CurrentUserService } from '../auth/current-user.service';
 import { ChatApiService } from '../services/chat-api.service';
 import { addIcons } from 'ionicons';
-import { logOutOutline, personCircleOutline, shareOutline } from 'ionicons/icons';
+import { logOutOutline, personCircleOutline, shareOutline, trashOutline } from 'ionicons/icons';
 
 @Component({
   selector: 'app-tabs-settings',
@@ -41,6 +42,8 @@ import { logOutOutline, personCircleOutline, shareOutline } from 'ionicons/icons
 export class TabsSettingsPage implements OnInit {
   private currentUser = inject(CurrentUserService);
   private api = inject(ChatApiService);
+  private alertController = inject(AlertController);
+  private toastController = inject(ToastController);
 
   currentUser$ = this.currentUser.currentUser$;
   loginMethodLabel$ = this.currentUser.loginMethodLabel$;
@@ -51,7 +54,7 @@ export class TabsSettingsPage implements OnInit {
   copyToastOpen = signal(false);
 
   constructor() {
-    addIcons({ logOutOutline, personCircleOutline, shareOutline });
+    addIcons({ logOutOutline, personCircleOutline, shareOutline, trashOutline });
   }
 
   ngOnInit(): void {
@@ -98,6 +101,39 @@ export class TabsSettingsPage implements OnInit {
   }
 
   async logout(): Promise<void> {
+    await this.currentUser.signOut();
+  }
+
+  async confirmDeleteAccount(): Promise<void> {
+    const alert = await this.alertController.create({
+      header: 'Удалить аккаунт?',
+      message: 'Будут удалены ваш профиль и все данные (чаты, сообщения, контакты). Это действие нельзя отменить.',
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Удалить',
+          role: 'destructive',
+          handler: () => this.deleteAccount(),
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async deleteAccount(): Promise<void> {
+    try {
+      await this.api.deleteAccount().toPromise();
+    } catch (err) {
+      const msg = (err as { error?: { message?: string } })?.error?.message || 'Не удалось удалить аккаунт';
+      const toast = await this.toastController.create({
+        message: msg,
+        duration: 4000,
+        color: 'danger',
+        position: 'top',
+      });
+      await toast.present();
+      return;
+    }
     await this.currentUser.signOut();
   }
 }

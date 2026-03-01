@@ -46,9 +46,13 @@ export class GoogleCallbackComponent implements OnInit {
   }
 
   private async handleCallback(): Promise<void> {
+    const code = this.route.snapshot.queryParams['code'];
+    const state = this.route.snapshot.queryParams['state'];
+    if (code && state) {
+      this.router.navigate(['/auth/google-callback'], { queryParams: this.route.snapshot.queryParams });
+      return;
+    }
     try {
-      const code = this.route.snapshot.queryParams['code'];
-      const state = this.route.snapshot.queryParams['state'];
       const err = this.route.snapshot.queryParams['error'];
       if (err) throw new Error(`Ошибка авторизации: ${err}`);
       if (!code || !state) throw new Error('Отсутствуют параметры авторизации');

@@ -16,7 +16,7 @@ export const environment = {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {
       web: 'http://localhost:8100/auth/google-callback',
-      mobile: 'parsifal://google-callback',
+      mobile: 'parsifal://auth/google-callback',
       ios: `${API_BASE}/api/auth/google/mobile-callback`,
       android: `${API_BASE}/api/auth/google/mobile-callback`,
     },
@@ -29,7 +29,7 @@ export const environment = {
     clientId: '043101fe4b31450cad5e3215c18512f2',
     redirectUri: {
       web: 'http://localhost:8100/auth/yandex-callback',
-      mobile: 'parsifal://yandex-callback',
+      mobile: 'parsifal://auth/yandex-callback',
     },
     authUrl: 'https://oauth.yandex.ru/authorize',
     tokenUrl: `${API_URL}/auth/yandex/token`,

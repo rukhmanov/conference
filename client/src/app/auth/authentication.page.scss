@@ -122,6 +122,12 @@
   gap: 10px;
 }
 
+.oauth-hint {
+  font-size: 13px;
+  color: var(--tg-text-secondary, var(--ion-color-medium));
+  margin: 0 0 8px 0;
+}
+
 .oauth-btn {
   --border-radius: 10px;
   min-height: 48px;

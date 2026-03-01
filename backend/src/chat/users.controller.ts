@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, NotFoundException, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, NotFoundException, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { UserService } from './user.service';
@@ -86,5 +86,11 @@ export class UsersController {
       displayName: u.displayName,
       avatarUrl: u.avatarUrl,
     }));
+  }
+
+  @Delete('me')
+  @UseGuards(JwtAuthGuard)
+  async deleteAccount(@Req() req: Request & { user: JwtPayload }) {
+    await this.userService.deleteAccount(req.user.sub);
   }
 }

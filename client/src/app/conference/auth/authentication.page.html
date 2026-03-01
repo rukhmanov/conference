@@ -11,6 +11,7 @@
         <ion-card-title>Вход в систему</ion-card-title>
       </ion-card-header>
       <ion-card-content>
+        @if (showEmailAuth) {
         <form [formGroup]="loginForm" (ngSubmit)="onLoginSubmit()">
           <ion-item>
             <ion-label position="stacked">Email</ion-label>
@@ -39,6 +40,7 @@
 
         <div class="divider-text"><span>или</span></div>
         <p class="oauth-label">Войти через</p>
+        }
 
         <div class="legal-agreements" [formGroup]="loginForm">
           <ion-item lines="none">

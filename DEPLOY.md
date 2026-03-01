@@ -46,7 +46,7 @@ PM2 запускается через `backend/ecosystem.config.cjs` (рабоч
 Перед первым деплоем проверьте **`client/src/environments/environment.prod.ts`** (один домен parsefal.ru, разделы /chat и /conference):
 
 - `FRONTEND_ORIGIN` = `https://parsefal.ru`
-- OAuth redirect: в провайдерах добавьте `https://parsefal.ru/chat/google-callback`, `https://parsefal.ru/chat/yandex-callback`, `https://parsefal.ru/conference/google-callback`, `https://parsefal.ru/conference/yandex-callback`.
+- OAuth redirect: в провайдерах добавьте только callback на уровне домена: `https://parsefal.ru/auth/google-callback`, `https://parsefal.ru/auth/yandex-callback`. Для локальной разработки: `http://localhost:8100/auth/google-callback`, `http://localhost:8100/auth/yandex-callback`.
 
 На сервере в `backend/.env` должны быть те же `YANDEX_CLIENT_ID` и `YANDEX_CLIENT_SECRET` (и при необходимости Google), что и в приложении у провайдера.
 
