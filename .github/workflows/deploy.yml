@@ -1,15 +1,10 @@
-# Деплой на сервер по SSH при пуше в main.
-# Образы backend и client собираются в CI и пушатся в GHCR; на сервере только pull и up (без долгой сборки).
+# Деплой на сервер без контейнеров для приложения: только Postgres и LiveKit в Docker.
+# Backend и клиент собираются в CI и выкладываются по SSH; на сервере — Node (pm2) и nginx (статика).
 #
-# Если деплой падает с "Connection timed out" — на сервере нужно разрешить SSH (порт 22) с IP GitHub Actions:
-#   https://api.github.com/meta → блок "actions" — добавить эти диапазоны в фаервол/security group.
-#
-# Секреты в GitHub:
-#   SERVER_DOTENV   — содержимое .env для сервера (одной строкой или с \n).
-#   SERVER_HOST     — обязательно в формате user@host (например root@91.210.168.138).
-#   SSH_PRIVATE_KEY — приватный ключ для user на сервере; публичный ключ в ~/.ssh/authorized_keys на сервере.
-#   GHCR_READ_TOKEN — (опционально) PAT с read:packages для pull на сервере; если пакеты публичные — можно не задавать.
-# На сервере: в APP_PATH (/var/www/chat) создаётся директория при первом деплое; нужны Docker и Docker Compose.
+# Секреты в GitHub: SERVER_DOTENV, SERVER_HOST (user@host), SSH_PRIVATE_KEY.
+# В SERVER_DOTENV для этого варианта: DATABASE_URL=postgresql://USER:PASS@localhost:5432/DB, LIVEKIT_URL=ws://localhost:7880.
+# На сервере: Node 22+, pm2 (npm i -g pm2), nginx, Docker для postgres+livekit.
+# После первого деплоя: подставить docker/nginx.server.conf в конфиг nginx и перезагрузить nginx.
 
 name: Deploy
 
@@ -20,72 +15,85 @@ on:
 
 env:
   APP_PATH: /var/www/chat
+  CLIENT_PATH: /var/www/client
 
 jobs:
+  test-backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: parsifal
+          POSTGRES_PASSWORD: parsifal
+          POSTGRES_DB: parsifal_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U parsifal -d parsifal_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: npm run test
+        working-directory: backend
+      - run: npm run test:e2e
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://parsifal:parsifal@localhost:5432/parsifal_test
+
   build-backend:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push backend
-        uses: docker/build-push-action@v6
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: backend
+      - run: |
+          mkdir -p backend-build
+          cp -r backend/dist backend-build/
+          cp backend/package.json backend/package-lock.json backend-build/
+      - uses: actions/upload-artifact@v4
         with:
-          context: ./backend
-          push: true
-          tags: ghcr.io/${{ github.actor }}/chat-backend:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          name: backend-build
+          path: backend-build
 
   build-client:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push client
-        uses: docker/build-push-action@v6
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci && npm run build -- --configuration production
+        working-directory: client
+      - uses: actions/upload-artifact@v4
         with:
-          context: ./client
-          push: true
-          tags: ghcr.io/${{ github.actor }}/chat-client:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          name: client-build
+          path: client/www
 
   deploy:
     runs-on: ubuntu-latest
-    needs: [build-backend, build-client]
+    needs: [test-backend, build-backend, build-client]
     steps:
       - name: Validate SERVER_HOST
         run: |
           if [[ "$SERVER_HOST" != *"@"* ]]; then
-            echo "::error::SERVER_HOST must be in the form user@host (e.g. root@91.210.168.138), got: $SERVER_HOST"
+            echo "::error::SERVER_HOST must be in the form user@host"
             exit 1
           fi
         env:
@@ -101,21 +109,41 @@ jobs:
           printf '%s' "$key" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "${SERVER_HOST#*@}" >> ~/.ssh/known_hosts 2>/dev/null || true
-          sleep 10
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
 
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Upload .env and image env to server
+      - name: Download backend artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-build
+
+      - name: Download client artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: client-build
+
+      - name: Prepare deploy layout
         run: |
-          printf '%s' "$SERVER_DOTENV" > .env.upload
-          printf 'BACKEND_IMAGE=ghcr.io/%s/chat-backend:latest\nCLIENT_IMAGE=ghcr.io/%s/chat-client:latest\n' "$GITHUB_ACTOR" "$GITHUB_ACTOR" > .env.images
+          mkdir -p deploy/backend deploy/client deploy/landing deploy/docker
+          cp -r backend-build/* deploy/backend/
+          cp -r client-build/* deploy/client/
+          cp scripts/landing-parsefal.html deploy/landing/index.html
+          cp docker-compose.server.yml deploy/
+          cp docker/nginx.server.conf deploy/docker/
+
+      - name: Upload .env and sync files to server
+        run: |
+          printf '%s' "$SERVER_DOTENV" > deploy/.env
           opts="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=60 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
           for i in 1 2 3; do
-            if ssh $opts "$SERVER_HOST" "mkdir -p $APP_PATH" && scp $opts .env.upload "$SERVER_HOST:$APP_PATH/.env" && scp $opts .env.images "$SERVER_HOST:$APP_PATH/.env.images"; then
+            if ssh $opts "$SERVER_HOST" "mkdir -p $APP_PATH/backend $APP_PATH/landing $APP_PATH/docker $CLIENT_PATH" && \
+               rsync -avz -e "ssh $opts" deploy/ "$SERVER_HOST:$APP_PATH/" --exclude '.env' --exclude 'client' && \
+               rsync -avz -e "ssh $opts" deploy/client/ "$SERVER_HOST:$CLIENT_PATH/" && \
+               scp $opts deploy/.env "$SERVER_HOST:$APP_PATH/.env" && \
+               scp $opts deploy/.env "$SERVER_HOST:$APP_PATH/backend/.env"; then
               exit 0
             fi
             echo "Attempt $i failed, retrying in 15s..."
@@ -127,48 +155,21 @@ jobs:
           SERVER_DOTENV: ${{ secrets.SERVER_DOTENV }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           APP_PATH: ${{ env.APP_PATH }}
-          GITHUB_ACTOR: ${{ github.actor }}
+          CLIENT_PATH: ${{ env.CLIENT_PATH }}
 
-      - name: Sync files to server
-        run: |
-          rsync -avz --delete \
-            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=60" \
-            --exclude .git --exclude .env --exclude .env.upload --exclude .env.images \
-            . "$SERVER_HOST:$APP_PATH/"
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          APP_PATH: ${{ env.APP_PATH }}
-
-      - name: Login to GHCR on server
-        run: |
-          if [[ -z "${GHCR_READ_TOKEN:-}" ]]; then
-            echo "::warning::GHCR_READ_TOKEN not set. Pull will fail with 'unauthorized' unless you: (1) Add secret GHCR_READ_TOKEN (PAT with read:packages), or (2) Make packages public: GitHub → Profile → Packages → chat-backend / chat-client → Package settings → Change visibility → Public"
-            exit 0
-          fi
-          printf '%s' "$GHCR_READ_TOKEN" > .ghcr_token
-          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no .ghcr_token "$SERVER_HOST:$APP_PATH/.ghcr_token"
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_HOST" "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin < $APP_PATH/.ghcr_token && rm -f $APP_PATH/.ghcr_token"
-          rm -f .ghcr_token
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          APP_PATH: ${{ env.APP_PATH }}
-          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
-          GITHUB_ACTOR: ${{ github.actor }}
-
-      - name: Deploy on server
+      - name: Start Postgres and LiveKit (Docker)
         run: |
           opts="-i ~/.ssh/deploy_key -o ConnectTimeout=60 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
-          cmd="cd $APP_PATH && docker compose -f docker-compose.yml -f docker-compose.ci.yml --env-file .env --env-file .env.images pull && docker compose -f docker-compose.yml -f docker-compose.ci.yml --env-file .env --env-file .env.images up -d"
-          for i in 1 2 3; do
-            if ssh $opts "$SERVER_HOST" "$cmd"; then
-              exit 0
-            fi
-            echo "Attempt $i failed, retrying in 15s..."
-            sleep 15
-          done
-          echo "::error::Deploy failed after 3 attempts"
-          exit 1
+          ssh $opts "$SERVER_HOST" "cd $APP_PATH && docker compose -f docker-compose.server.yml --env-file .env up -d"
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           APP_PATH: ${{ env.APP_PATH }}
-        timeout-minutes: 5
+
+      - name: Install backend deps and restart backend (pm2)
+        run: |
+          opts="-i ~/.ssh/deploy_key -o ConnectTimeout=60 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+          ssh $opts "$SERVER_HOST" "cd $APP_PATH/backend && npm ci --omit=dev && (pm2 restart chat-backend --update-env || pm2 start dist/main.js --name chat-backend)"
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          APP_PATH: ${{ env.APP_PATH }}
+        timeout-minutes: 3
