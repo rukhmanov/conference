@@ -1,4 +1,4 @@
-# Деплой backend + frontend на сервер при пуше в main (git pull + npm + PM2, ~2 мин).
+# Деплой: сборка в CI (с кэшем), на сервер только артефакты + PM2 (~2–4 мин).
 # Docker-деплой: вручную через «Deploy Docker to Server».
 name: Deploy to Server
 
@@ -7,57 +7,88 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  REPO_PATH: ${{ vars.DEPLOY_PATH || secrets.DEPLOY_PATH || '/var/www/chat' }}
+  FRONTEND_DEST: ${{ vars.FRONTEND_DEST || secrets.FRONTEND_DEST || '/var/www/html/chat' }}
+  SERVER_HOST: ${{ vars.SERVER_HOST || secrets.SERVER_HOST }}
+  SERVER_USER: ${{ vars.SERVER_USER || secrets.SERVER_USER || 'root' }}
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Check deploy config
+      - name: Check config
         run: |
           if [ -z "${{ secrets.SSH_PRIVATE_KEY }}" ] && [ -z "${{ secrets.SERVER_PASSWORD }}" ]; then
-            echo "::error::Добавьте секрет SSH_PRIVATE_KEY или SERVER_PASSWORD в Settings → Secrets and variables → Actions"
+            echo "::error::Добавьте секрет SSH_PRIVATE_KEY или SERVER_PASSWORD"
+            exit 1
+          fi
+          if [ -z "$SERVER_HOST" ]; then
+            echo "::error::Добавьте SERVER_HOST в secrets/vars"
             exit 1
           fi
           echo "Config OK"
 
-      - name: Deploy via SSH
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: |
+            backend/package-lock.json
+            client/package-lock.json
+
+      - name: Build backend
+        run: |
+          cd backend
+          npm ci
+          npm run build
+
+      - name: Build client
+        run: |
+          cd client
+          npm ci
+          NG_PERSISTENT_BUILD_CACHE=1 npm run build -- --configuration production
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SERVER_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Upload artifacts to server
+        run: |
+          REPO_PATH="${REPO_PATH:-/var/www/chat}"
+          FRONTEND_DEST="${FRONTEND_DEST:-/var/www/html/chat}"
+          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            backend/dist/ "$SERVER_USER@$SERVER_HOST:$REPO_PATH/backend/dist/"
+          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            client/www/ "$SERVER_USER@$SERVER_HOST:$FRONTEND_DEST/"
+
+      - name: Update repo and restart on server
         uses: appleboy/ssh-action@v1.0.3
         env:
-          REPO_PATH: ${{ vars.DEPLOY_PATH || secrets.DEPLOY_PATH }}
-          FRONTEND_DEST: ${{ vars.FRONTEND_DEST || secrets.FRONTEND_DEST }}
+          REPO_PATH: ${{ env.REPO_PATH }}
         with:
-          host: ${{ vars.SERVER_HOST || secrets.SERVER_HOST || '185.207.65.196' }}
-          username: ${{ vars.SERVER_USER || secrets.SERVER_USER || 'root' }}
+          host: ${{ env.SERVER_HOST }}
+          username: ${{ env.SERVER_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
           password: ${{ secrets.SERVER_PASSWORD }}
-          envs: REPO_PATH,FRONTEND_DEST
+          envs: REPO_PATH
           script: |
             set -e
             REPO_PATH="${REPO_PATH:-/var/www/chat}"
-            FRONTEND_DEST="${FRONTEND_DEST:-/var/www/html/chat}"
-
-            echo "→ git pull (reset local changes so deploy always succeeds)..."
             cd "$REPO_PATH"
             git fetch origin main
             git reset --hard origin/main
-
-            echo "→ Backend and client: install & build in parallel..."
-            (cd "$REPO_PATH/backend" && npm ci && npm run build) &
-            BACKEND_PID=$!
-            (cd "$REPO_PATH/client" && NG_PERSISTENT_BUILD_CACHE=1 npm ci && npm run build -- --configuration production) &
-            CLIENT_PID=$!
-            wait $BACKEND_PID || { echo "Backend build failed"; exit 1; }
-            wait $CLIENT_PID || { echo "Client build failed"; exit 1; }
-
-            echo "→ Backend: restart PM2..."
+            mkdir -p /var/www/html/parsefal-landing
+            cp "$REPO_PATH/scripts/landing-parsefal.html" /var/www/html/parsefal-landing/index.html
             cd "$REPO_PATH/backend"
             pm2 reload ecosystem.config.cjs --update-env 2>/dev/null || pm2 start ecosystem.config.cjs
             pm2 save
-
-            echo "→ Deploy frontend & landing..."
-            mkdir -p "$FRONTEND_DEST"
-            cp -r "$REPO_PATH/client/www/"* "$FRONTEND_DEST/"
-            mkdir -p /var/www/html/parsefal-landing
-            cp "$REPO_PATH/scripts/landing-parsefal.html" /var/www/html/parsefal-landing/index.html
-
             echo "→ Deploy done."
             pm2 list
