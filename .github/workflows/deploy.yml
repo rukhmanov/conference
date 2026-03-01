@@ -3,7 +3,7 @@
 #   SERVER_DOTENV — содержимое .env для сервера (одной строкой или с \n).
 #   SERVER_HOST   — обязательно в формате user@host (например root@91.210.168.138).
 #   SSH_PRIVATE_KEY — приватный ключ для user на сервере; соответствующий публичный ключ должен быть в ~/.ssh/authorized_keys на сервере.
-# На сервере: репозиторий клонирован в APP_PATH (/var/www/chat), установлены Docker и Docker Compose.
+# На сервере: в APP_PATH (/var/www/chat) создаётся директория при первом деплое; нужны Docker и Docker Compose.
 
 name: Deploy
 
@@ -45,8 +45,12 @@ jobs:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
 
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Upload .env to server
         run: |
+          ssh -i ~/.ssh/deploy_key -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new "$SERVER_HOST" "mkdir -p $APP_PATH"
           printf '%s' "$SERVER_DOTENV" > .env.upload
           opts="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
           for i in 1 2 3; do
@@ -63,11 +67,21 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           APP_PATH: ${{ env.APP_PATH }}
 
+      - name: Sync files to server
+        run: |
+          rsync -avz --delete \
+            -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no -o ConnectTimeout=30" \
+            --exclude .git --exclude .env --exclude .env.upload \
+            . "$SERVER_HOST:$APP_PATH/"
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          APP_PATH: ${{ env.APP_PATH }}
+
       - name: Deploy on server
         run: |
           opts="-i ~/.ssh/deploy_key -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
           for i in 1 2 3; do
-            if ssh $opts "$SERVER_HOST" "cd $APP_PATH && git fetch origin && git reset --hard origin/main && docker compose up -d --build"; then
+            if ssh $opts "$SERVER_HOST" "cd $APP_PATH && docker compose up -d --build"; then
               exit 0
             fi
             echo "Attempt $i failed, retrying in 15s..."
