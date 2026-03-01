@@ -39,8 +39,8 @@ jobs:
           printf '%s' "$key" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "${SERVER_HOST#*@}" >> ~/.ssh/known_hosts 2>/dev/null || true
-          # Пауза после keyscan, чтобы не спровоцировать reset (fail2ban/MaxStartups)
-          sleep 5
+          # Пауза перед первым реальным подключением (снижает риск Connection reset)
+          sleep 10
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
@@ -50,17 +50,16 @@ jobs:
 
       - name: Upload .env to server
         run: |
-          ssh -i ~/.ssh/deploy_key -o ConnectTimeout=30 -o StrictHostKeyChecking=accept-new "$SERVER_HOST" "mkdir -p $APP_PATH"
           printf '%s' "$SERVER_DOTENV" > .env.upload
           opts="-i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
           for i in 1 2 3; do
-            if scp $opts .env.upload "$SERVER_HOST:$APP_PATH/.env"; then
+            if ssh $opts "$SERVER_HOST" "mkdir -p $APP_PATH" && scp $opts .env.upload "$SERVER_HOST:$APP_PATH/.env"; then
               exit 0
             fi
             echo "Attempt $i failed, retrying in 15s..."
             sleep 15
           done
-          echo "::error::scp failed after 3 attempts"
+          echo "::error::Upload .env failed after 3 attempts"
           exit 1
         env:
           SERVER_DOTENV: ${{ secrets.SERVER_DOTENV }}
