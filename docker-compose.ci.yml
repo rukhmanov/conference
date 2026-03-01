@@ -1,9 +1,0 @@
-# Переопределение для деплоя из CI: образы собираются в GitHub Actions и пушатся в GHCR.
-# На сервере: docker compose -f docker-compose.yml -f docker-compose.ci.yml --env-file .env --env-file .env.images pull && up -d
-# Переменные BACKEND_IMAGE и CLIENT_IMAGE задаются в .env.images (создаётся в workflow).
-
-services:
-  backend:
-    image: ${BACKEND_IMAGE}
-  client:
-    image: ${CLIENT_IMAGE}

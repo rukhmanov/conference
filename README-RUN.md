@@ -8,14 +8,6 @@
 
 ## 1. LiveKit server (обязательно для видео)
 
-**Вариант A — Docker:**
-```bash
-cd /path/to/chat
-docker compose up -d livekit
-```
-Сервер будет на `ws://localhost:7880`, ключи `devkey` / `secret`.
-
-**Вариант B — локальный бинарник:**
 ```bash
 # macOS
 brew install livekit && livekit-server --dev
@@ -24,6 +16,7 @@ brew install livekit && livekit-server --dev
 curl -sSL https://get.livekit.io | bash
 livekit-server --dev
 ```
+Сервер будет на `ws://localhost:7880`, ключи `devkey` / `secret`.
 
 ## 2. Бэкенд
 
@@ -46,7 +39,7 @@ npm start
 
 ## Порядок запуска
 
-1. Запустить LiveKit (Docker или `livekit-server --dev`).
+1. Запустить LiveKit (`livekit-server --dev`).
 2. Запустить бэкенд (`npm run start:dev` в `backend`).
 3. Запустить клиент (`npm start` в `client`).
 

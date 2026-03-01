@@ -4,8 +4,6 @@ credentials
 *.pem
 .env
 .env.db.secret
-.env.docker
-.env.deploy
 scripts/postgres-connection-env.txt
 
 # OS
