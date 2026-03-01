@@ -60,14 +60,30 @@ npm start
 
 ## Деплой (GitHub Actions)
 
-В репозитории настроен workflow `.github/workflows/deploy.yml`: сборка клиента и бэкенда и выкладка на сервер по SSH.
+В репозитории настроен workflow `.github/workflows/deploy.yml`.
+
+**Как устроено:** на сервере должен быть клон репо в `/var/www/chat`. CI при деплое делает на сервере `git fetch` + `reset --hard origin/main`, собирает клиент у себя и отдаёт его в `/var/www/html/chat`, на сервере собирает бэкенд и перезапускает PM2.
+
+**Один раз на сервере:**
+```bash
+# Клонировать репо и один раз запустить бэкенд под PM2
+sudo mkdir -p /var/www
+sudo chown "$USER" /var/www   # или деплой под root
+git clone https://github.com/OWNER/REPO.git /var/www/chat
+cd /var/www/chat/backend
+cp .env.example .env   # заполнить или потом подставит CI из SERVER_DOTENV
+npm ci --omit=dev && npm run build
+pm2 start ecosystem.config.cjs
+pm2 save
+```
+Настроить nginx (см. `scripts/`) и при необходимости `scripts/setup-parsefal.sh`. После этого CI будет обновлять код по push в main.
 
 **Секреты** (Settings → Secrets and variables → Actions):
 
 | Секрет | Значение |
 |--------|----------|
 | `SERVER_HOST` | SSH-цель, например `root@91.210.168.138` |
-| `SSH_PRIVATE_KEY` | Приватный SSH-ключ (целиком, для пользователя, под которым деплой) |
-| `SERVER_DOTENV` | Содержимое `.env` бэкенда на сервере (PORT, JWT_SECRET, LIVEKIT_*, OAuth и т.д.) |
+| `SSH_PRIVATE_KEY` | Приватный SSH-ключ (целиком) |
+| `SERVER_DOTENV` | Содержимое `.env` бэкенда на сервере |
 
-Деплой срабатывает при **push в ветку main** и доступен вручную: **Actions → Deploy → Run workflow**.
+Деплой срабатывает при **push в main** и вручную: **Actions → Deploy → Run workflow**.
