@@ -1,5 +1,11 @@
 # Запуск чата (self-hosted LiveKit)
 
+## Запуск из VS Code / Cursor
+
+**Run Task → Start All** — откроются два терминала (бэкенд и клиент). Горячая клавиша: в Keyboard Shortcuts назначь сочетание на «Tasks: Run Task», затем по нему выбирай **Start All**. Конфиг задач: `.vscode/tasks.json`.
+
+---
+
 ## 1. LiveKit server (обязательно для видео)
 
 **Вариант A — Docker:**

@@ -137,14 +137,11 @@ docker compose up -d livekit
 
 ### Деплой через Docker (workflow «Deploy Docker to Server»)
 
-Если используется workflow **deploy-docker.yml** (образы собираются в GHA и пушатся в GHCR):
+При пуше в `main` выполняется: **rsync кода на сервер** → на сервере **docker compose build && docker compose up -d**.
 
-- На сервере в **корне репозитория** должен быть файл **`.env`** (скопируйте из `.env.docker.example` и заполните). Либо задайте в GitHub секрет **`SERVER_DOTENV`**: скопируйте в него **полное содержимое** вашего `.env` (как в корне проекта для Docker) — при каждом деплое этот файл будет записываться на сервер.
-- В `.env` обязательно задайте **`REGISTRY_OWNER`** — ваш GitHub username или org (как в URL репозитория `owner/repo`). Пример: `REGISTRY_OWNER=aleksrukhmanov`.
-- На сервере должны быть установлены **Docker** и **Docker Compose**. Деплой выполняет только `docker compose pull` и `up -d`, без сборки — сборка идёт в GHA (~5–10 мин с кэшем, первый раз дольше).
-- Если репозиторий **приватный**, образы в GHCR по умолчанию приватные. Один раз на сервере выполните:  
-  `echo $GITHUB_PAT | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin`  
-  (PAT с правом `read:packages`). Либо сделайте пакеты образов публичными в настройках репозитория (Packages).
+- На сервере в корне репозитория нужен **`.env`** (скопировать из `.env.docker.example`, заполнить). Либо задать в GitHub секрет **`SERVER_DOTENV`** — при деплое его содержимое записывается в `.env` на сервере.
+- Секреты в GitHub: **SERVER_HOST**, **SSH_PRIVATE_KEY**. Опционально: SERVER_USER, DEPLOY_PATH.
+- Сборка идёт на сервере (~15–25 мин). Таймаут job в GHA — 45 мин. Если не хватает — в workflow можно поднять `timeout-minutes`.
 
 ## 3. Как деплоить
 
