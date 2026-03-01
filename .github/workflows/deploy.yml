@@ -40,21 +40,22 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
-            echo "→ Backend: install, build, restart..."
+            echo "→ Backend and client: install & build in parallel..."
+            (cd "$REPO_PATH/backend" && npm ci && npm run build) &
+            BACKEND_PID=$!
+            (cd "$REPO_PATH/client" && NG_PERSISTENT_BUILD_CACHE=1 npm ci && npm run build -- --configuration production) &
+            CLIENT_PID=$!
+            wait $BACKEND_PID || { echo "Backend build failed"; exit 1; }
+            wait $CLIENT_PID || { echo "Client build failed"; exit 1; }
+
+            echo "→ Backend: restart PM2..."
             cd "$REPO_PATH/backend"
-            npm ci
-            npm run build
             pm2 reload ecosystem.config.cjs --update-env 2>/dev/null || pm2 start ecosystem.config.cjs
             pm2 save
 
-            echo "→ Chat client (unified app: /chat, /conference): install, build (production)..."
-            cd "$REPO_PATH/client"
-            npm ci
-            npm run build -- --configuration production
+            echo "→ Deploy frontend & landing..."
             mkdir -p "$FRONTEND_DEST"
-            cp -r www/* "$FRONTEND_DEST/"
-
-            echo "→ Copy landing (parsefal.ru root)..."
+            cp -r "$REPO_PATH/client/www/"* "$FRONTEND_DEST/"
             mkdir -p /var/www/html/parsefal-landing
             cp "$REPO_PATH/scripts/landing-parsefal.html" /var/www/html/parsefal-landing/index.html
 
