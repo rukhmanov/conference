@@ -1,6 +1,7 @@
 # Учётные данные и секреты — не коммитить
 credentionals
 credentials
+server-dotenv-for-secret.txt
 *.pem
 .env
 .env.db.secret

@@ -62,21 +62,9 @@ npm start
 
 В репозитории настроен workflow `.github/workflows/deploy.yml`.
 
-**Как устроено:** на сервере должен быть клон репо в `/var/www/chat`. CI при деплое делает на сервере `git fetch` + `reset --hard origin/main`, собирает клиент у себя и отдаёт его в `/var/www/html/chat`, на сервере собирает бэкенд и перезапускает PM2.
+**Как устроено:** на сервере git не нужен. CI собирает клиент и бэкенд, создаёт при необходимости каталоги `/var/www/html/chat` и `/var/www/chat/backend`, отдаёт файлы по rsync, подставляет `.env` из секрета и перезапускает PM2.
 
-**Один раз на сервере:**
-```bash
-# Клонировать репо и один раз запустить бэкенд под PM2
-sudo mkdir -p /var/www
-sudo chown "$USER" /var/www   # или деплой под root
-git clone https://github.com/OWNER/REPO.git /var/www/chat
-cd /var/www/chat/backend
-cp .env.example .env   # заполнить или потом подставит CI из SERVER_DOTENV
-npm ci --omit=dev && npm run build
-pm2 start ecosystem.config.cjs
-pm2 save
-```
-Настроить nginx (см. `scripts/`) и при необходимости `scripts/setup-parsefal.sh`. После этого CI будет обновлять код по push в main.
+**Один раз на сервере:** установить Node, npm и PM2; настроить nginx (см. `scripts/`). Каталоги создаст сам workflow при первом деплое.
 
 **Секреты** (Settings → Secrets and variables → Actions):
 
