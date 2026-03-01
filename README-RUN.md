@@ -55,3 +55,19 @@ npm start
 - **Google:** в Google Cloud Console добавьте те же URI с путём `/auth/google-callback` для нужного origin: `http://localhost:8100/auth/google-callback` и `https://parsefal.ru/auth/google-callback`.
 
 Предупреждение в консоли **«Connecting to wss://mc.yandex.ru/solid.ws violates Content Security Policy»** исходит со страницы Яндекса (их скрипт Метрики). На наш OAuth-флоу это не влияет; исправить это можем только мы, если на своей странице задаём CSP — в нашем проекте своей CSP с `connect-src` нет, блокировка происходит на стороне Яндекса.
+
+---
+
+## Деплой (GitHub Actions)
+
+В репозитории настроен workflow `.github/workflows/deploy.yml`: сборка клиента и бэкенда и выкладка на сервер по SSH.
+
+**Секреты** (Settings → Secrets and variables → Actions):
+
+| Секрет | Значение |
+|--------|----------|
+| `SERVER_HOST` | SSH-цель, например `root@91.210.168.138` |
+| `SSH_PRIVATE_KEY` | Приватный SSH-ключ (целиком, для пользователя, под которым деплой) |
+| `SERVER_DOTENV` | Содержимое `.env` бэкенда на сервере (PORT, JWT_SECRET, LIVEKIT_*, OAuth и т.д.) |
+
+Деплой срабатывает при **push в ветку main** и доступен вручную: **Actions → Deploy → Run workflow**.

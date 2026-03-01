@@ -1,0 +1,81 @@
+# Деплой клиента и бэкенда на сервер по SSH
+#
+# Секреты в GitHub: Repo → Settings → Secrets and variables → Actions.
+# Добавь:
+#   SERVER_HOST    — SSH-цель, например root@91.210.168.138
+#   SSH_PRIVATE_KEY — содержимое приватного SSH-ключа (для деплоя)
+#   SERVER_DOTENV  — полное содержимое .env для бэкенда на сервере (одной строкой или многострочное)
+#
+# Деплой запускается при push в main и вручную (Actions → Deploy → Run workflow).
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            client/package-lock.json
+            backend/package-lock.json
+
+      - name: Install client deps & build
+        run: |
+          cd client
+          npm ci
+          npm run build
+
+      - name: Install backend deps & build
+        run: |
+          cd backend
+          npm ci
+          npm run build
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # SERVER_HOST может быть root@1.2.3.4 — для known_hosts нужен только хост
+          SSH_HOST="${{ secrets.SERVER_HOST }}"
+          [[ "$SSH_HOST" == *@* ]] && SSH_HOST="${SSH_HOST#*@}"
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Deploy client to /var/www/html/chat
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+        run: |
+          rsync -avz --delete -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            client/www/ "$SERVER_HOST:/var/www/html/chat/"
+
+      - name: Deploy backend
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+        run: |
+          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            backend/dist/ \
+            backend/package.json \
+            backend/package-lock.json \
+            backend/ecosystem.config.cjs \
+            "$SERVER_HOST:/var/www/chat/backend/"
+
+      - name: Write .env and reload PM2
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_DOTENV: ${{ secrets.SERVER_DOTENV }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_HOST" \
+            "printf '%s' \"$SERVER_DOTENV\" > /var/www/chat/backend/.env && \
+             cd /var/www/chat/backend && npm ci --omit=dev && pm2 reload ecosystem.config.cjs --update-env"
