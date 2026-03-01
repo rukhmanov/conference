@@ -137,8 +137,11 @@ jobs:
           APP_PATH: ${{ env.APP_PATH }}
 
       - name: Login to GHCR on server
-        if: secrets.GHCR_READ_TOKEN != ''
         run: |
+          if [[ -z "${GHCR_READ_TOKEN:-}" ]]; then
+            echo "GHCR_READ_TOKEN not set, skipping docker login (use public images or add secret)"
+            exit 0
+          fi
           printf '%s' "$GHCR_READ_TOKEN" > .ghcr_token
           scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no .ghcr_token "$SERVER_HOST:$APP_PATH/.ghcr_token"
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_HOST" "docker login ghcr.io -u $GITHUB_ACTOR --password-stdin < $APP_PATH/.ghcr_token && rm -f $APP_PATH/.ghcr_token"
