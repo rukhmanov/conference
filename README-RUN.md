@@ -60,18 +60,19 @@ npm start
 
 ## Деплой (GitHub Actions)
 
-В репозитории настроен workflow `.github/workflows/deploy.yml`.
+Workflow `.github/workflows/deploy.yml`: сборка в CI, на сервере **только Node и systemd** (npm и pm2 не нужны).
 
-**Как устроено:** на сервере git не нужен. CI собирает клиент и бэкенд, создаёт при необходимости каталоги `/var/www/html/chat` и `/var/www/chat/backend`, отдаёт файлы по rsync, подставляет `.env` из секрета и перезапускает PM2.
+**Один раз на сервере:**
 
-**Один раз на сервере:** установить Node, npm и PM2; настроить nginx (см. `scripts/`). Каталоги создаст сам workflow при первом деплое.
+1. Установить Node 18+ (чтобы `node` был в PATH; проще всего: `apt install nodejs` или [NodeSource](https://nodejs.org/en/download/package-manager)).
+2. Запустить первый деплой (файлы появятся в `/var/www/chat/`).
+3. Подключить systemd-сервис:
+   ```bash
+   sudo cp /var/www/chat/scripts/chat-backend.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable chat-backend
+   sudo systemctl start chat-backend
+   ```
+4. Настроить nginx (см. `scripts/`). Дальнейшие деплои только перезапускают сервис.
 
-**Секреты** (Settings → Secrets and variables → Actions):
-
-| Секрет | Значение |
-|--------|----------|
-| `SERVER_HOST` | SSH-цель, например `root@91.210.168.138` |
-| `SSH_PRIVATE_KEY` | Приватный SSH-ключ (целиком) |
-| `SERVER_DOTENV` | Содержимое `.env` бэкенда на сервере |
-
-Деплой срабатывает при **push в main** и вручную: **Actions → Deploy → Run workflow**.
+**Секреты** (Settings → Secrets and variables → Actions): `SERVER_HOST` (root@IP), `SSH_PRIVATE_KEY`, `SERVER_DOTENV`.

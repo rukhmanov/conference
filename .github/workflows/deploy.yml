@@ -1,5 +1,9 @@
-# Деплой без git на сервере: сборка в CI, rsync клиента и бэкенда.
+# Деплой: всё собирается в CI, на сервере только Node + systemd (без npm и pm2).
 # Секреты: SERVER_HOST (root@IP), SSH_PRIVATE_KEY, SERVER_DOTENV.
+#
+# Один раз на сервере:
+#   1. Установить Node 18+ (apt install nodejs или NodeSource).
+#   2. После первого деплоя: sudo cp /var/www/chat/scripts/chat-backend.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable chat-backend
 
 name: Deploy
 
@@ -26,15 +30,14 @@ jobs:
 
       - name: Build client
         run: |
-          cd client
-          npm ci
-          npm run build
+          cd client && npm ci && npm run build
 
-      - name: Build backend
+      - name: Build backend and install production deps
         run: |
           cd backend
           npm ci
           npm run build
+          npm ci --omit=dev
 
       - name: Setup SSH
         run: |
@@ -50,32 +53,37 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
         run: |
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_HOST" \
-            "mkdir -p /var/www/html/chat /var/www/chat/backend"
+            "mkdir -p /var/www/html/chat /var/www/chat/backend /var/www/chat/scripts"
 
-      - name: Deploy client to /var/www/html/chat
+      - name: Deploy client
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
         run: |
           rsync -avz --delete -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
             client/www/ "$SERVER_HOST:/var/www/html/chat/"
 
-      - name: Deploy backend
+      - name: Deploy backend (dist + node_modules)
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
         run: |
           rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
-            backend/dist/ \
-            backend/package.json \
-            backend/package-lock.json \
-            backend/ecosystem.config.cjs \
-            "$SERVER_HOST:/var/www/chat/backend/"
+            backend/dist/ "$SERVER_HOST:/var/www/chat/backend/dist/"
+          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            backend/node_modules/ "$SERVER_HOST:/var/www/chat/backend/node_modules/"
+          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            backend/package.json "$SERVER_HOST:/var/www/chat/backend/"
 
-      - name: Write .env and reload PM2
+      - name: Deploy scripts
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+        run: |
+          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
+            scripts/ "$SERVER_HOST:/var/www/chat/scripts/"
+
+      - name: Write .env and restart backend
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_DOTENV: ${{ secrets.SERVER_DOTENV }}
         run: |
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_HOST" \
-            "printf '%s' \"$SERVER_DOTENV\" > /var/www/chat/backend/.env && \
-             cd /var/www/chat/backend && npm ci --omit=dev && \
-             (pm2 reload ecosystem.config.cjs --update-env || pm2 start ecosystem.config.cjs)"
+            "printf '%s' \"$SERVER_DOTENV\" > /var/www/chat/backend/.env && systemctl restart chat-backend"
