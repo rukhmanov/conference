@@ -1,0 +1,9 @@
+# Образы, собранные в GitHub Actions и запушенные в GHCR.
+# Используется при деплое: сервер только делает pull и up, без сборки.
+# В .env задайте REGISTRY_OWNER (ваш GitHub username или org).
+
+services:
+  backend:
+    image: ghcr.io/${REGISTRY_OWNER:?Set REGISTRY_OWNER in .env}/chat-backend:latest
+  client:
+    image: ghcr.io/${REGISTRY_OWNER:?Set REGISTRY_OWNER in .env}/chat-client:latest

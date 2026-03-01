@@ -2,14 +2,14 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Backend",
+      "label": "backend: dev",
       "type": "shell",
-      "command": "source ~/.nvm/nvm.sh && nvm use default && npm run start:dev",
+      "command": "npm run start:dev",
       "options": {
         "cwd": "${workspaceFolder}/backend",
         "env": {}
       },
-      "problemMatcher": [],
+      "problemMatcher": ["$tsc"],
       "presentation": {
         "reveal": "always",
         "panel": "dedicated",
@@ -17,14 +17,14 @@
       }
     },
     {
-      "label": "Frontend",
+      "label": "client: dev",
       "type": "shell",
-      "command": "source ~/.nvm/nvm.sh && nvm use default && npm start",
+      "command": "npm start",
       "options": {
         "cwd": "${workspaceFolder}/client",
         "env": {}
       },
-      "problemMatcher": [],
+      "problemMatcher": ["$tsc"],
       "presentation": {
         "reveal": "always",
         "panel": "dedicated",
@@ -33,13 +33,45 @@
     },
     {
       "label": "Start All",
-      "dependsOn": ["Backend", "Frontend"],
+      "dependsOn": ["backend: dev", "client: dev"],
       "dependsOrder": "parallel",
       "problemMatcher": [],
       "group": {
         "kind": "build",
         "isDefault": true
       }
+    },
+    {
+      "label": "backend: build",
+      "type": "shell",
+      "command": "npm run build",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "problemMatcher": ["$tsc"],
+      "group": "build"
+    },
+    {
+      "label": "client: build",
+      "type": "shell",
+      "command": "npm run build",
+      "options": { "cwd": "${workspaceFolder}/client" },
+      "problemMatcher": ["$tsc"],
+      "group": "build"
+    },
+    {
+      "label": "backend: lint",
+      "type": "shell",
+      "command": "npm run lint",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "problemMatcher": ["$eslint-stylish"],
+      "group": "test"
+    },
+    {
+      "label": "client: lint",
+      "type": "shell",
+      "command": "npm run lint",
+      "options": { "cwd": "${workspaceFolder}/client" },
+      "problemMatcher": ["$eslint-stylish"],
+      "group": "test"
     }
   ]
 }

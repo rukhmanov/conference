@@ -135,6 +135,17 @@ docker compose up -d livekit
 
 Проверка: ключ должен позволять выполнять `ssh SERVER_USER@SERVER_HOST` и затем `cd $DEPLOY_PATH` и `git pull`.
 
+### Деплой через Docker (workflow «Deploy Docker to Server»)
+
+Если используется workflow **deploy-docker.yml** (образы собираются в GHA и пушатся в GHCR):
+
+- На сервере в **корне репозитория** должен быть файл **`.env`** (скопируйте из `.env.docker.example` и заполните).
+- В `.env` обязательно задайте **`REGISTRY_OWNER`** — ваш GitHub username или org (как в URL репозитория `owner/repo`). Пример: `REGISTRY_OWNER=aleksrukhmanov`.
+- На сервере должны быть установлены **Docker** и **Docker Compose**. Деплой выполняет только `docker compose pull` и `up -d`, без сборки — сборка идёт в GHA (~5–10 мин с кэшем, первый раз дольше).
+- Если репозиторий **приватный**, образы в GHCR по умолчанию приватные. Один раз на сервере выполните:  
+  `echo $GITHUB_PAT | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin`  
+  (PAT с правом `read:packages`). Либо сделайте пакеты образов публичными в настройках репозитория (Packages).
+
 ## 3. Как деплоить
 
 - **Автоматически:** сделайте `git push origin main`. Workflow «Deploy to Server» выполнится и на сервере:
