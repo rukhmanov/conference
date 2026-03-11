@@ -61,7 +61,7 @@ cd chat
 DATABASE_URL=postgresql://parsifal:08PUvgf21F1P8alK4Fylc83c@91.210.168.138:5432/parsifal_db
 
 PUBLIC_APP_URL=https://parsefal.ru
-CLIENT_PORT=80
+CLIENT_PORT=8080
 
 JWT_SECRET=blackbaby
 GOOGLE_CLIENT_ID=809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com
@@ -91,7 +91,7 @@ POSTGRES_PASSWORD=надёжный_пароль
 POSTGRES_DB=chat_db
 
 PUBLIC_APP_URL=https://parsefal.ru
-CLIENT_PORT=80
+CLIENT_PORT=8080
 
 JWT_SECRET=надёжный_jwt_секрет
 GOOGLE_CLIENT_ID=...
@@ -109,9 +109,24 @@ LIVEKIT_URL=...
 docker compose up -d --build
 ```
 
-### HTTPS и порты
+### HTTPS (parsefal.ru)
 
-- Если используешь внешний nginx/traefik для HTTPS, оставь `CLIENT_PORT=8080` и проксируй на `localhost:8080`; `PUBLIC_APP_URL` — твой внешний URL (например `https://parsefal.ru`).
+1. Убедись, что DNS: A-запись `parsefal.ru` → `185.152.92.217`
+2. В `.env` и `SERVER_DOTENV`: `PUBLIC_APP_URL=https://parsefal.ru`, `CLIENT_PORT=8080`
+3. На сервере один раз:
+
+```bash
+ssh root@185.152.92.217
+cd /var/www/chat
+sudo bash scripts/setup-https.sh
+```
+
+4. Обнови `SERVER_DOTENV` в GitHub Secrets: добавь `PUBLIC_APP_URL=https://parsefal.ru` и перезапусти деплой.
+
+Nginx на хосте будет слушать 80/443 и проксировать на `localhost:8080` (Docker).
+
+### Порты
+
 - Порты 587, 3389, 2525, 25, 465, 53413, 389 закрыты на сервере — это не мешает приложению (оно слушает 80/8080).
 
 ## Полезные команды
