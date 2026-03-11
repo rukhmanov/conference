@@ -13,6 +13,11 @@ export const routes: Routes = [
     path: 'conference',
     loadChildren: () => import('./conference/conference.routes').then((m) => m.conferenceRoutes),
   },
+  {
+    path: 'user/:username',
+    redirectTo: 'chat/user/:username',
+    pathMatch: 'full',
+  },
   { path: '', pathMatch: 'full', redirectTo: 'auth' },
   { path: '**', redirectTo: 'auth' },
 ];
