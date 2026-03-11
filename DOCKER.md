@@ -76,10 +76,10 @@ LIVEKIT_URL=wss://conference.parsefal.ru
 5. Запуск (без локальной БД, используется внешняя):
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-6. Проверь логи: `docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f`
+6. Проверь логи: `docker compose -f docker-compose.prod.yml logs -f`
 
 ### Вариант B: Локальная БД в Docker
 
@@ -116,12 +116,12 @@ docker compose up -d --build
 
 ## Полезные команды
 
-Для **внешней БД** добавь `-f docker-compose.prod.yml` к командам:
+Для **внешней БД** используй `docker-compose.prod.yml`:
 
 | Команда | Описание |
 |--------|----------|
-| `docker compose up -d --build` | Сборка и запуск в фоне |
-| `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build` | То же, с внешней БД |
+| `docker compose up -d --build` | Сборка и запуск в фоне (с локальной БД) |
+| `docker compose -f docker-compose.prod.yml up -d --build` | То же, с внешней БД |
 | `docker compose down` | Остановка и удаление контейнеров |
 | `docker compose down -v` | То же + удаление тома с данными БД (только при локальной БД) |
 | `docker compose logs -f backend` | Логи бэкенда |
