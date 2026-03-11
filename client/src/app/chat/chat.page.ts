@@ -58,7 +58,8 @@ export class ChatPage implements OnDestroy {
   private destroy$ = new Subject<void>();
 
   conversationId = signal<string>('');
-  title = signal<string>('Чат');
+  /** Имя группы (только для group). Для direct — null. */
+  groupName = signal<string | null>(null);
   /** Для группового чата — участники (senderId → displayName, username, avatarUrl). */
   conversationType = signal<'direct' | 'group'>('direct');
   participantsMap = signal<Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>>(new Map());
@@ -72,6 +73,16 @@ export class ChatPage implements OnDestroy {
   messages = signal<ChatMessage[]>([]);
 
   canSend = computed(() => !!this.draft().trim() && !this.sending());
+
+  /** Заголовок чата: для группы — имя группы, для диалога — имя собеседника. */
+  title = computed(() => {
+    const type = this.conversationType();
+    if (type === 'group') return this.groupName() ?? 'Группа';
+    const cur = this.currentUserId();
+    const map = this.participantsMap();
+    const other = [...map.entries()].find(([userId]) => userId !== cur);
+    return other?.[1]?.displayName ?? 'Чат';
+  });
 
   constructor() {
     addIcons({
@@ -136,13 +147,9 @@ export class ChatPage implements OnDestroy {
     this.loading.set(true);
     this.api.getConversation(id).subscribe({
       next: (c: any) => {
-        const t =
-          c?.type === 'group'
-            ? c?.group?.name ?? 'Группа'
-            : c?.participants?.find((p: any) => p?.userId && p?.user && p.userId !== undefined)?.user?.displayName ??
-              'Диалог';
-        this.title.set(t || 'Чат');
         this.conversationType.set(c?.type === 'group' ? 'group' : 'direct');
+        if (c?.type === 'group') this.groupName.set(c?.group?.name ?? null);
+        else this.groupName.set(null);
         const map = new Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>();
         for (const p of c?.participants ?? []) {
           const u = p?.user;
@@ -179,6 +186,19 @@ export class ChatPage implements OnDestroy {
 
   senderAvatar(senderId: string): string | null {
     return this.participantsMap().get(senderId)?.avatarUrl ?? null;
+  }
+
+  /** Текст индикатора «печатает» с именами пользователей. */
+  typingLabel(): string {
+    const ids = Array.from(this.typingUserIds());
+    const names = ids
+      .filter((uid) => uid !== this.currentUserId())
+      .map((uid) => this.participantsMap().get(uid)?.displayName ?? uid)
+      .filter(Boolean);
+    if (names.length === 0) return 'Кто-то печатает...';
+    if (names.length === 1) return `${names[0]} печатает...`;
+    if (names.length === 2) return `${names[0]} и ${names[1]} печатают...`;
+    return `${names.slice(0, -1).join(', ')} и ${names[names.length - 1]} печатают...`;
   }
 
   formatTime(createdAt: string): string {
