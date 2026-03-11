@@ -1,9 +1,7 @@
-# Деплой: всё собирается в CI, на сервере только Node + systemd (без npm и pm2).
+# Деплой через Docker. При push в main — пересборка образов и перезапуск на сервере.
 # Секреты: SERVER_HOST (root@IP), SSH_PRIVATE_KEY, SERVER_DOTENV.
 #
-# Один раз на сервере:
-#   1. Установить Node 18+ (apt install nodejs или NodeSource).
-#   2. После первого деплоя: sudo cp /var/www/chat/scripts/chat-backend.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable chat-backend
+# На сервере один раз: Docker + docker-compose-plugin
 
 name: Deploy
 
@@ -19,26 +17,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: |
-            client/package-lock.json
-            backend/package-lock.json
-
-      - name: Build client
-        run: |
-          cd client && npm ci && npm run build
-
-      - name: Build backend and install production deps
-        run: |
-          cd backend
-          npm ci
-          npm run build
-          npm ci --omit=dev
-
       - name: Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -48,42 +26,27 @@ jobs:
           [[ "$SSH_HOST" == *@* ]] && SSH_HOST="${SSH_HOST#*@}"
           ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
-      - name: Create dirs on server
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-        run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_HOST" \
-            "mkdir -p /var/www/html/chat /var/www/chat/backend /var/www/chat/scripts"
-
-      - name: Deploy client
+      - name: Deploy files
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
         run: |
           rsync -avz --delete -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
-            client/www/ "$SERVER_HOST:/var/www/html/chat/"
+            --exclude '.git' \
+            --exclude 'node_modules' \
+            --exclude 'client/www' \
+            --exclude 'backend/dist' \
+            . "$SERVER_HOST:/var/www/chat/"
 
-      - name: Deploy backend (dist + node_modules)
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-        run: |
-          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
-            backend/dist/ "$SERVER_HOST:/var/www/chat/backend/dist/"
-          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
-            backend/node_modules/ "$SERVER_HOST:/var/www/chat/backend/node_modules/"
-          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
-            backend/package.json "$SERVER_HOST:/var/www/chat/backend/"
-
-      - name: Deploy scripts
-        env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-        run: |
-          rsync -avz -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no" \
-            scripts/ "$SERVER_HOST:/var/www/chat/scripts/"
-
-      - name: Write .env and restart backend
+      - name: Write .env
         env:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_DOTENV: ${{ secrets.SERVER_DOTENV }}
         run: |
+          printf '%s' "$SERVER_DOTENV" | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_HOST" "cat > /var/www/chat/.env"
+
+      - name: Build and run Docker
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+        run: |
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=no "$SERVER_HOST" \
-            "printf '%s' \"$SERVER_DOTENV\" > /var/www/chat/backend/.env && systemctl restart chat-backend"
+            "cd /var/www/chat && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build"

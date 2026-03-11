@@ -1,0 +1,13 @@
+# Продакшен: внешняя БД (без локального PostgreSQL)
+# Использование: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Требуется DATABASE_URL в .env
+
+services:
+  db:
+    profiles:
+      - with-local-db
+
+  backend:
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    depends_on: {}

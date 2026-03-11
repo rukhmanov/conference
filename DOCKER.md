@@ -32,10 +32,60 @@ docker compose up --build
 
 ## Боевой сервер
 
-1. На сервере склонируй репозиторий и создай `.env` с прод-значениями:
+### Вариант A: Внешняя БД (как в credentionals)
+
+1. Подключись по SSH:
 
 ```bash
-# Пример для домена parsefal.ru
+ssh root@185.152.92.217
+```
+
+2. Установи Docker (если ещё нет):
+
+```bash
+apt update && apt install -y docker.io docker-compose-plugin
+```
+
+3. Склонируй репозиторий и создай `.env`:
+
+```bash
+cd /opt  # или другая папка
+git clone <URL_РЕПОЗИТОРИЯ> chat
+cd chat
+```
+
+4. Создай `.env` с прод-значениями из credentionals:
+
+```bash
+# Внешняя БД
+DATABASE_URL=postgresql://parsifal:08PUvgf21F1P8alK4Fylc83c@91.210.168.138:5432/parsifal_db
+
+PUBLIC_APP_URL=https://parsefal.ru
+CLIENT_PORT=80
+
+JWT_SECRET=blackbaby
+GOOGLE_CLIENT_ID=809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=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
+YANDEX_CLIENT_ID=043101fe4b31450cad5e3215c18512f2
+YANDEX_CLIENT_SECRET=a255e79ba89c46b2a8a3cebe2c218496
+LIVEKIT_API_KEY=blackbabydevkey
+LIVEKIT_API_SECRET=blackbabysecret
+LIVEKIT_URL=wss://conference.parsefal.ru
+```
+
+5. Запуск (без локальной БД, используется внешняя):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+6. Проверь логи: `docker compose -f docker-compose.yml -f docker-compose.prod.yml logs -f`
+
+### Вариант B: Локальная БД в Docker
+
+1. Создай `.env` с локальной БД:
+
+```bash
 POSTGRES_USER=chat
 POSTGRES_PASSWORD=надёжный_пароль
 POSTGRES_DB=chat_db
@@ -44,7 +94,6 @@ PUBLIC_APP_URL=https://parsefal.ru
 CLIENT_PORT=80
 
 JWT_SECRET=надёжный_jwt_секрет
-# OAuth и LiveKit — подставь свои значения
 GOOGLE_CLIENT_ID=...
 GOOGLE_CLIENT_SECRET=...
 YANDEX_CLIENT_ID=...
@@ -54,21 +103,27 @@ LIVEKIT_API_SECRET=...
 LIVEKIT_URL=...
 ```
 
-2. Запуск в фоне:
+2. Запуск:
 
 ```bash
 docker compose up -d --build
 ```
 
-3. Если используешь внешний HTTPS (nginx/traefik на хосте), оставь `CLIENT_PORT=8080` и проксируй на `localhost:8080`; тогда `PUBLIC_APP_URL` должен быть твой внешний URL (например `https://parsefal.ru`).
+### HTTPS и порты
+
+- Если используешь внешний nginx/traefik для HTTPS, оставь `CLIENT_PORT=8080` и проксируй на `localhost:8080`; `PUBLIC_APP_URL` — твой внешний URL (например `https://parsefal.ru`).
+- Порты 587, 3389, 2525, 25, 465, 53413, 389 закрыты на сервере — это не мешает приложению (оно слушает 80/8080).
 
 ## Полезные команды
+
+Для **внешней БД** добавь `-f docker-compose.prod.yml` к командам:
 
 | Команда | Описание |
 |--------|----------|
 | `docker compose up -d --build` | Сборка и запуск в фоне |
+| `docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build` | То же, с внешней БД |
 | `docker compose down` | Остановка и удаление контейнеров |
-| `docker compose down -v` | То же + удаление тома с данными БД |
+| `docker compose down -v` | То же + удаление тома с данными БД (только при локальной БД) |
 | `docker compose logs -f backend` | Логи бэкенда |
 | `docker compose logs -f client` | Логи фронта (nginx) |
 
