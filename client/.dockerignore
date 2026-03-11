@@ -1,12 +1,9 @@
 node_modules
 www
 .angular
-.env
-.env.*
-*.log
 .git
-.gitignore
 *.md
-e2e
+*.log
 karma.conf.js
-*.spec.ts
+**/*.spec.ts
+**/test.ts
