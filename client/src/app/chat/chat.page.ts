@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal, OnDestroy } from '@angular/core';
+import { Component, computed, effect, inject, signal, ViewChild, ElementRef, OnDestroy } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonBackButton,
@@ -48,6 +48,8 @@ export interface ChatMessage {
   ],
 })
 export class ChatPage implements OnDestroy {
+  @ViewChild('scrollContainer') private scrollContainerRef?: ElementRef<HTMLElement>;
+
   private api = inject(ChatApiService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -108,6 +110,16 @@ export class ChatPage implements OnDestroy {
         return next;
       });
     });
+
+    effect(() => {
+      this.messages();
+      setTimeout(() => this.scrollToBottom(), 0);
+    });
+  }
+
+  private scrollToBottom(): void {
+    const el = this.scrollContainerRef?.nativeElement;
+    if (el) el.scrollTop = el.scrollHeight;
   }
 
   ngOnDestroy(): void {
