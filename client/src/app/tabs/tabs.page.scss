@@ -28,7 +28,7 @@
   padding-bottom: max(8px, env(safe-area-inset-bottom)); /* над «чёлкой» и панелью браузера */
   min-height: 56px;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 0;
   order: 2; /* на мобильной — внизу */
 }
@@ -44,11 +44,12 @@
 
 .tab-btn {
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-width: 64px;
-  padding: 8px 12px;
+  min-width: 0;
+  padding: 8px 4px;
   color: var(--tg-text-secondary);
   text-decoration: none;
   border-radius: 12px;
@@ -75,8 +76,7 @@
 }
 
 .tabs-spacer {
-  flex: 1;
-  min-width: 16px;
+  display: none; /* на мобильной — скрыт, табы равномерно */
 }
 
 // Desktop: vertical tab bar on the left
@@ -101,6 +101,7 @@
   }
 
   .tab-btn {
+    flex: none;
     flex-direction: column;
     min-width: 48px;
     width: 48px;
@@ -119,6 +120,7 @@
   }
 
   .tabs-spacer {
+    display: block;
     flex: 1;
     min-height: 16px;
     min-width: 0;

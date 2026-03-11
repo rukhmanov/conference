@@ -2,6 +2,12 @@
   "name": "chat",
   "private": true,
   "scripts": {
+    "dev": "concurrently -n be,fe \"npm run start:dev --prefix backend\" \"npm run start --prefix client\"",
+    "dev:be": "npm run start:dev --prefix backend",
+    "dev:fe": "npm run start --prefix client",
     "ssh": "ssh root@185.207.65.196"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
   }
 }

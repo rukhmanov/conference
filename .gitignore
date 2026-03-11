@@ -7,5 +7,8 @@ server-dotenv-for-secret.txt
 .env.db.secret
 scripts/postgres-connection-env.txt
 
+# Node
+node_modules/
+
 # OS
 .DS_Store
