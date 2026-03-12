@@ -6,6 +6,9 @@ import {
   IonButton,
   IonButtons,
   IonIcon,
+  IonItem,
+  IonLabel,
+  IonPopover,
   IonSpinner,
   ToastController,
 } from '@ionic/angular/standalone';
@@ -20,6 +23,7 @@ import {
   happyOutline,
   checkmarkDoneOutline,
   personCircleOutline,
+  personAddOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
@@ -44,11 +48,15 @@ export interface ChatMessage {
     IonBackButton,
     IonButton,
     IonIcon,
+    IonItem,
+    IonLabel,
+    IonPopover,
     IonSpinner,
   ],
 })
 export class ChatPage implements OnDestroy {
   @ViewChild('scrollContainer') private scrollContainerRef?: ElementRef<HTMLElement>;
+  @ViewChild('addFriendPopover') private addFriendPopover?: IonPopover;
 
   private api = inject(ChatApiService);
   private route = inject(ActivatedRoute);
@@ -76,6 +84,15 @@ export class ChatPage implements OnDestroy {
 
   canSend = computed(() => !!this.draft().trim() && !this.sending());
 
+  /** ID собеседника в личном чате (для «Добавить в друзья»). */
+  chatPartnerId = computed(() => {
+    if (this.conversationType() !== 'direct') return null;
+    const cur = this.currentUserId();
+    const map = this.participantsMap();
+    const other = [...map.keys()].find((uid) => uid !== cur);
+    return other ?? null;
+  });
+
   /** Заголовок чата: для группы — имя группы, для диалога — имя собеседника, для избранного — Избранное. */
   title = computed(() => {
     const type = this.conversationType();
@@ -98,6 +115,7 @@ export class ChatPage implements OnDestroy {
       happyOutline,
       checkmarkDoneOutline,
       personCircleOutline,
+      personAddOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -315,5 +333,25 @@ export class ChatPage implements OnDestroy {
 
   back() {
     this.router.navigate(['/chat/tabs/chats']);
+  }
+
+  requestFriendFromChat(friendId: string) {
+    this.api.requestFriend(friendId).subscribe({
+      next: async () => {
+        await this.addFriendPopover?.dismiss();
+        const toast = await this.toastCtrl.create({
+          message: 'Заявка отправлена',
+          duration: 1600,
+          color: 'success',
+        });
+        await toast.present();
+      },
+      error: async (e) => {
+        const msg =
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось отправить заявку';
+        const toast = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
+        await toast.present();
+      },
+    });
   }
 }

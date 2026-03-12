@@ -1,7 +1,7 @@
 <div class="tg-chat-page">
   <header class="tg-chat-header">
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/tabs/chats" class="tg-back-btn"></ion-back-button>
+      <ion-back-button defaultHref="/tabs/chats" class="tg-back-btn" text="Назад"></ion-back-button>
     </ion-buttons>
     <h1 class="tg-chat-title">{{ title() }}</h1>
     <ion-buttons slot="end">
@@ -11,9 +11,27 @@
       <ion-button fill="clear" aria-label="Поиск">
         <ion-icon name="search-outline"></ion-icon>
       </ion-button>
-      <ion-button fill="clear" aria-label="Ещё">
+      <ion-button id="chat-more-btn" fill="clear" aria-label="Ещё">
         <ion-icon name="ellipsis-horizontal-outline"></ion-icon>
       </ion-button>
+      <ion-popover #addFriendPopover trigger="chat-more-btn" triggerAction="click">
+        <ng-template>
+          <div class="add-friend-popover">
+            @if (conversationType() === 'direct' && chatPartnerId(); as partnerId) {
+              <ion-item button (click)="requestFriendFromChat(partnerId)">
+                <ion-icon name="person-add-outline" slot="start"></ion-icon>
+                <ion-label>Добавить {{ title() }} в друзья</ion-label>
+              </ion-item>
+            } @else {
+              <ion-item lines="none">
+                <ion-label class="ion-text-center ion-text-secondary">
+                  Добавить в друзья доступно только в личном чате
+                </ion-label>
+              </ion-item>
+            }
+          </div>
+        </ng-template>
+      </ion-popover>
     </ion-buttons>
   </header>
 

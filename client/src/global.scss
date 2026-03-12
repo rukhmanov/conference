@@ -42,3 +42,10 @@ body {
 @import "@ionic/angular/css/palettes/dark.always.css";
 /* @import "@ionic/angular/css/palettes/dark.class.css"; */
 /* @import '@ionic/angular/css/palettes/dark.system.css'; */
+
+/* На десктопе показываем текст "Назад", на мобильных — только стрелку */
+@media (max-width: 900px) {
+  ion-back-button::part(text) {
+    display: none;
+  }
+}
