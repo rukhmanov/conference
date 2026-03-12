@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import {
   IonBackButton,
   IonButton,
@@ -11,6 +11,7 @@ import {
   IonItem,
   IonLabel,
   IonList,
+  IonSearchbar,
   IonSegment,
   IonSegmentButton,
   IonTitle,
@@ -21,7 +22,7 @@ import { addIcons } from 'ionicons';
 import { checkmarkOutline, personAddOutline, searchOutline } from 'ionicons/icons';
 import { ChatApiService, ApiUser } from '../services/chat-api.service';
 
-type Tab = 'friends' | 'requests' | 'search';
+type Tab = 'friends' | 'requests';
 
 @Component({
   selector: 'app-friends',
@@ -33,14 +34,14 @@ type Tab = 'friends' | 'requests' | 'search';
     IonToolbar,
     IonTitle,
     IonContent,
-    IonSegment,
-    IonSegmentButton,
-    IonList,
-    IonItem,
-    IonLabel,
-    IonInput,
-    IonButton,
-    IonIcon,
+  IonSegment,
+  IonSegmentButton,
+  IonList,
+  IonItem,
+  IonLabel,
+  IonSearchbar,
+  IonButton,
+  IonIcon,
   ],
 })
 export class FriendsPage {
@@ -53,7 +54,18 @@ export class FriendsPage {
   requests = signal<{ friendshipId: string; from: ApiUser }[]>([]);
 
   q = signal('');
-  searchResults = signal<ApiUser[]>([]);
+
+  filteredFriends = computed(() => {
+    const list = this.friends();
+    const query = this.q().trim().toLowerCase();
+    if (!query) return list;
+    return list.filter(
+      (u) =>
+        u.displayName?.toLowerCase().includes(query) ||
+        u.email?.toLowerCase().includes(query) ||
+        u.username?.toLowerCase().includes(query)
+    );
+  });
 
   constructor() {
     addIcons({ personAddOutline, checkmarkOutline, searchOutline });
@@ -101,13 +113,8 @@ export class FriendsPage {
     });
   }
 
-  search() {
-    const query = this.q().trim();
-    if (!query) {
-      this.searchResults.set([]);
-      return;
-    }
-    this.api.searchUsers(query).subscribe({ next: (x) => this.searchResults.set(x ?? []) });
+  onSearchInput(ev: Event) {
+    this.q.set((ev as CustomEvent).detail?.value ?? '');
   }
 }
 

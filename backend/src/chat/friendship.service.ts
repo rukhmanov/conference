@@ -105,5 +105,16 @@ export class FriendshipService {
     row.blockedById = null;
     return this.friendshipRepo.save(row);
   }
+
+  async remove(currentUserId: string, friendId: string): Promise<void> {
+    const otherId = friendId?.trim();
+    if (!otherId) throw new BadRequestException('friendId is required');
+    if (otherId === currentUserId) throw new BadRequestException('Invalid friendId');
+    const pair = normalizePair(currentUserId, otherId);
+    const row = await this.friendshipRepo.findOne({ where: pair });
+    if (!row) throw new NotFoundException('Friendship not found');
+    if (row.status !== 'accepted') throw new ForbiddenException('Not a friend');
+    await this.friendshipRepo.remove(row);
+  }
 }
 

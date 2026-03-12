@@ -10,6 +10,7 @@ import {
   IonLabel,
   IonPopover,
   IonSpinner,
+  AlertController,
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
@@ -23,7 +24,6 @@ import {
   happyOutline,
   checkmarkDoneOutline,
   personCircleOutline,
-  personAddOutline,
   peopleOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
@@ -62,6 +62,7 @@ export class ChatPage implements OnDestroy {
   private api = inject(ChatApiService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private alertCtrl = inject(AlertController);
   private toastCtrl = inject(ToastController);
   private chatSocket = inject(ChatSocketService);
   private destroy$ = new Subject<void>();
@@ -96,6 +97,16 @@ export class ChatPage implements OnDestroy {
     return other ?? null;
   });
 
+  /** ID друзей (для отображения «Удалить из друзей» вместо «Добавить»). */
+  friendIds = signal<Set<string>>(new Set());
+
+  /** Собеседник уже в друзьях. */
+  isPartnerFriend = computed(() => {
+    const partner = this.chatPartnerId();
+    const ids = this.friendIds();
+    return partner ? ids.has(partner) : false;
+  });
+
   /** Заголовок чата: для группы — имя группы, для диалога — имя собеседника, для избранного — Избранное. */
   title = computed(() => {
     const type = this.conversationType();
@@ -118,7 +129,6 @@ export class ChatPage implements OnDestroy {
       happyOutline,
       checkmarkDoneOutline,
       personCircleOutline,
-      personAddOutline,
       peopleOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
@@ -206,6 +216,14 @@ export class ChatPage implements OnDestroy {
         }
         this.participantsMap.set(map);
         this.participantsWithReadAt.set(readAtMap);
+        if (c?.type === 'direct') {
+          this.api.listFriends().subscribe({
+            next: (friends) =>
+              this.friendIds.set(new Set((friends ?? []).map((f) => f.id))),
+          });
+        } else {
+          this.friendIds.set(new Set());
+        }
       },
       error: () => {},
     });
@@ -363,6 +381,47 @@ export class ChatPage implements OnDestroy {
       error: async (e) => {
         const msg =
           (e as { error?: { message?: string } })?.error?.message || 'Не удалось отправить заявку';
+        const toast = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
+        await toast.present();
+      },
+    });
+  }
+
+  async removeFriendFromChat(friendId: string) {
+    const alert = await this.alertCtrl.create({
+      header: 'Удалить из друзей?',
+      message: `Вы уверены, что хотите удалить ${this.title()} из друзей?`,
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Удалить',
+          role: 'destructive',
+          handler: () => this.doRemoveFriend(friendId),
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private doRemoveFriend(friendId: string) {
+    this.api.removeFriend(friendId).subscribe({
+      next: async () => {
+        await this.addFriendPopover?.dismiss();
+        const toast = await this.toastCtrl.create({
+          message: 'Удалено из друзей',
+          duration: 1600,
+          color: 'success',
+        });
+        await toast.present();
+        this.friendIds.update((s) => {
+          const next = new Set(s);
+          next.delete(friendId);
+          return next;
+        });
+      },
+      error: async (e) => {
+        const msg =
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось удалить из друзей';
         const toast = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
         await toast.present();
       },

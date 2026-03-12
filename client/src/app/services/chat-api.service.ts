@@ -82,6 +82,10 @@ export class ChatApiService {
     return this.http.post<{ id: string; status: string }>(`${this.api}/friends/accept`, { friendId });
   }
 
+  removeFriend(friendId: string) {
+    return this.http.delete<{ ok: boolean }>(`${this.api}/friends/${encodeURIComponent(friendId)}`);
+  }
+
   listGroups() {
     return this.http.get<{ id: string; name: string; avatarUrl: string | null }[]>(`${this.api}/groups`);
   }

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { FriendshipService } from './friendship.service';
@@ -49,6 +49,15 @@ export class FriendsController {
   ) {
     const row = await this.friendships.accept(req.user.sub, body?.friendId ?? '');
     return { id: row.id, status: row.status };
+  }
+
+  @Delete(':friendId')
+  async remove(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('friendId') friendId: string,
+  ) {
+    await this.friendships.remove(req.user.sub, friendId);
+    return { ok: true };
   }
 }
 

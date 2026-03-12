@@ -231,3 +231,8 @@
   padding: 8px 0;
   min-width: 220px;
 }
+
+// Убираем скролл у popover — контент компактный
+:host ::ng-deep ion-popover.popover-add-friend .popover-viewport {
+  overflow: hidden;
+}

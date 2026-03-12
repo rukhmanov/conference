@@ -14,14 +14,19 @@
       <ion-button id="chat-more-btn" fill="clear" aria-label="Ещё">
         <ion-icon name="ellipsis-horizontal-outline"></ion-icon>
       </ion-button>
-      <ion-popover #addFriendPopover trigger="chat-more-btn" triggerAction="click">
+      <ion-popover #addFriendPopover trigger="chat-more-btn" triggerAction="click" class="popover-add-friend">
         <ng-template>
           <div class="add-friend-popover">
             @if (conversationType() === 'direct' && chatPartnerId(); as partnerId) {
-              <ion-item button (click)="requestFriendFromChat(partnerId)">
-                <ion-icon name="person-add-outline" slot="start"></ion-icon>
-                <ion-label>Добавить {{ title() }} в друзья</ion-label>
-              </ion-item>
+              @if (isPartnerFriend()) {
+                <ion-item button (click)="removeFriendFromChat(partnerId)">
+                  <ion-label>Удалить из друзей</ion-label>
+                </ion-item>
+              } @else {
+                <ion-item button (click)="requestFriendFromChat(partnerId)">
+                  <ion-label>Добавить в друзья</ion-label>
+                </ion-item>
+              }
             } @else if (conversationType() === 'group' && groupId(); as gId) {
               <ion-item button (click)="openGroupInfo(gId)">
                 <ion-icon name="people-outline" slot="start"></ion-icon>
