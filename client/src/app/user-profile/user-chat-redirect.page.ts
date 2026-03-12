@@ -7,6 +7,7 @@ import {
 } from '@ionic/angular/standalone';
 import { CommonModule } from '@angular/common';
 import { ChatApiService } from '../services/chat-api.service';
+import { ChatSocketService } from '../services/chat-socket.service';
 import { switchMap } from 'rxjs/operators';
 import { of } from 'rxjs';
 
@@ -34,6 +35,7 @@ export class UserChatRedirectPage {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private api = inject(ChatApiService);
+  private chatSocket = inject(ChatSocketService);
 
   loading = true;
   error: string | null = null;
@@ -51,7 +53,7 @@ export class UserChatRedirectPage {
       .pipe(
         switchMap((user) =>
           user?.id
-            ? this.api.createDirectConversation(user.id)
+            ? this.chatSocket.createDirectConversation(user.id)
             : of(null),
         ),
       )

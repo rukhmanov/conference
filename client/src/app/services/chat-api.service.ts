@@ -125,43 +125,6 @@ export class ChatApiService {
     return this.http.post<{ inviteToken: string }>(`${this.api}/groups/${groupId}/regenerate-invite`, {});
   }
 
-  listConversations() {
-    return this.http.get<ConversationListItem[]>(`${this.api}/conversations`);
-  }
-
-  createDirectConversation(otherUserId: string) {
-    return this.http.post<{ id: string }>(`${this.api}/conversations/direct`, { otherUserId });
-  }
-
-  getConversation(id: string) {
-    return this.http.get(`${this.api}/conversations/${id}`);
-  }
-
-  listMessages(conversationId: string, params?: { before?: string; limit?: number }) {
-    return this.http.get<
-      { id: string; conversationId: string; senderId: string; content: string; createdAt: string }[]
-    >(`${this.api}/conversations/${conversationId}/messages`, {
-      params: {
-        ...(params?.before ? { before: params.before } : {}),
-        ...(params?.limit ? { limit: String(params.limit) } : {}),
-      },
-    });
-  }
-
-  sendMessage(conversationId: string, content: string) {
-    return this.http.post<{ id: string; conversationId: string; senderId: string; content: string; createdAt: string }>(
-      `${this.api}/conversations/${conversationId}/messages`,
-      { content },
-    );
-  }
-
-  markAsRead(conversationId: string) {
-    return this.http.post<{ lastReadAt: string }>(
-      `${this.api}/conversations/${conversationId}/read`,
-      {},
-    );
-  }
-
   createRoomLink(conversationId: string) {
     return this.http.post<{ roomName: string; joinUrl: string; expiresAt: string }>(
       `${this.api}/conversations/${conversationId}/room`,

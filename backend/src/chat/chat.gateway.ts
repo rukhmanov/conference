@@ -10,6 +10,8 @@ import { JwtService } from '@nestjs/jwt';
 import type { Server } from 'socket.io';
 import type { Socket } from 'socket.io';
 import type { JwtPayload } from '../auth/jwt-auth.guard';
+import { MessageService } from './message.service';
+import { ConversationService } from './conversation.service';
 
 /** Payload для события нового сообщения (то же, что возвращает API messages) */
 export interface ChatMessagePayload {
@@ -25,6 +27,10 @@ interface AuthenticatedSocket extends Socket {
   userId?: string;
 }
 
+function toIso(date: Date): string {
+  return typeof date === 'string' ? date : (date as Date).toISOString();
+}
+
 @WebSocketGateway({
   cors: { origin: true },
   namespace: '/',
@@ -35,7 +41,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly logger = new Logger(ChatGateway.name);
 
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly messages: MessageService,
+    private readonly conversations: ConversationService,
+  ) {}
 
   handleConnection(client: AuthenticatedSocket): void {
     const token =
@@ -102,6 +112,121 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       userId: client.userId,
       isTyping: !!isTyping,
     });
+  }
+
+  @SubscribeMessage('conversation:list')
+  async handleConversationList(client: AuthenticatedSocket): Promise<{ conversations: unknown[] } | { error: string }> {
+    const userId = client.userId;
+    if (!userId) return { error: 'Unauthorized' };
+    try {
+      const conversations = await this.conversations.listConversations(userId);
+      return { conversations };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      return { error: msg };
+    }
+  }
+
+  @SubscribeMessage('conversation:get')
+  async handleConversationGet(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string },
+  ): Promise<{ conversation: unknown } | { error: string }> {
+    const userId = client.userId;
+    const id = payload?.conversationId;
+    if (!userId) return { error: 'Unauthorized' };
+    if (!id || typeof id !== 'string') return { error: 'conversationId is required' };
+    try {
+      const conversation = await this.conversations.getConversation(id, userId);
+      return { conversation };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      return { error: msg };
+    }
+  }
+
+  @SubscribeMessage('conversation:messages')
+  async handleConversationMessages(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; before?: string; limit?: number },
+  ): Promise<{ messages: unknown[] } | { error: string }> {
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    if (!userId) return { error: 'Unauthorized' };
+    if (!conversationId || typeof conversationId !== 'string') return { error: 'conversationId is required' };
+    try {
+      const limit = payload?.limit != null ? Math.max(1, Math.min(100, payload.limit)) : undefined;
+      const messages = await this.messages.listMessages({
+        conversationId,
+        userId,
+        beforeId: payload?.before,
+        limit,
+      });
+      return { messages: messages.map((m) => ({ ...m, createdAt: toIso(m.createdAt as Date) })) };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      return { error: msg };
+    }
+  }
+
+  @SubscribeMessage('message:send')
+  async handleMessageSend(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; content?: string },
+  ): Promise<{ message: ChatMessagePayload } | { error: string }> {
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    const content = payload?.content ?? '';
+    if (!userId) return { error: 'Unauthorized' };
+    if (!conversationId || typeof conversationId !== 'string') return { error: 'conversationId is required' };
+    try {
+      const message = await this.messages.sendMessage(conversationId, userId, content);
+      const payloadOut: ChatMessagePayload = {
+        ...message,
+        createdAt: toIso(message.createdAt as Date),
+      };
+      this.emitNewMessage(conversationId, payloadOut);
+      return { message: payloadOut };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      return { error: msg };
+    }
+  }
+
+  @SubscribeMessage('conversation:read')
+  async handleConversationRead(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string },
+  ): Promise<{ lastReadAt: string } | { error: string }> {
+    const userId = client.userId;
+    const id = payload?.conversationId;
+    if (!userId) return { error: 'Unauthorized' };
+    if (!id || typeof id !== 'string') return { error: 'conversationId is required' };
+    try {
+      const lastReadAt = await this.conversations.markAsRead(id, userId);
+      this.emitReadStatus(id, userId, lastReadAt);
+      return { lastReadAt: lastReadAt.toISOString() };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      return { error: msg };
+    }
+  }
+
+  @SubscribeMessage('conversation:direct')
+  async handleConversationDirect(
+    client: AuthenticatedSocket,
+    payload: { otherUserId?: string },
+  ): Promise<{ id: string } | { error: string }> {
+    const userId = client.userId;
+    const otherUserId = payload?.otherUserId ?? '';
+    if (!userId) return { error: 'Unauthorized' };
+    try {
+      const convo = await this.conversations.getOrCreateDirect(userId, otherUserId);
+      return { id: convo.id };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      return { error: msg };
+    }
   }
 
   /**

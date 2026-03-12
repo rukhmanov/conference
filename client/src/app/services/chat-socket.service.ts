@@ -1,7 +1,9 @@
 import { Injectable, OnDestroy } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
-import { Subject } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
+import { map } from 'rxjs/operators';
+import type { ConversationListItem } from './chat-api.service';
 
 export interface IncomingChatMessage {
   id: string;
@@ -99,6 +101,82 @@ export class ChatSocketService implements OnDestroy {
   /** Отправить typing indicator. */
   sendTyping(conversationId: string, isTyping: boolean): void {
     this.socket?.emit('typing', { conversationId, isTyping });
+  }
+
+  private emitWithAck<T>(event: string, payload: unknown): Observable<T> {
+    return new Observable((subscriber) => {
+      if (!this.socket?.connected) {
+        subscriber.error(new Error('Нет соединения'));
+        return;
+      }
+      this.socket.emit(event, payload, (ack: { error?: string } & T) => {
+        if (ack?.error) {
+          subscriber.error(new Error(ack.error));
+        } else {
+          subscriber.next(ack as T);
+        }
+        subscriber.complete();
+      });
+    });
+  }
+
+  listConversations(): Observable<ConversationListItem[]> {
+    return new Observable((subscriber) => {
+      if (!this.socket?.connected) {
+        subscriber.error(new Error('Нет соединения'));
+        return;
+      }
+      this.socket.emit('conversation:list', {}, (ack: { error?: string; conversations?: ConversationListItem[] }) => {
+        if (ack?.error) subscriber.error(new Error(ack.error));
+        else subscriber.next(ack.conversations ?? []);
+        subscriber.complete();
+      });
+    });
+  }
+
+  getConversation(id: string): Observable<unknown> {
+    return this.emitWithAck<{ conversation: unknown }>('conversation:get', { conversationId: id }).pipe(
+      map((r) => r.conversation),
+    );
+  }
+
+  listMessages(
+    conversationId: string,
+    params?: { before?: string; limit?: number },
+  ): Observable<{ id: string; conversationId: string; senderId: string; content: string; createdAt: string }[]> {
+    return new Observable((subscriber) => {
+      if (!this.socket?.connected) {
+        subscriber.error(new Error('Нет соединения'));
+        return;
+      }
+      this.socket.emit(
+        'conversation:messages',
+        { conversationId, before: params?.before, limit: params?.limit },
+        (ack: { error?: string; messages?: { id: string; conversationId: string; senderId: string; content: string; createdAt: string }[] }) => {
+          if (ack?.error) subscriber.error(new Error(ack.error));
+          else subscriber.next(ack.messages ?? []);
+          subscriber.complete();
+        },
+      );
+    });
+  }
+
+  sendMessage(
+    conversationId: string,
+    content: string,
+  ): Observable<{ id: string; conversationId: string; senderId: string; content: string; createdAt: string }> {
+    return this.emitWithAck<{ message: { id: string; conversationId: string; senderId: string; content: string; createdAt: string } }>(
+      'message:send',
+      { conversationId, content },
+    ).pipe(map((r) => r.message));
+  }
+
+  markAsRead(conversationId: string): Observable<{ lastReadAt: string }> {
+    return this.emitWithAck<{ lastReadAt: string }>('conversation:read', { conversationId });
+  }
+
+  createDirectConversation(otherUserId: string): Observable<{ id: string }> {
+    return this.emitWithAck<{ id: string }>('conversation:direct', { otherUserId });
   }
 
   disconnect(): void {

@@ -30,7 +30,8 @@ import {
   volumeMuteOutline,
   trashOutline,
 } from 'ionicons/icons';
-import { ChatApiService, ConversationListItem } from '../services/chat-api.service';
+import { ChatSocketService } from '../services/chat-socket.service';
+import type { ConversationListItem } from '../services/chat-api.service';
 import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat-context-menu/chat-context-menu.component';
 
 @Component({
@@ -61,7 +62,7 @@ import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat
   ],
 })
 export class ChatShellComponent {
-  private api = inject(ChatApiService);
+  private chatSocket = inject(ChatSocketService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private popoverCtrl = inject(PopoverController);
@@ -105,7 +106,7 @@ export class ChatShellComponent {
 
   refresh(ev?: CustomEvent) {
     this.loading.set(true);
-    this.api.listConversations().subscribe({
+    this.chatSocket.listConversations().subscribe({
       next: (rows) => this.conversations.set(rows ?? []),
       error: () => this.conversations.set([]),
       complete: () => {

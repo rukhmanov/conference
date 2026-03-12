@@ -156,7 +156,7 @@ export class ChatPage implements OnDestroy {
     if (!id) return;
     this.chatSocket.joinConversation(id);
     this.loading.set(true);
-    this.api.getConversation(id).subscribe({
+    this.chatSocket.getConversation(id).subscribe({
       next: (c: any) => {
         this.conversationType.set(c?.type === 'group' ? 'group' : 'direct');
         if (c?.type === 'group') this.groupName.set(c?.group?.name ?? null);
@@ -181,12 +181,12 @@ export class ChatPage implements OnDestroy {
       },
       error: () => {},
     });
-    this.api.listMessages(id, { limit: 50 }).subscribe({
+    this.chatSocket.listMessages(id, { limit: 50 }).subscribe({
       next: (rows) => this.messages.set((rows ?? []).slice().reverse()),
       error: () => this.messages.set([]),
       complete: () => {
         this.loading.set(false);
-        this.api.markAsRead(id).subscribe({ error: () => {} });
+        this.chatSocket.markAsRead(id).subscribe({ error: () => {} });
       },
     });
   }
@@ -281,7 +281,7 @@ export class ChatPage implements OnDestroy {
     }
     this.chatSocket.sendTyping(id, false);
     this.sending.set(true);
-    this.api.sendMessage(id, text).subscribe({
+    this.chatSocket.sendMessage(id, text).subscribe({
       next: (m) => {
         this.draft.set('');
         this.messages.update((list) => {
@@ -290,7 +290,7 @@ export class ChatPage implements OnDestroy {
         });
       },
       error: async (e) => {
-        const msg = e?.error?.message || 'Не удалось отправить сообщение';
+        const msg = (e as Error)?.message || (e as { error?: { message?: string } })?.error?.message || 'Не удалось отправить сообщение';
         const toast = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
         await toast.present();
       },

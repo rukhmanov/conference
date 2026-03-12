@@ -20,7 +20,8 @@ import { HeaderUserMenuComponent } from '../shared/header-user-menu/header-user-
 import { Router, RouterLink } from '@angular/router';
 import { addIcons } from 'ionicons';
 import { peopleOutline, chatbubblesOutline, personCircleOutline, refreshOutline } from 'ionicons/icons';
-import { ChatApiService, ConversationListItem } from '../services/chat-api.service';
+import { ChatSocketService } from '../services/chat-socket.service';
+import type { ConversationListItem } from '../services/chat-api.service';
 
 @Component({
   selector: 'app-home',
@@ -47,7 +48,7 @@ import { ChatApiService, ConversationListItem } from '../services/chat-api.servi
   ],
 })
 export class HomePage {
-  private api = inject(ChatApiService);
+  private chatSocket = inject(ChatSocketService);
   private router = inject(Router);
 
   loading = signal(false);
@@ -60,7 +61,7 @@ export class HomePage {
 
   refresh(ev?: CustomEvent) {
     this.loading.set(true);
-    this.api.listConversations().subscribe({
+    this.chatSocket.listConversations().subscribe({
       next: (rows) => this.conversations.set(rows ?? []),
       error: () => this.conversations.set([]),
       complete: () => {
