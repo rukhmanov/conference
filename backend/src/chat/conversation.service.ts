@@ -32,6 +32,17 @@ export class ConversationService {
     if (!ok) throw new ForbiddenException('Not a participant');
   }
 
+  /** Обновляет lastReadAt текущего участника. Возвращает обновлённый lastReadAt. */
+  async markAsRead(conversationId: string, userId: string): Promise<Date> {
+    await this.ensureParticipant(conversationId, userId);
+    const part = await this.partRepo.findOne({ where: { conversationId, userId } });
+    if (!part) throw new NotFoundException('Participant not found');
+    const now = new Date();
+    part.lastReadAt = now;
+    await this.partRepo.save(part);
+    return now;
+  }
+
   async getOrCreateDirect(currentUserId: string, otherUserId: string): Promise<Conversation> {
     const other = otherUserId?.trim();
     if (!other) throw new BadRequestException('otherUserId is required');

@@ -69,6 +69,13 @@ export class ConversationsController {
     return message;
   }
 
+  @Post(':id/read')
+  async markAsRead(@Req() req: Request & { user: JwtPayload }, @Param('id') id: string) {
+    const lastReadAt = await this.conversations.markAsRead(id, req.user.sub);
+    this.chatGateway.emitReadStatus(id, req.user.sub, lastReadAt);
+    return { lastReadAt: lastReadAt.toISOString() };
+  }
+
   @Post(':id/room')
   async room(@Req() req: Request & { user: JwtPayload }, @Param('id') id: string) {
     return this.roomLinks.createOrGetJoinLink({ conversationId: id, userId: req.user.sub });

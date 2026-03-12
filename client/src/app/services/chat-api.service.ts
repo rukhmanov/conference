@@ -155,6 +155,13 @@ export class ChatApiService {
     );
   }
 
+  markAsRead(conversationId: string) {
+    return this.http.post<{ lastReadAt: string }>(
+      `${this.api}/conversations/${conversationId}/read`,
+      {},
+    );
+  }
+
   createRoomLink(conversationId: string) {
     return this.http.post<{ roomName: string; joinUrl: string; expiresAt: string }>(
       `${this.api}/conversations/${conversationId}/room`,

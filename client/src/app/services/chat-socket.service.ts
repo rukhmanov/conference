@@ -16,6 +16,11 @@ export interface TypingPayload {
   isTyping: boolean;
 }
 
+export interface ReadStatusPayload {
+  userId: string;
+  lastReadAt: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ChatSocketService implements OnDestroy {
   private socket: Socket | null = null;
@@ -29,6 +34,10 @@ export class ChatSocketService implements OnDestroy {
   /** Typing indicator по conversationId → Set<userId> */
   private typingSubject = new Subject<{ conversationId: string; userId: string; isTyping: boolean }>();
   readonly typing$ = this.typingSubject.asObservable();
+
+  /** Статус прочтения: userId обновил lastReadAt в диалоге */
+  private readStatusSubject = new Subject<{ conversationId: string; userId: string; lastReadAt: string }>();
+  readonly readStatus$ = this.readStatusSubject.asObservable();
 
   ngOnDestroy(): void {
     this.disconnect();
@@ -65,6 +74,10 @@ export class ChatSocketService implements OnDestroy {
     this.socket.on('typing', (payload: TypingPayload) => {
       const room = this.currentConversationId;
       if (room) this.typingSubject.next({ conversationId: room, userId: payload.userId, isTyping: payload.isTyping });
+    });
+    this.socket.on('read-status', (payload: ReadStatusPayload) => {
+      const room = this.currentConversationId;
+      if (room) this.readStatusSubject.next({ conversationId: room, userId: payload.userId, lastReadAt: payload.lastReadAt });
     });
   }
 

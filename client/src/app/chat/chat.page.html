@@ -43,7 +43,7 @@
               <span class="tg-bubble-meta">
                 {{ formatTime(m.createdAt) }}
                 @if (isMyMessage(m)) {
-                  <ion-icon name="checkmark-done-outline" class="tg-double-check"></ion-icon>
+                  <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
                 }
               </span>
             </div>

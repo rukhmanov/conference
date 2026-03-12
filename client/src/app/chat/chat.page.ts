@@ -63,6 +63,8 @@ export class ChatPage implements OnDestroy {
   /** Для группового чата — участники (senderId → displayName, username, avatarUrl). */
   conversationType = signal<'direct' | 'group'>('direct');
   participantsMap = signal<Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>>(new Map());
+  /** userId → lastReadAt (ISO string), для определения прочитанности сообщений */
+  participantsWithReadAt = signal<Map<string, string | null>>(new Map());
   loading = signal(false);
   sending = signal(false);
   draft = signal('');
@@ -122,6 +124,15 @@ export class ChatPage implements OnDestroy {
       });
     });
 
+    this.chatSocket.readStatus$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, userId, lastReadAt }) => {
+      if (conversationId !== this.conversationId()) return;
+      this.participantsWithReadAt.update((map) => {
+        const next = new Map(map);
+        next.set(userId, lastReadAt);
+        return next;
+      });
+    });
+
     effect(() => {
       this.messages();
       setTimeout(() => this.scrollToBottom(), 0);
@@ -151,29 +162,61 @@ export class ChatPage implements OnDestroy {
         if (c?.type === 'group') this.groupName.set(c?.group?.name ?? null);
         else this.groupName.set(null);
         const map = new Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>();
+        const readAtMap = new Map<string, string | null>();
         for (const p of c?.participants ?? []) {
           const u = p?.user;
-          if (p?.userId && u) {
-            map.set(p.userId, {
-              displayName: u.displayName ?? p.userId,
-              username: u.username ?? null,
-              avatarUrl: u.avatarUrl ?? null,
-            });
+          if (p?.userId) {
+            readAtMap.set(p.userId, p?.lastReadAt != null ? new Date(p.lastReadAt).toISOString() : null);
+            if (u) {
+              map.set(p.userId, {
+                displayName: u.displayName ?? p.userId,
+                username: u.username ?? null,
+                avatarUrl: u.avatarUrl ?? null,
+              });
+            }
           }
         }
         this.participantsMap.set(map);
+        this.participantsWithReadAt.set(readAtMap);
       },
       error: () => {},
     });
     this.api.listMessages(id, { limit: 50 }).subscribe({
       next: (rows) => this.messages.set((rows ?? []).slice().reverse()),
       error: () => this.messages.set([]),
-      complete: () => this.loading.set(false),
+      complete: () => {
+        this.loading.set(false);
+        this.api.markAsRead(id).subscribe({ error: () => {} });
+      },
     });
   }
 
   isMyMessage(m: ChatMessage): boolean {
     return m.senderId === this.currentUserId();
+  }
+
+  /** Сообщение прочитано, если все получатели дочитали до него (lastReadAt >= createdAt). */
+  isMessageRead(m: ChatMessage): boolean {
+    if (!this.isMyMessage(m)) return false;
+    const cur = this.currentUserId();
+    const readAtMap = this.participantsWithReadAt();
+    const type = this.conversationType();
+    const msgTime = new Date(m.createdAt).getTime();
+
+    if (type === 'direct') {
+      const recipient = [...readAtMap.keys()].find((uid) => uid !== cur);
+      if (!recipient) return false;
+      const lastRead = readAtMap.get(recipient);
+      return lastRead != null && new Date(lastRead).getTime() >= msgTime;
+    }
+
+    // group: все участники кроме меня должны прочитать
+    const others = [...readAtMap.keys()].filter((uid) => uid !== cur);
+    if (others.length === 0) return false;
+    return others.every((uid) => {
+      const lastRead = readAtMap.get(uid);
+      return lastRead != null && new Date(lastRead).getTime() >= msgTime;
+    });
   }
 
   /** Имя отправителя для группового чата (displayName и @username). */

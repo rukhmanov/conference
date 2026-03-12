@@ -112,4 +112,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const room = `conversation:${conversationId}`;
     this.server.to(room).emit('message', message);
   }
+
+  /**
+   * Рассылает статус прочтения в комнату диалога (включая отправителя).
+   */
+  emitReadStatus(conversationId: string, userId: string, lastReadAt: Date): void {
+    const room = `conversation:${conversationId}`;
+    this.server.to(room).emit('read-status', {
+      userId,
+      lastReadAt: lastReadAt.toISOString(),
+    });
+  }
 }
