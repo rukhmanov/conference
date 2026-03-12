@@ -138,8 +138,16 @@
   padding: 0;
 }
 
+// Переопределяем Ionic: .list-ios-lines-none .item-options-ios { border-bottom-width: 0 }
+// Без нижней границы кнопки просвечивают при свайпе
+.tg-chat-list ion-item-options.item-options-ios {
+  border-bottom-width: 1px;
+  border-bottom-style: solid;
+  border-bottom-color: var(--tg-divider);
+}
+
 .tg-chat-item {
-  --background: transparent;
+  --background: var(--tg-list-bg);
   --padding-start: 12px;
   --padding-end: 12px;
   --min-height: 72px;
