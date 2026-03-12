@@ -8,12 +8,18 @@
   <ion-segment [value]="tab()" (ionChange)="tab.set($any($event).detail.value)">
     <ion-segment-button value="friends">Список</ion-segment-button>
     <ion-segment-button value="requests">Заявки</ion-segment-button>
-    <ion-segment-button value="search">Поиск</ion-segment-button>
   </ion-segment>
 
   @if (tab() === 'friends') {
+    <ion-searchbar
+      placeholder="Поиск по имени или email"
+      [value]="q()"
+      (ionInput)="onSearchInput($event)"
+      debounce="200"
+      class="ion-padding-horizontal"
+    ></ion-searchbar>
     <ion-list>
-      @for (u of friends(); track u.id) {
+      @for (u of filteredFriends(); track u.id) {
         <ion-item>
           <ion-label>
             <strong>{{ u.displayName }}</strong>
@@ -34,35 +40,6 @@
           </ion-label>
           <ion-button slot="end" (click)="acceptFriend(r.from.id)">
             <ion-icon name="checkmark-outline"></ion-icon>
-          </ion-button>
-        </ion-item>
-      }
-    </ion-list>
-  }
-
-  @if (tab() === 'search') {
-    <ion-item>
-      <ion-input
-        label="Поиск"
-        labelPlacement="stacked"
-        placeholder="Email или имя"
-        [value]="q()"
-        (ionInput)="q.set(($any($event).detail?.value ?? '') + '')"
-        (keyup.enter)="search()"
-      ></ion-input>
-      <ion-button slot="end" fill="outline" (click)="search()">
-        <ion-icon name="search-outline"></ion-icon>
-      </ion-button>
-    </ion-item>
-    <ion-list>
-      @for (u of searchResults(); track u.id) {
-        <ion-item>
-          <ion-label>
-            <strong>{{ u.displayName }}</strong>
-            <div>{{ u.email }}</div>
-          </ion-label>
-          <ion-button slot="end" (click)="requestFriend(u.id)">
-            <ion-icon name="person-add-outline"></ion-icon>
           </ion-button>
         </ion-item>
       }
