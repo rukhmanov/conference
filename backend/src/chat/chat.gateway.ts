@@ -31,6 +31,11 @@ function toIso(date: Date): string {
   return typeof date === 'string' ? date : (date as Date).toISOString();
 }
 
+const G = '\x1b[32m';
+const B = '\x1b[34m';
+const R = '\x1b[31m';
+const X = '\x1b[0m';
+
 @WebSocketGateway({
   cors: { origin: true },
   namespace: '/',
@@ -81,6 +86,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: AuthenticatedSocket,
     payload: { conversationId: string },
   ): void {
+    this.logger.log(`${B} ← conversation:join${X} ${JSON.stringify(payload ?? {})}`);
     const id = payload?.conversationId;
     if (!id || typeof id !== 'string') return;
     const room = `conversation:${id}`;
@@ -92,6 +98,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: AuthenticatedSocket,
     payload: { conversationId: string },
   ): void {
+    this.logger.log(`${B} ← conversation:leave${X} ${JSON.stringify(payload ?? {})}`);
     const id = payload?.conversationId;
     if (!id || typeof id !== 'string') return;
     client.leave(`conversation:${id}`);
@@ -105,24 +112,30 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: AuthenticatedSocket,
     payload: { conversationId: string; isTyping: boolean },
   ): void {
+    this.logger.log(`${B} ← typing${X} ${JSON.stringify(payload ?? {})}`);
     const { conversationId, isTyping } = payload ?? {};
     if (!conversationId || typeof conversationId !== 'string') return;
     const room = `conversation:${conversationId}`;
-    client.to(room).emit('typing', {
-      userId: client.userId,
-      isTyping: !!isTyping,
-    });
+    const out = { userId: client.userId, isTyping: !!isTyping };
+    this.logger.log(`${G} → typing${X} ${JSON.stringify(out)}`);
+    client.to(room).emit('typing', out);
   }
 
   @SubscribeMessage('conversation:list')
   async handleConversationList(client: AuthenticatedSocket): Promise<{ conversations: unknown[] } | { error: string }> {
+    this.logger.log(`${B} ← conversation:list${X} {}`);
     const userId = client.userId;
-    if (!userId) return { error: 'Unauthorized' };
+    if (!userId) {
+      this.logger.log(`${R} → conversation:list (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
     try {
       const conversations = await this.conversations.listConversations(userId);
+      this.logger.log(`${G} → conversation:list${X} {"conversations":${conversations.length}}`);
       return { conversations };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(`${R} → conversation:list (error)${X} {"error":"${msg}"}`);
       return { error: msg };
     }
   }
@@ -132,15 +145,24 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: AuthenticatedSocket,
     payload: { conversationId?: string },
   ): Promise<{ conversation: unknown } | { error: string }> {
+    this.logger.log(`${B} ← conversation:get${X} ${JSON.stringify(payload ?? {})}`);
     const userId = client.userId;
     const id = payload?.conversationId;
-    if (!userId) return { error: 'Unauthorized' };
-    if (!id || typeof id !== 'string') return { error: 'conversationId is required' };
+    if (!userId) {
+      this.logger.log(`${R} → conversation:get (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
+    if (!id || typeof id !== 'string') {
+      this.logger.log(`${R} → conversation:get (error)${X} {"error":"conversationId is required"}`);
+      return { error: 'conversationId is required' };
+    }
     try {
       const conversation = await this.conversations.getConversation(id, userId);
+      this.logger.log(`${G} → conversation:get${X} {"conversationId":"${id}"}`);
       return { conversation };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(`${R} → conversation:get (error)${X} {"error":"${msg}"}`);
       return { error: msg };
     }
   }
@@ -150,10 +172,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: AuthenticatedSocket,
     payload: { conversationId?: string; before?: string; limit?: number },
   ): Promise<{ messages: unknown[] } | { error: string }> {
+    this.logger.log(`${B} ← conversation:messages${X} ${JSON.stringify(payload ?? {})}`);
     const userId = client.userId;
     const conversationId = payload?.conversationId;
-    if (!userId) return { error: 'Unauthorized' };
-    if (!conversationId || typeof conversationId !== 'string') return { error: 'conversationId is required' };
+    if (!userId) {
+      this.logger.log(`${R} → conversation:messages (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      this.logger.log(`${R} → conversation:messages (error)${X} {"error":"conversationId is required"}`);
+      return { error: 'conversationId is required' };
+    }
     try {
       const limit = payload?.limit != null ? Math.max(1, Math.min(100, payload.limit)) : undefined;
       const messages = await this.messages.listMessages({
@@ -162,9 +191,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         beforeId: payload?.before,
         limit,
       });
+      this.logger.log(`${G} → conversation:messages${X} {"messages":${messages.length}}`);
       return { messages: messages.map((m) => ({ ...m, createdAt: toIso(m.createdAt as Date) })) };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(`${R} → conversation:messages (error)${X} {"error":"${msg}"}`);
       return { error: msg };
     }
   }
@@ -174,11 +205,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: AuthenticatedSocket,
     payload: { conversationId?: string; content?: string },
   ): Promise<{ message: ChatMessagePayload } | { error: string }> {
+    this.logger.log(`${B} ← message:send${X} ${JSON.stringify({ ...payload, content: payload?.content ? '[...]' : '' })}`);
     const userId = client.userId;
     const conversationId = payload?.conversationId;
     const content = payload?.content ?? '';
-    if (!userId) return { error: 'Unauthorized' };
-    if (!conversationId || typeof conversationId !== 'string') return { error: 'conversationId is required' };
+    if (!userId) {
+      this.logger.log(`${R} → message:send (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      this.logger.log(`${R} → message:send (error)${X} {"error":"conversationId is required"}`);
+      return { error: 'conversationId is required' };
+    }
     try {
       const message = await this.messages.sendMessage(conversationId, userId, content);
       const payloadOut: ChatMessagePayload = {
@@ -186,9 +224,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         createdAt: toIso(message.createdAt as Date),
       };
       this.emitNewMessage(conversationId, payloadOut);
+      this.logger.log(`${G} → message:send${X} {"messageId":"${payloadOut.id}"}`);
       return { message: payloadOut };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(`${R} → message:send (error)${X} {"error":"${msg}"}`);
       return { error: msg };
     }
   }
@@ -198,16 +238,25 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: AuthenticatedSocket,
     payload: { conversationId?: string },
   ): Promise<{ lastReadAt: string } | { error: string }> {
+    this.logger.log(`${B} ← conversation:read${X} ${JSON.stringify(payload ?? {})}`);
     const userId = client.userId;
     const id = payload?.conversationId;
-    if (!userId) return { error: 'Unauthorized' };
-    if (!id || typeof id !== 'string') return { error: 'conversationId is required' };
+    if (!userId) {
+      this.logger.log(`${R} → conversation:read (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
+    if (!id || typeof id !== 'string') {
+      this.logger.log(`${R} → conversation:read (error)${X} {"error":"conversationId is required"}`);
+      return { error: 'conversationId is required' };
+    }
     try {
       const lastReadAt = await this.conversations.markAsRead(id, userId);
       this.emitReadStatus(id, userId, lastReadAt);
+      this.logger.log(`${G} → conversation:read${X} {"lastReadAt":"${lastReadAt.toISOString()}"}`);
       return { lastReadAt: lastReadAt.toISOString() };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(`${R} → conversation:read (error)${X} {"error":"${msg}"}`);
       return { error: msg };
     }
   }
@@ -217,14 +266,20 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: AuthenticatedSocket,
     payload: { otherUserId?: string },
   ): Promise<{ id: string } | { error: string }> {
+    this.logger.log(`${B} ← conversation:direct${X} ${JSON.stringify(payload ?? {})}`);
     const userId = client.userId;
     const otherUserId = payload?.otherUserId ?? '';
-    if (!userId) return { error: 'Unauthorized' };
+    if (!userId) {
+      this.logger.log(`${R} → conversation:direct (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
     try {
       const convo = await this.conversations.getOrCreateDirect(userId, otherUserId);
+      this.logger.log(`${G} → conversation:direct${X} {"id":"${convo.id}"}`);
       return { id: convo.id };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(`${R} → conversation:direct (error)${X} {"error":"${msg}"}`);
       return { error: msg };
     }
   }
@@ -234,6 +289,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
    * Рассылает новое сообщение всем подписчикам диалога.
    */
   emitNewMessage(conversationId: string, message: ChatMessagePayload): void {
+    this.logger.log(`${G} → message${X} ${JSON.stringify({ conversationId, messageId: message.id })}`);
     const room = `conversation:${conversationId}`;
     this.server.to(room).emit('message', message);
   }
@@ -242,6 +298,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
    * Рассылает статус прочтения в комнату диалога (включая отправителя).
    */
   emitReadStatus(conversationId: string, userId: string, lastReadAt: Date): void {
+    this.logger.log(`${G} → read-status${X} ${JSON.stringify({ conversationId, userId, lastReadAt: lastReadAt.toISOString() })}`);
     const room = `conversation:${conversationId}`;
     this.server.to(room).emit('read-status', {
       userId,

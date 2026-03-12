@@ -23,6 +23,20 @@ export interface ReadStatusPayload {
   lastReadAt: string;
 }
 
+const SOCKET_LOG = true;
+
+function logSent(event: string, payload?: unknown): void {
+  if (SOCKET_LOG) console.log('%c → ' + event, 'color: #22c55e; font-weight: bold', payload ?? '');
+}
+
+function logReceived(event: string, payload?: unknown): void {
+  if (SOCKET_LOG) console.log('%c ← ' + event, 'color: #3b82f6; font-weight: bold', payload ?? '');
+}
+
+function logReceivedError(event: string, payload?: unknown): void {
+  if (SOCKET_LOG) console.log('%c ← ' + event + ' (error)', 'color: #ef4444; font-weight: bold', payload ?? '');
+}
+
 @Injectable({ providedIn: 'root' })
 export class ChatSocketService implements OnDestroy {
   private socket: Socket | null = null;
@@ -71,13 +85,16 @@ export class ChatSocketService implements OnDestroy {
       this.connecting = false;
     });
     this.socket.on('message', (msg: IncomingChatMessage) => {
+      logReceived('message', msg);
       this.messageSubject.next(msg);
     });
     this.socket.on('typing', (payload: TypingPayload) => {
+      logReceived('typing', payload);
       const room = this.currentConversationId;
       if (room) this.typingSubject.next({ conversationId: room, userId: payload.userId, isTyping: payload.isTyping });
     });
     this.socket.on('read-status', (payload: ReadStatusPayload) => {
+      logReceived('read-status', payload);
       const room = this.currentConversationId;
       if (room) this.readStatusSubject.next({ conversationId: room, userId: payload.userId, lastReadAt: payload.lastReadAt });
     });
@@ -89,17 +106,20 @@ export class ChatSocketService implements OnDestroy {
   joinConversation(conversationId: string): void {
     if (!this.socket?.connected) return;
     this.currentConversationId = conversationId;
+    logSent('conversation:join', { conversationId });
     this.socket.emit('conversation:join', { conversationId });
   }
 
   /** Отписаться от диалога. */
   leaveConversation(conversationId: string): void {
+    logSent('conversation:leave', { conversationId });
     this.socket?.emit('conversation:leave', { conversationId });
     if (this.currentConversationId === conversationId) this.currentConversationId = null;
   }
 
   /** Отправить typing indicator. */
   sendTyping(conversationId: string, isTyping: boolean): void {
+    logSent('typing', { conversationId, isTyping });
     this.socket?.emit('typing', { conversationId, isTyping });
   }
 
@@ -109,10 +129,13 @@ export class ChatSocketService implements OnDestroy {
         subscriber.error(new Error('Нет соединения'));
         return;
       }
+      logSent(event, payload);
       this.socket.emit(event, payload, (ack: { error?: string } & T) => {
         if (ack?.error) {
+          logReceivedError(event, ack);
           subscriber.error(new Error(ack.error));
         } else {
+          logReceived(event, ack);
           subscriber.next(ack as T);
         }
         subscriber.complete();
@@ -126,9 +149,15 @@ export class ChatSocketService implements OnDestroy {
         subscriber.error(new Error('Нет соединения'));
         return;
       }
+      logSent('conversation:list', {});
       this.socket.emit('conversation:list', {}, (ack: { error?: string; conversations?: ConversationListItem[] }) => {
-        if (ack?.error) subscriber.error(new Error(ack.error));
-        else subscriber.next(ack.conversations ?? []);
+        if (ack?.error) {
+          logReceivedError('conversation:list', ack);
+          subscriber.error(new Error(ack.error));
+        } else {
+          logReceived('conversation:list', ack);
+          subscriber.next(ack.conversations ?? []);
+        }
         subscriber.complete();
       });
     });
@@ -149,12 +178,19 @@ export class ChatSocketService implements OnDestroy {
         subscriber.error(new Error('Нет соединения'));
         return;
       }
+      const payload = { conversationId, before: params?.before, limit: params?.limit };
+      logSent('conversation:messages', payload);
       this.socket.emit(
         'conversation:messages',
-        { conversationId, before: params?.before, limit: params?.limit },
+        payload,
         (ack: { error?: string; messages?: { id: string; conversationId: string; senderId: string; content: string; createdAt: string }[] }) => {
-          if (ack?.error) subscriber.error(new Error(ack.error));
-          else subscriber.next(ack.messages ?? []);
+          if (ack?.error) {
+            logReceivedError('conversation:messages', ack);
+            subscriber.error(new Error(ack.error));
+          } else {
+            logReceived('conversation:messages', ack);
+            subscriber.next(ack.messages ?? []);
+          }
           subscriber.complete();
         },
       );
