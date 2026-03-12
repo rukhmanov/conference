@@ -61,7 +61,7 @@ export class ChatPage implements OnDestroy {
   /** Имя группы (только для group). Для direct — null. */
   groupName = signal<string | null>(null);
   /** Для группового чата — участники (senderId → displayName, username, avatarUrl). */
-  conversationType = signal<'direct' | 'group'>('direct');
+  conversationType = signal<'direct' | 'group' | 'self'>('direct');
   participantsMap = signal<Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>>(new Map());
   /** userId → lastReadAt (ISO string), для определения прочитанности сообщений */
   participantsWithReadAt = signal<Map<string, string | null>>(new Map());
@@ -76,9 +76,10 @@ export class ChatPage implements OnDestroy {
 
   canSend = computed(() => !!this.draft().trim() && !this.sending());
 
-  /** Заголовок чата: для группы — имя группы, для диалога — имя собеседника. */
+  /** Заголовок чата: для группы — имя группы, для диалога — имя собеседника, для избранного — Избранное. */
   title = computed(() => {
     const type = this.conversationType();
+    if (type === 'self') return 'Избранное';
     if (type === 'group') return this.groupName() ?? 'Группа';
     const cur = this.currentUserId();
     const map = this.participantsMap();
@@ -158,7 +159,7 @@ export class ChatPage implements OnDestroy {
     this.loading.set(true);
     this.chatSocket.getConversation(id).subscribe({
       next: (c: any) => {
-        this.conversationType.set(c?.type === 'group' ? 'group' : 'direct');
+        this.conversationType.set(c?.type === 'group' ? 'group' : c?.type === 'self' ? 'self' : 'direct');
         if (c?.type === 'group') this.groupName.set(c?.group?.name ?? null);
         else this.groupName.set(null);
         const map = new Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>();
@@ -198,9 +199,11 @@ export class ChatPage implements OnDestroy {
   /** Сообщение прочитано, если все получатели дочитали до него (lastReadAt >= createdAt). */
   isMessageRead(m: ChatMessage): boolean {
     if (!this.isMyMessage(m)) return false;
+    const type = this.conversationType();
+    if (type === 'self') return true; // В избранном все сообщения считаются прочитанными
+
     const cur = this.currentUserId();
     const readAtMap = this.participantsWithReadAt();
-    const type = this.conversationType();
     const msgTime = new Date(m.createdAt).getTime();
 
     if (type === 'direct') {

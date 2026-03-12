@@ -3,9 +3,7 @@
   <!-- Список чатов -->
   <div class="tg-list-panel" [class.hidden-on-mobile]="hasChatOpen()">
     <div class="tg-list-header">
-      <ion-segment value="chats" class="tg-tabs">
-        <ion-segment-button value="chats">Чаты</ion-segment-button>
-      </ion-segment>
+      <h2 class="tg-list-title">Чаты</h2>
       <ion-button fill="clear" [routerLink]="['/chat/tabs/chats']" aria-label="Новое сообщение">
         <ion-icon name="create-outline"></ion-icon>
       </ion-button>
@@ -34,7 +32,9 @@
             class="tg-chat-item"
           >
             <ion-avatar slot="start" class="tg-avatar">
-              @if (c.avatarUrl) {
+              @if (c.type === 'self') {
+              <ion-icon name="bookmark-outline"></ion-icon>
+              } @else if (c.avatarUrl) {
               <img [src]="c.avatarUrl" [alt]="c.title" referrerpolicy="no-referrer" />
               } @else {
               <ion-icon name="person-circle-outline"></ion-icon>
@@ -48,6 +48,7 @@
               <ion-note class="tg-chat-preview">{{ c.lastMessage?.content ?? 'Нет сообщений' }}</ion-note>
             </ion-label>
           </ion-item>
+          @if (c.type !== 'self') {
           <ion-item-options side="end">
             <ion-item-option color="warning" (click)="toggleMute(c, sliding)">
               <ion-icon name="volume-mute-outline"></ion-icon>
@@ -62,6 +63,7 @@
               В архив
             </ion-item-option>
           </ion-item-options>
+          }
         </ion-item-sliding>
         }
       </ion-list>

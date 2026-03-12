@@ -12,8 +12,6 @@ import {
   IonAvatar,
   IonNote,
   IonSearchbar,
-  IonSegment,
-  IonSegmentButton,
   IonButton,
   IonIcon,
   IonItemSliding,
@@ -29,6 +27,7 @@ import {
   refreshOutline,
   volumeMuteOutline,
   trashOutline,
+  bookmarkOutline,
 } from 'ionicons/icons';
 import { ChatSocketService } from '../services/chat-socket.service';
 import type { ConversationListItem } from '../services/chat-api.service';
@@ -52,8 +51,6 @@ import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat
     IonAvatar,
     IonNote,
     IonSearchbar,
-    IonSegment,
-    IonSegmentButton,
     IonButton,
     IonIcon,
     IonItemSliding,
@@ -91,6 +88,7 @@ export class ChatShellComponent {
       refreshOutline,
       volumeMuteOutline,
       trashOutline,
+      bookmarkOutline,
     });
     this.refresh();
     this.router.events
@@ -139,6 +137,7 @@ export class ChatShellComponent {
 
   async onContextMenu(ev: MouseEvent, c: ConversationListItem) {
     ev.preventDefault();
+    if (c.type === 'self') return;
     const popover = await this.popoverCtrl.create({
       component: ChatContextMenuComponent,
       componentProps: { conversation: c },

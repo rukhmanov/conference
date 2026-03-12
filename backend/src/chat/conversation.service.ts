@@ -43,6 +43,26 @@ export class ConversationService {
     return now;
   }
 
+  async getOrCreateSelf(userId: string): Promise<Conversation> {
+    const existing = await this.convoRepo.findOne({
+      where: { type: 'self', userAId: userId, userBId: userId },
+    });
+    if (existing) return existing;
+
+    const convo = await this.convoRepo.save(
+      this.convoRepo.create({
+        type: 'self',
+        userAId: userId,
+        userBId: userId,
+        groupId: null,
+      }),
+    );
+    await this.partRepo.save(
+      this.partRepo.create({ conversationId: convo.id, userId, lastReadAt: null }),
+    );
+    return convo;
+  }
+
   async getOrCreateDirect(currentUserId: string, otherUserId: string): Promise<Conversation> {
     const other = otherUserId?.trim();
     if (!other) throw new BadRequestException('otherUserId is required');
@@ -115,13 +135,14 @@ export class ConversationService {
   }
 
   async listConversations(userId: string) {
+    const selfConvo = await this.getOrCreateSelf(userId);
+
     const parts = await this.partRepo.find({
       where: { userId },
       order: { joinedAt: 'DESC' },
       take: 300,
     });
-    const ids = parts.map((p) => p.conversationId);
-    if (!ids.length) return [];
+    const ids = [...new Set([selfConvo.id, ...parts.map((p) => p.conversationId)])];
 
     const convos = await this.convoRepo.findBy({ id: In(ids) });
     const directOtherIds = convos
@@ -143,6 +164,19 @@ export class ConversationService {
 
     return convos
       .map((c) => {
+        if (c.type === 'self') {
+          return {
+            id: c.id,
+            type: c.type,
+            title: 'Избранное',
+            avatarUrl: null,
+            lastMessage: (() => {
+              const m = lastMsg.get(c.id);
+              return m ? { id: m.id, content: m.content, createdAt: m.createdAt, senderId: m.senderId } : null;
+            })(),
+            updatedAt: c.updatedAt,
+          };
+        }
         if (c.type === 'direct') {
           const otherId = c.userAId === userId ? c.userBId : c.userBId === userId ? c.userAId : null;
           const u = otherId ? otherById.get(otherId) : null;
@@ -173,7 +207,11 @@ export class ConversationService {
           updatedAt: c.updatedAt,
         };
       })
-      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+      .sort((a, b) => {
+        if (a.type === 'self') return -1;
+        if (b.type === 'self') return 1;
+        return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      });
   }
 }
 

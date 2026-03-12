@@ -96,17 +96,14 @@
   margin: 0;
 }
 
-.tg-tabs {
+.tg-list-title {
   flex: 1;
-  --background: transparent;
-  min-height: 36px;
-}
-
-.tg-tabs ion-segment-button {
-  --indicator-color: var(--tg-accent);
-  --color: var(--tg-text-secondary);
-  --color-checked: var(--tg-text-primary);
-  min-height: 36px;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--tg-text-primary);
+  display: flex;
+  align-items: center;
 }
 
 .tg-search {

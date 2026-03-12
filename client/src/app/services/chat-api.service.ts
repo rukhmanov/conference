@@ -19,7 +19,7 @@ export interface MeResponse extends ApiUser {
 
 export interface ConversationListItem {
   id: string;
-  type: 'direct' | 'group';
+  type: 'direct' | 'group' | 'self';
   title: string;
   avatarUrl: string | null;
   otherUserId?: string | null;
