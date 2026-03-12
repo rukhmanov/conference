@@ -38,7 +38,7 @@ export const chatRoutes: Routes = [
       },
       {
         path: 'groups',
-        loadComponent: () => import('../groups/groups.page').then((m) => m.GroupsPage),
+        redirectTo: 'chats',
         pathMatch: 'full',
       },
       {

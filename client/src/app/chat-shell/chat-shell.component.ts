@@ -1,6 +1,6 @@
 import { Component, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterOutlet, RouterLink, ActivatedRoute, NavigationEnd } from '@angular/router';
+import { Router, RouterOutlet, ActivatedRoute, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs';
 import {
   IonContent,
@@ -17,20 +17,28 @@ import {
   IonItemSliding,
   IonItemOptions,
   IonItemOption,
+  IonModal,
+  IonInput,
+  IonCheckbox,
+  IonSpinner,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonButtons,
 } from '@ionic/angular/standalone';
 import { PopoverController, ToastController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
-  createOutline,
   archiveOutline,
   personCircleOutline,
+  peopleOutline,
   refreshOutline,
   volumeMuteOutline,
   trashOutline,
   bookmarkOutline,
 } from 'ionicons/icons';
 import { ChatSocketService } from '../services/chat-socket.service';
-import type { ConversationListItem } from '../services/chat-api.service';
+import { ChatApiService, type ConversationListItem, type ApiUser } from '../services/chat-api.service';
 import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat-context-menu/chat-context-menu.component';
 
 @Component({
@@ -41,7 +49,6 @@ import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat
   imports: [
     CommonModule,
     RouterOutlet,
-    RouterLink,
     IonContent,
     IonRefresher,
     IonRefresherContent,
@@ -56,16 +63,31 @@ import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat
     IonItemSliding,
     IonItemOptions,
     IonItemOption,
+    IonModal,
+    IonInput,
+    IonCheckbox,
+    IonSpinner,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonButtons,
   ],
 })
 export class ChatShellComponent {
   private chatSocket = inject(ChatSocketService);
+  private api = inject(ChatApiService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private popoverCtrl = inject(PopoverController);
   private toastCtrl = inject(ToastController);
 
   conversations = signal<ConversationListItem[]>([]);
+
+  createGroupOpen = signal(false);
+  createGroupName = signal('');
+  createGroupFriends = signal<ApiUser[]>([]);
+  createGroupSelectedIds = signal<Set<string>>(new Set());
+  createGroupCreating = signal(false);
   searchQuery = signal('');
   loading = signal(false);
 
@@ -82,7 +104,7 @@ export class ChatShellComponent {
 
   constructor() {
     addIcons({
-      createOutline,
+      peopleOutline,
       archiveOutline,
       personCircleOutline,
       refreshOutline,
@@ -184,5 +206,53 @@ export class ChatShellComponent {
       position: 'bottom',
     });
     await t.present();
+  }
+
+  openCreateGroupModal() {
+    this.createGroupOpen.set(true);
+    this.createGroupName.set('');
+    this.createGroupSelectedIds.set(new Set());
+    this.api.listFriends().subscribe({
+      next: (list) => this.createGroupFriends.set(list ?? []),
+      error: () => this.createGroupFriends.set([]),
+    });
+  }
+
+  closeCreateGroupModal() {
+    this.createGroupOpen.set(false);
+  }
+
+  toggleCreateGroupMember(userId: string, checked: boolean) {
+    const next = new Set(this.createGroupSelectedIds());
+    if (checked) next.add(userId);
+    else next.delete(userId);
+    this.createGroupSelectedIds.set(next);
+  }
+
+  createGroup() {
+    const name = this.createGroupName().trim();
+    if (!name) return;
+    const memberIds = Array.from(this.createGroupSelectedIds());
+    this.createGroupCreating.set(true);
+    this.api.createGroup({ name, memberIds }).subscribe({
+      next: (res) => {
+        this.createGroupName.set('');
+        this.createGroupSelectedIds.set(new Set());
+        this.closeCreateGroupModal();
+        this.refresh();
+        this.router.navigate(['/chat/tabs/chats', res.conversationId]);
+        this.toastCtrl.create({ message: 'Группа создана', duration: 1600, color: 'success' }).then((t) => t.present());
+      },
+      error: async (e) => {
+        this.createGroupCreating.set(false);
+        const toast = await this.toastCtrl.create({
+          message: (e?.error?.message as string) || 'Не удалось создать группу',
+          duration: 2000,
+          color: 'danger',
+        });
+        await toast.present();
+      },
+      complete: () => this.createGroupCreating.set(false),
+    });
   }
 }

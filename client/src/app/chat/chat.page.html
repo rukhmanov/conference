@@ -22,6 +22,11 @@
                 <ion-icon name="person-add-outline" slot="start"></ion-icon>
                 <ion-label>Добавить {{ title() }} в друзья</ion-label>
               </ion-item>
+            } @else if (conversationType() === 'group' && groupId(); as gId) {
+              <ion-item button (click)="openGroupInfo(gId)">
+                <ion-icon name="people-outline" slot="start"></ion-icon>
+                <ion-label>Информация о группе</ion-label>
+              </ion-item>
             } @else {
               <ion-item lines="none">
                 <ion-label class="ion-text-center ion-text-secondary">

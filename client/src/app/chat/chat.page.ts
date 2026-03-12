@@ -24,6 +24,7 @@ import {
   checkmarkDoneOutline,
   personCircleOutline,
   personAddOutline,
+  peopleOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
@@ -68,6 +69,8 @@ export class ChatPage implements OnDestroy {
   conversationId = signal<string>('');
   /** Имя группы (только для group). Для direct — null. */
   groupName = signal<string | null>(null);
+  /** ID группы (только для group). Для навигации на страницу группы. */
+  groupId = signal<string | null>(null);
   /** Для группового чата — участники (senderId → displayName, username, avatarUrl). */
   conversationType = signal<'direct' | 'group' | 'self'>('direct');
   participantsMap = signal<Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>>(new Map());
@@ -116,6 +119,7 @@ export class ChatPage implements OnDestroy {
       checkmarkDoneOutline,
       personCircleOutline,
       personAddOutline,
+      peopleOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -178,8 +182,13 @@ export class ChatPage implements OnDestroy {
     this.chatSocket.getConversation(id).subscribe({
       next: (c: any) => {
         this.conversationType.set(c?.type === 'group' ? 'group' : c?.type === 'self' ? 'self' : 'direct');
-        if (c?.type === 'group') this.groupName.set(c?.group?.name ?? null);
-        else this.groupName.set(null);
+        if (c?.type === 'group') {
+          this.groupName.set(c?.group?.name ?? null);
+          this.groupId.set(c?.group?.id ?? null);
+        } else {
+          this.groupName.set(null);
+          this.groupId.set(null);
+        }
         const map = new Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>();
         const readAtMap = new Map<string, string | null>();
         for (const p of c?.participants ?? []) {
@@ -333,6 +342,11 @@ export class ChatPage implements OnDestroy {
 
   back() {
     this.router.navigate(['/chat/tabs/chats']);
+  }
+
+  openGroupInfo(groupId: string) {
+    this.addFriendPopover?.dismiss();
+    this.router.navigate(['/chat/tabs/groups', groupId]);
   }
 
   requestFriendFromChat(friendId: string) {

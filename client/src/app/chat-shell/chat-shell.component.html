@@ -4,8 +4,8 @@
   <div class="tg-list-panel" [class.hidden-on-mobile]="hasChatOpen()">
     <div class="tg-list-header">
       <h2 class="tg-list-title">Чаты</h2>
-      <ion-button fill="clear" [routerLink]="['/chat/tabs/chats']" aria-label="Новое сообщение">
-        <ion-icon name="create-outline"></ion-icon>
+      <ion-button fill="clear" (click)="openCreateGroupModal()" aria-label="Создать группу">
+        <ion-icon name="people-outline"></ion-icon>
       </ion-button>
     </div>
     <ion-searchbar placeholder="Поиск" [value]="searchQuery()" (ionInput)="onSearch($event)" class="tg-search"
@@ -34,6 +34,8 @@
             <ion-avatar slot="start" class="tg-avatar">
               @if (c.type === 'self') {
               <ion-icon name="bookmark-outline"></ion-icon>
+              } @else if (c.type === 'group' && !c.avatarUrl) {
+              <ion-icon name="people-outline"></ion-icon>
               } @else if (c.avatarUrl) {
               <img [src]="c.avatarUrl" [alt]="c.title" referrerpolicy="no-referrer" />
               } @else {
@@ -81,3 +83,60 @@
     }
   </div>
 </div>
+
+<!-- Модал: создать группу -->
+<ion-modal [isOpen]="createGroupOpen()" (didDismiss)="closeCreateGroupModal()" [initialBreakpoint]="0.7">
+  <ng-template>
+    <ion-header>
+      <ion-toolbar>
+        <ion-title>Создать группу</ion-title>
+        <ion-buttons slot="end">
+          <ion-button (click)="closeCreateGroupModal()">Закрыть</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <ion-list lines="full">
+        <ion-item>
+          <ion-input
+            label="Название группы"
+            labelPlacement="stacked"
+            placeholder="Например: Команда"
+            [value]="createGroupName()"
+            (ionInput)="createGroupName.set(($any($event).detail?.value ?? '') + '')"
+          ></ion-input>
+        </ion-item>
+        @if (createGroupFriends().length) {
+          <ion-item lines="full">
+            <ion-label><strong>Участники (из друзей)</strong></ion-label>
+          </ion-item>
+          @for (u of createGroupFriends(); track u.id) {
+            <ion-item>
+              <ion-checkbox
+                slot="start"
+                [checked]="createGroupSelectedIds().has(u.id)"
+                (ionChange)="toggleCreateGroupMember(u.id, $any($event).detail.checked)"
+              ></ion-checkbox>
+              <ion-label>
+                <strong>{{ u.displayName }}</strong>
+                <div>{{ u.email }}</div>
+              </ion-label>
+            </ion-item>
+          }
+        }
+      </ion-list>
+      <ion-button
+        expand="block"
+        class="ion-margin"
+        (click)="createGroup()"
+        [disabled]="!createGroupName().trim() || createGroupCreating()"
+      >
+        @if (createGroupCreating()) {
+          <ion-spinner name="crescent"></ion-spinner>
+        } @else {
+          Создать группу
+        }
+      </ion-button>
+    </ion-content>
+  </ng-template>
+</ion-modal>
