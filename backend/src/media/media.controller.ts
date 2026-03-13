@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Logger,
   Param,
   Post,
   Query,
@@ -34,6 +35,8 @@ const MIME_TO_EXT: Record<string, string> = {
 
 @Controller('media')
 export class MediaController {
+  private readonly logger = new Logger(MediaController.name);
+
   constructor(
     private readonly storage: StorageService,
     private readonly media: MediaService,
@@ -96,49 +99,56 @@ export class MediaController {
     @Res() res: Response,
     @Query('token') tokenFromQuery?: string,
   ): Promise<void> {
-    let key = (keyParam || '').replace(/^\/+/, '');
     try {
-      key = decodeURIComponent(key);
-    } catch {
-      // key stays as-is if decode fails
+      let key = (keyParam || '').replace(/^\/+/, '');
+      try {
+        key = decodeURIComponent(key);
+      } catch {
+        // key stays as-is if decode fails
+      }
+      const authHeader = req.headers?.authorization;
+      const token = authHeader?.startsWith('Bearer ')
+        ? authHeader.slice(7)
+        : tokenFromQuery ?? null;
+      if (!token) {
+        res.status(401).end();
+        return;
+      }
+      let userId: string | null = null;
+      try {
+        const payload = this.jwtService.verify<JwtPayload>(token);
+        if (payload?.sub) userId = payload.sub;
+      } catch {
+        res.status(401).end();
+        return;
+      }
+      if (!userId) {
+        res.status(401).end();
+        return;
+      }
+      if (!key) {
+        res.status(404).end();
+        return;
+      }
+      const canAccess = await this.media.canUserAccessKey(userId, key);
+      if (!canAccess) {
+        res.status(404).end();
+        return;
+      }
+      const stream = await this.storage.getStream(key);
+      if (!stream?.body) {
+        res.status(404).end();
+        return;
+      }
+      if (stream.contentType) {
+        res.setHeader('Content-Type', stream.contentType);
+      }
+      stream.body.pipe(res);
+    } catch (err) {
+      this.logger.error(`Media serve error: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined);
+      if (!res.headersSent) {
+        res.status(500).json({ statusCode: 500, message: 'Internal server error' });
+      }
     }
-    const authHeader = req.headers?.authorization;
-    const token = authHeader?.startsWith('Bearer ')
-      ? authHeader.slice(7)
-      : tokenFromQuery ?? null;
-    if (!token) {
-      res.status(401).end();
-      return;
-    }
-    let userId: string | null = null;
-    try {
-      const payload = this.jwtService.verify<JwtPayload>(token);
-      if (payload?.sub) userId = payload.sub;
-    } catch {
-      res.status(401).end();
-      return;
-    }
-    if (!userId) {
-      res.status(401).end();
-      return;
-    }
-    if (!key) {
-      res.status(404).end();
-      return;
-    }
-    const canAccess = await this.media.canUserAccessKey(userId, key);
-    if (!canAccess) {
-      res.status(404).end();
-      return;
-    }
-    const stream = await this.storage.getStream(key);
-    if (!stream?.body) {
-      res.status(404).end();
-      return;
-    }
-    if (stream.contentType) {
-      res.setHeader('Content-Type', stream.contentType);
-    }
-    stream.body.pipe(res);
   }
 }

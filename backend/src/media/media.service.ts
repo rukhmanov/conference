@@ -14,11 +14,11 @@ export class MediaService {
 
   /** Проверить, может ли пользователь получить доступ к медиа по ключу (участник чата с сообщением). */
   async canUserAccessKey(userId: string, key: string): Promise<boolean> {
+    const arrJson = JSON.stringify([{ key }]);
     const msg = await this.msgRepo
       .createQueryBuilder('m')
-      .where("COALESCE(m.attachments, '[]'::jsonb) @> CAST(:arr AS jsonb)", {
-        arr: JSON.stringify([{ key }]),
-      })
+      .where("COALESCE(m.attachments, '[]'::jsonb) @> CAST(:arr AS jsonb)")
+      .setParameter('arr', arrJson)
       .getOne();
     if (!msg) return false;
     const isParticipant = await this.partRepo.exist({
