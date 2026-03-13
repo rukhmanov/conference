@@ -31,7 +31,7 @@ import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
 import { MediaService } from '../services/media.service';
 import type { ChatMessageAttachment } from '../services/chat-socket.service';
-import { environment } from '../../../environments/environment';
+import { environment } from '../../environments/environment';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
