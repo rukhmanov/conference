@@ -71,7 +71,9 @@
                 <div class="tg-bubble-media">
                   @for (att of m.attachments; track att.key) {
                     @if (att.type === 'image') {
-                      <img [src]="getMediaUrl(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" />
+                      <a [href]="getMediaUrl(att)" target="_blank" rel="noopener noreferrer" class="tg-media-link">
+                        <img [src]="getMediaUrl(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" />
+                      </a>
                     }
                     @if (att.type === 'video') {
                       <video [src]="getMediaUrl(att)" class="tg-media-video" controls preload="metadata"></video>

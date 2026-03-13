@@ -151,6 +151,11 @@
   gap: 6px;
   margin-bottom: 4px;
 
+  .tg-media-link {
+    display: block;
+    line-height: 0;
+  }
+
   .tg-media-img {
     max-width: 240px;
     max-height: 200px;

@@ -96,7 +96,12 @@ export class MediaController {
     @Res() res: Response,
     @Query('token') tokenFromQuery?: string,
   ): Promise<void> {
-    const key = (keyParam || '').replace(/^\/+/, '');
+    let key = (keyParam || '').replace(/^\/+/, '');
+    try {
+      key = decodeURIComponent(key);
+    } catch {
+      // key stays as-is if decode fails
+    }
     const authHeader = req.headers?.authorization;
     const token = authHeader?.startsWith('Bearer ')
       ? authHeader.slice(7)
@@ -127,7 +132,7 @@ export class MediaController {
       return;
     }
     const stream = await this.storage.getStream(key);
-    if (!stream) {
+    if (!stream?.body) {
       res.status(404).end();
       return;
     }

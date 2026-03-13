@@ -16,7 +16,7 @@ export class MediaService {
   async canUserAccessKey(userId: string, key: string): Promise<boolean> {
     const msg = await this.msgRepo
       .createQueryBuilder('m')
-      .where("COALESCE(m.attachments, '[]'::jsonb) @> :arr", {
+      .where("COALESCE(m.attachments, '[]'::jsonb) @> CAST(:arr AS jsonb)", {
         arr: JSON.stringify([{ key }]),
       })
       .getOne();
