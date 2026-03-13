@@ -8,6 +8,7 @@ import {
   Query,
   Req,
   Res,
+  ServiceUnavailableException,
   UploadedFile,
   UseGuards,
   UseInterceptors,
@@ -19,7 +20,7 @@ import { randomUUID } from 'crypto';
 import * as multer from 'multer';
 import type { JwtPayload } from '../auth/jwt-auth.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { StorageService } from './storage.service';
+import { StorageService, StorageUnavailableError } from './storage.service';
 import { MediaService } from './media.service';
 
 const MIME_TO_EXT: Record<string, string> = {
@@ -70,11 +71,18 @@ export class MediaController {
     const prefix = conversationId ? `media/${conversationId}` : `media/${req.user.sub}`;
     const key = `${prefix}/${randomUUID()}.${ext}`;
 
-    await this.storage.upload({
-      key,
-      body: file.buffer,
-      contentType: mime,
-    });
+    try {
+      await this.storage.upload({
+        key,
+        body: file.buffer,
+        contentType: mime,
+      });
+    } catch (e) {
+      if (e instanceof StorageUnavailableError) {
+        throw new ServiceUnavailableException(e.message);
+      }
+      throw e;
+    }
 
     const url = await this.storage.getUrl(key);
     const type = StorageService.isImage(mime) ? 'image' : 'video';

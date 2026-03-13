@@ -8,6 +8,13 @@ import {
   CreateBucketCommand,
 } from '@aws-sdk/client-s3';
 
+export class StorageUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StorageUnavailableError';
+  }
+}
+
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',
   'image/png',
@@ -31,14 +38,22 @@ export class StorageService implements OnModuleInit {
     const region = this.config.get<string>('S3_REGION') ?? 'us-east-1';
     this.bucket = this.config.get<string>('S3_BUCKET') ?? 'chat-media';
     this.publicBaseUrl = this.config.get<string>('S3_PUBLIC_URL') ?? null;
+    const accessKey = this.config.get<string>('S3_ACCESS_KEY') ?? '';
+    const secretKey = this.config.get<string>('S3_SECRET_KEY') ?? '';
+
+    if (!endpoint || !accessKey || !secretKey) {
+      this.logger.warn(
+        'S3/MinIO not configured (S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY). Media upload will fail with 503.',
+        );
+    }
 
     this.client = new S3Client({
       region,
       endpoint: endpoint ?? undefined,
       forcePathStyle: true,
       credentials: {
-        accessKeyId: this.config.get<string>('S3_ACCESS_KEY') ?? '',
-        secretAccessKey: this.config.get<string>('S3_SECRET_KEY') ?? '',
+        accessKeyId: accessKey,
+        secretAccessKey: secretKey,
       },
     });
   }
@@ -80,15 +95,30 @@ export class StorageService implements OnModuleInit {
     body: Buffer;
     contentType: string;
   }): Promise<{ key: string }> {
-    await this.client.send(
-      new PutObjectCommand({
-        Bucket: this.bucket,
-        Key: params.key,
-        Body: params.body,
-        ContentType: params.contentType,
-      }),
-    );
-    return { key: params.key };
+    const endpoint = this.config.get<string>('S3_ENDPOINT');
+    const accessKey = this.config.get<string>('S3_ACCESS_KEY') ?? '';
+    const secretKey = this.config.get<string>('S3_SECRET_KEY') ?? '';
+    if (!endpoint || !accessKey || !secretKey) {
+      throw new StorageUnavailableError(
+        'Media storage is not configured. Set S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY (and run MinIO or use S3).',
+      );
+    }
+    try {
+      await this.client.send(
+        new PutObjectCommand({
+          Bucket: this.bucket,
+          Key: params.key,
+          Body: params.body,
+          ContentType: params.contentType,
+        }),
+      );
+      return { key: params.key };
+    } catch (e) {
+      this.logger.error(`S3 upload failed: ${e instanceof Error ? e.message : e}`);
+      throw new StorageUnavailableError(
+        'Media storage unavailable. Check S3/MinIO configuration and that the service is running.',
+      );
+    }
   }
 
   /** Получить поток для чтения объекта (для прокси). */
