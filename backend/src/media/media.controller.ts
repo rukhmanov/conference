@@ -94,13 +94,14 @@ export class MediaController {
 
   @Get('*key')
   async serve(
-    @Param('key') keyParam: string,
+    @Param('key') keyParam: string | string[],
     @Req() req: Request,
     @Res() res: Response,
     @Query('token') tokenFromQuery?: string,
   ): Promise<void> {
     try {
-      let key = (keyParam || '').replace(/^\/+/, '');
+      const keyRaw = Array.isArray(keyParam) ? keyParam.join('/') : (keyParam ?? '');
+      let key = String(keyRaw).replace(/^\/+/, '');
       try {
         key = decodeURIComponent(key);
       } catch {
