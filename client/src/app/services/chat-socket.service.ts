@@ -5,11 +5,18 @@ import { Observable, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { ConversationListItem } from './chat-api.service';
 
+export interface ChatMessageAttachment {
+  type: 'image' | 'video';
+  key: string;
+  url?: string;
+}
+
 export interface IncomingChatMessage {
   id: string;
   conversationId: string;
   senderId: string;
   content: string;
+  attachments?: ChatMessageAttachment[];
   createdAt: string;
 }
 
@@ -172,7 +179,7 @@ export class ChatSocketService implements OnDestroy {
   listMessages(
     conversationId: string,
     params?: { before?: string; limit?: number },
-  ): Observable<{ id: string; conversationId: string; senderId: string; content: string; createdAt: string }[]> {
+  ): Observable<(IncomingChatMessage & { id: string })[]> {
     return new Observable((subscriber) => {
       if (!this.socket?.connected) {
         subscriber.error(new Error('Нет соединения'));
@@ -183,7 +190,7 @@ export class ChatSocketService implements OnDestroy {
       this.socket.emit(
         'conversation:messages',
         payload,
-        (ack: { error?: string; messages?: { id: string; conversationId: string; senderId: string; content: string; createdAt: string }[] }) => {
+        (ack: { error?: string; messages?: (IncomingChatMessage & { id: string })[] }) => {
           if (ack?.error) {
             logReceivedError('conversation:messages', ack);
             subscriber.error(new Error(ack.error));
@@ -200,10 +207,11 @@ export class ChatSocketService implements OnDestroy {
   sendMessage(
     conversationId: string,
     content: string,
-  ): Observable<{ id: string; conversationId: string; senderId: string; content: string; createdAt: string }> {
-    return this.emitWithAck<{ message: { id: string; conversationId: string; senderId: string; content: string; createdAt: string } }>(
+    attachments?: ChatMessageAttachment[],
+  ): Observable<IncomingChatMessage & { id: string }> {
+    return this.emitWithAck<{ message: IncomingChatMessage & { id: string } }>(
       'message:send',
-      { conversationId, content },
+      { conversationId, content, attachments },
     ).pipe(map((r) => r.message));
   }
 

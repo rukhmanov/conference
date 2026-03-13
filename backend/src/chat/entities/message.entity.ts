@@ -17,6 +17,10 @@ export class Message {
   @Column('text')
   content: string;
 
+  /** Медиа-вложения: [{ type: 'image'|'video', key: string, url?: string }] */
+  @Column('jsonb', { default: () => "'[]'", nullable: true })
+  attachments: Array<{ type: 'image' | 'video'; key: string; url?: string }>;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 }

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
+import { MediaModule } from '../media/media.module';
 import { User } from './entities/user.entity';
 import { Friendship } from './entities/friendship.entity';
 import { Group } from './entities/group.entity';
@@ -24,6 +25,7 @@ import { ChatGateway } from './chat.gateway';
 
 @Module({
   imports: [
+    MediaModule,
     TypeOrmModule.forFeature([
       User,
       Friendship,

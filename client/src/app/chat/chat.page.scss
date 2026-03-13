@@ -145,6 +145,28 @@
   border-bottom-left-radius: 4px;
 }
 
+.tg-bubble-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+
+  .tg-media-img {
+    max-width: 240px;
+    max-height: 200px;
+    border-radius: 8px;
+    object-fit: cover;
+    display: block;
+  }
+
+  .tg-media-video {
+    max-width: 240px;
+    max-height: 180px;
+    border-radius: 8px;
+    display: block;
+  }
+}
+
 .tg-bubble-content {
   font-size: 0.9375rem;
   line-height: 1.4;
@@ -213,6 +235,55 @@
 
 .tg-input::placeholder {
   color: var(--tg-text-secondary);
+}
+
+.tg-pending-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px 0;
+  background: var(--tg-list-bg);
+  border-top: 1px solid var(--tg-divider);
+
+  .tg-pending-item {
+    position: relative;
+    width: 64px;
+    height: 64px;
+
+    .tg-pending-preview {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+
+    .tg-pending-placeholder {
+      width: 100%;
+      height: 100%;
+      border-radius: 8px;
+      background: var(--tg-input-bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      ion-icon {
+        font-size: 1.5rem;
+        color: var(--tg-text-secondary);
+      }
+    }
+
+    .tg-pending-remove {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      --padding-start: 0;
+      --padding-end: 0;
+      margin: 0;
+      width: 24px;
+      height: 24px;
+      --color: var(--ion-color-danger);
+    }
+  }
 }
 
 .tg-typing-bar {

@@ -13,12 +13,19 @@ import type { JwtPayload } from '../auth/jwt-auth.guard';
 import { MessageService } from './message.service';
 import { ConversationService } from './conversation.service';
 
+export interface ChatMessageAttachment {
+  type: 'image' | 'video';
+  key: string;
+  url?: string;
+}
+
 /** Payload для события нового сообщения (то же, что возвращает API messages) */
 export interface ChatMessagePayload {
   id: string;
   conversationId: string;
   senderId: string;
   content: string;
+  attachments?: ChatMessageAttachment[];
   createdAt: string;
 }
 
@@ -203,12 +210,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('message:send')
   async handleMessageSend(
     client: AuthenticatedSocket,
-    payload: { conversationId?: string; content?: string },
+    payload: {
+      conversationId?: string;
+      content?: string;
+      attachments?: ChatMessageAttachment[];
+    },
   ): Promise<{ message: ChatMessagePayload } | { error: string }> {
     this.logger.log(`${B} ← message:send${X} ${JSON.stringify({ ...payload, content: payload?.content ? '[...]' : '' })}`);
     const userId = client.userId;
     const conversationId = payload?.conversationId;
     const content = payload?.content ?? '';
+    const attachments = Array.isArray(payload?.attachments) ? payload.attachments : undefined;
     if (!userId) {
       this.logger.log(`${R} → message:send (error)${X} {"error":"Unauthorized"}`);
       return { error: 'Unauthorized' };
@@ -218,7 +230,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return { error: 'conversationId is required' };
     }
     try {
-      const message = await this.messages.sendMessage(conversationId, userId, content);
+      const message = await this.messages.sendMessage(
+        conversationId,
+        userId,
+        content,
+        attachments,
+      );
       const payloadOut: ChatMessagePayload = {
         ...message,
         createdAt: toIso(message.createdAt as Date),

@@ -3,6 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
+import { StorageService } from '../media/storage.service';
+
+export type MessageAttachment = { type: 'image' | 'video'; key: string; url?: string };
 
 @Injectable()
 export class MessageService {
@@ -10,6 +13,7 @@ export class MessageService {
     @InjectRepository(Message) private readonly msgRepo: Repository<Message>,
     @InjectRepository(ConversationParticipant)
     private readonly partRepo: Repository<ConversationParticipant>,
+    private readonly storage: StorageService,
   ) {}
 
   private async ensureParticipant(conversationId: string, userId: string): Promise<void> {
@@ -50,33 +54,77 @@ export class MessageService {
     }
 
     const rows = await qb.getMany();
-    return rows.map((m) => ({
-      id: m.id,
-      conversationId: m.conversationId,
-      senderId: m.senderId,
-      content: m.content,
-      createdAt: m.createdAt,
-    }));
+    const result: Array<{
+      id: string;
+      conversationId: string;
+      senderId: string;
+      content: string;
+      attachments: MessageAttachment[];
+      createdAt: Date;
+    }> = [];
+    for (const m of rows) {
+      const attachments = await this.resolveAttachmentUrls(m.attachments);
+      result.push({
+        id: m.id,
+        conversationId: m.conversationId,
+        senderId: m.senderId,
+        content: m.content,
+        attachments,
+        createdAt: m.createdAt,
+      });
+    }
+    return result;
   }
 
-  async sendMessage(conversationId: string, userId: string, content: string) {
+  private async resolveAttachmentUrls(
+    attachments: Message['attachments'],
+  ): Promise<MessageAttachment[]> {
+    if (!attachments?.length) return [];
+    const out: MessageAttachment[] = [];
+    for (const a of attachments) {
+      const url = await this.storage.getUrl(a.key);
+      out.push({ type: a.type, key: a.key, ...(url ? { url } : {}) });
+    }
+    return out;
+  }
+
+  async sendMessage(
+    conversationId: string,
+    userId: string,
+    content: string,
+    attachments?: MessageAttachment[],
+  ) {
     await this.ensureParticipant(conversationId, userId);
-    const text = content?.trim();
-    if (!text) throw new BadRequestException('content is required');
+    const text = (content ?? '').trim();
+    const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+    if (!text && !hasAttachments) {
+      throw new BadRequestException('content or attachments required');
+    }
     if (text.length > 5000) throw new BadRequestException('content too long');
+    if (hasAttachments && attachments!.length > 10) {
+      throw new BadRequestException('max 10 attachments per message');
+    }
 
     const msg = await this.msgRepo.save(
       this.msgRepo.create({
         conversationId,
         senderId: userId,
-        content: text,
+        content: text || '',
+        attachments: hasAttachments
+          ? attachments!.map((a) => ({ type: a.type, key: a.key }))
+          : [],
       }),
+    );
+
+    const resolvedAttachments = await this.resolveAttachmentUrls(
+      msg.attachments ?? [],
     );
     return {
       id: msg.id,
       conversationId: msg.conversationId,
       senderId: msg.senderId,
       content: msg.content,
+      attachments: resolvedAttachments,
       createdAt: msg.createdAt,
     };
   }

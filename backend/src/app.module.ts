@@ -6,6 +6,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 import { LivekitModule } from './livekit/livekit.module';
 import { ChatModule } from './chat/chat.module';
+import { MediaModule } from './media/media.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { ChatModule } from './chat/chat.module';
     AuthModule,
     LivekitModule,
     ChatModule,
+    MediaModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -67,7 +67,21 @@
               </div>
             }
             <div class="tg-bubble">
-              <div class="tg-bubble-content">{{ m.content }}</div>
+              @if (m.attachments?.length) {
+                <div class="tg-bubble-media">
+                  @for (att of m.attachments; track att.key) {
+                    @if (att.type === 'image') {
+                      <img [src]="getMediaUrl(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" />
+                    }
+                    @if (att.type === 'video') {
+                      <video [src]="getMediaUrl(att)" class="tg-media-video" controls preload="metadata"></video>
+                    }
+                  }
+                </div>
+              }
+              @if (m.content) {
+                <div class="tg-bubble-content">{{ m.content }}</div>
+              }
               <span class="tg-bubble-meta">
                 {{ formatTime(m.createdAt) }}
                 @if (isMyMessage(m)) {
@@ -86,8 +100,26 @@
       <span class="tg-typing">{{ typingLabel() }}</span>
     </div>
   }
+  @if (pendingAttachments().length) {
+    <div class="tg-pending-attachments">
+      @for (att of pendingAttachments(); track att.key; let i = $index) {
+        <div class="tg-pending-item">
+          @if (att.type === 'image') {
+            <img [src]="getMediaUrl(att)" [alt]="att.key" class="tg-pending-preview" />
+          } @else {
+            <div class="tg-pending-placeholder">
+              <ion-icon name="videocam-outline"></ion-icon>
+            </div>
+          }
+          <ion-button fill="clear" size="small" class="tg-pending-remove" (click)="removePendingAttachment(i)" aria-label="Удалить">
+            <ion-icon name="close-circle"></ion-icon>
+          </ion-button>
+        </div>
+      }
+    </div>
+  }
   <footer class="tg-chat-footer">
-    <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение">
+    <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение" (click)="triggerAttach()" [disabled]="uploadingAttachment()">
       <ion-icon name="attach-outline"></ion-icon>
     </ion-button>
     <ion-button fill="clear" class="tg-footer-btn" aria-label="Эмодзи">

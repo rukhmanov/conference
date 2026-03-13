@@ -25,9 +25,13 @@ import {
   checkmarkDoneOutline,
   personCircleOutline,
   peopleOutline,
+  closeCircle,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
+import { MediaService } from '../services/media.service';
+import type { ChatMessageAttachment } from '../services/chat-socket.service';
+import { environment } from '../../../environments/environment';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
@@ -35,6 +39,7 @@ export interface ChatMessage {
   id: string;
   senderId: string;
   content: string;
+  attachments?: ChatMessageAttachment[];
   createdAt: string;
 }
 
@@ -65,7 +70,14 @@ export class ChatPage implements OnDestroy {
   private alertCtrl = inject(AlertController);
   private toastCtrl = inject(ToastController);
   private chatSocket = inject(ChatSocketService);
+  private mediaService = inject(MediaService);
   private destroy$ = new Subject<void>();
+
+  /** Скрытый input для выбора файла */
+  private fileInput: HTMLInputElement | null = null;
+  /** Вложения, загруженные и ожидающие отправки (превью перед Send) */
+  pendingAttachments = signal<ChatMessageAttachment[]>([]);
+  uploadingAttachment = signal(false);
 
   conversationId = signal<string>('');
   /** Имя группы (только для group). Для direct — null. */
@@ -86,7 +98,12 @@ export class ChatPage implements OnDestroy {
 
   messages = signal<ChatMessage[]>([]);
 
-  canSend = computed(() => !!this.draft().trim() && !this.sending());
+  canSend = computed(
+    () =>
+      (!!this.draft().trim() || this.pendingAttachments().length > 0) &&
+      !this.sending() &&
+      !this.uploadingAttachment(),
+  );
 
   /** ID собеседника в личном чате (для «Добавить в друзья»). */
   chatPartnerId = computed(() => {
@@ -130,6 +147,7 @@ export class ChatPage implements OnDestroy {
       checkmarkDoneOutline,
       personCircleOutline,
       peopleOutline,
+      closeCircle,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -322,16 +340,20 @@ export class ChatPage implements OnDestroy {
   async send() {
     const id = this.conversationId();
     const text = this.draft().trim();
-    if (!id || !text || this.sending()) return;
+    const attachments = this.pendingAttachments();
+    if (!id || this.sending()) return;
+    if (!text && attachments.length === 0) return;
     if (this.typingTimeout) {
       clearTimeout(this.typingTimeout);
       this.typingTimeout = null;
     }
     this.chatSocket.sendTyping(id, false);
     this.sending.set(true);
-    this.chatSocket.sendMessage(id, text).subscribe({
+    const attachmentsToSend = attachments.map((a) => ({ type: a.type, key: a.key }));
+    this.chatSocket.sendMessage(id, text, attachmentsToSend).subscribe({
       next: (m) => {
         this.draft.set('');
+        this.pendingAttachments.set([]);
         this.messages.update((list) => {
           if (list.some((msg) => msg.id === m.id)) return list;
           return [...list, m];
@@ -344,6 +366,69 @@ export class ChatPage implements OnDestroy {
       },
       complete: () => this.sending.set(false),
     });
+  }
+
+  triggerAttach(): void {
+    if (!this.fileInput) {
+      const el = document.createElement('input');
+      el.type = 'file';
+      el.accept = 'image/*,video/*';
+      el.multiple = true;
+      el.style.display = 'none';
+      el.addEventListener('change', () => this.onFilesSelected(el));
+      document.body.appendChild(el);
+      this.fileInput = el;
+    }
+    this.fileInput.value = '';
+    this.fileInput.click();
+  }
+
+  private onFilesSelected(input: HTMLInputElement): void {
+    const files = input.files;
+    if (!files?.length) return;
+    const id = this.conversationId();
+    if (!id) return;
+    this.uploadingAttachment.set(true);
+    let done = 0;
+    const total = files.length;
+    const added: ChatMessageAttachment[] = [];
+    const err = (msg: string) => {
+      this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' }).then((t) => t.present());
+    };
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const mime = (file.type || '').toLowerCase();
+      if (!/^image\//.test(mime) && !/^video\//.test(mime)) {
+        err(`Недопустимый тип: ${file.name}`);
+        done++;
+        if (done === total) this.uploadingAttachment.set(false);
+        continue;
+      }
+      this.mediaService.upload(file, id).subscribe({
+        next: (res) => {
+          added.push({ type: res.type, key: res.key, url: res.url });
+          this.pendingAttachments.update((prev) => [...prev, { type: res.type, key: res.key, url: res.url }]);
+          done++;
+          if (done === total) this.uploadingAttachment.set(false);
+        },
+        error: (e) => {
+          err((e as Error)?.message || 'Ошибка загрузки');
+          done++;
+          if (done === total) this.uploadingAttachment.set(false);
+        },
+      });
+    }
+  }
+
+  removePendingAttachment(index: number): void {
+    this.pendingAttachments.update((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  /** URL для отображения медиа: с S3_PUBLIC_URL — готовый url, иначе — через API с токеном. */
+  getMediaUrl(att: ChatMessageAttachment): string {
+    if (att.url) return att.url;
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : '';
+    return `${environment.apiUrl}/media/${encodeURIComponent(att.key)}?token=${encodeURIComponent(token || '')}`;
   }
 
   async startVideo() {
