@@ -55,7 +55,7 @@ services:
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
     depends_on:
       db: { condition: service_healthy }
-      minio: {}
+      minio: { condition: service_started }
 
   client:
     build:

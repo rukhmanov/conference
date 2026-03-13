@@ -2,7 +2,8 @@
   "name": "chat",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n be,fe \"npm run start:dev --prefix backend\" \"npm run start --prefix client\"",
+    "dev": "bash scripts/open-dev-terminals.sh",
+    "dev:all": "concurrently -n be,fe,minio \"npm run start:dev --prefix backend\" \"npm run start --prefix client\" \"docker run --rm -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin minio/minio server /data\"",
     "dev:be": "npm run start:dev --prefix backend",
     "dev:fe": "npm run start --prefix client",
     "dev:minio": "docker run --rm -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin minio/minio server /data",
