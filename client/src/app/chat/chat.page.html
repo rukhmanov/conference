@@ -71,9 +71,15 @@
                 <div class="tg-bubble-media">
                   @for (att of m.attachments; track att.key) {
                     @if (att.type === 'image') {
-                      <button type="button" class="tg-media-link" (click)="openImageGallery(m, att)">
-                        <img [src]="getMediaUrl(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" />
-                      </button>
+                      @if (brokenImageKeys().has(att.key)) {
+                        <span class="tg-media-broken" aria-label="Изображение недоступно">
+                          <ion-icon name="image-outline"></ion-icon>
+                        </span>
+                      } @else {
+                        <button type="button" class="tg-media-link" (click)="openImageGallery(m, att)">
+                          <img [src]="getMediaUrl(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (error)="markImageBroken(att.key)" />
+                        </button>
+                      }
                     }
                     @if (att.type === 'video') {
                       <video [src]="getMediaUrl(att)" class="tg-media-video" controls preload="metadata"></video>

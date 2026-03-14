@@ -28,6 +28,7 @@ import {
   personCircleOutline,
   peopleOutline,
   closeCircle,
+  imageOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
@@ -75,6 +76,9 @@ export class ChatPage implements OnDestroy {
   private chatSocket = inject(ChatSocketService);
   private mediaService = inject(MediaService);
   private destroy$ = new Subject<void>();
+
+  /** Ключи вложений, у которых не загрузилась картинка */
+  readonly brokenImageKeys = signal<Set<string>>(new Set());
 
   /** Скрытый input для выбора файла */
   private fileInput: HTMLInputElement | null = null;
@@ -151,6 +155,7 @@ export class ChatPage implements OnDestroy {
       personCircleOutline,
       peopleOutline,
       closeCircle,
+      imageOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -425,6 +430,15 @@ export class ChatPage implements OnDestroy {
 
   removePendingAttachment(index: number): void {
     this.pendingAttachments.update((prev) => prev.filter((_, i) => i !== index));
+  }
+
+  /** Пометить картинку как не загрузившуюся (показать иконку вместо img). */
+  markImageBroken(key: string): void {
+    this.brokenImageKeys.update((set) => {
+      const next = new Set(set);
+      next.add(key);
+      return next;
+    });
   }
 
   /** URL для отображения медиа: с S3_PUBLIC_URL — готовый url, иначе — через API с токеном. */
