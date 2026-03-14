@@ -286,18 +286,34 @@ export class StorageService implements OnModuleInit {
     }
   }
 
-  /** Получить поток для чтения объекта (для прокси). */
-  async getStream(key: string): Promise<{ body: NodeJS.ReadableStream; contentType?: string } | null> {
+  /** Получить поток для чтения объекта (для прокси). range — значение заголовка Range, например "bytes=0-1023". */
+  async getStream(
+    key: string,
+    range?: string,
+  ): Promise<{
+    body: NodeJS.ReadableStream;
+    contentType?: string;
+    contentLength?: number;
+    contentRange?: string;
+    isPartial?: boolean;
+  } | null> {
     try {
       const out = await this.client.send(
-        new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+        new GetObjectCommand({
+          Bucket: this.bucket,
+          Key: key,
+          ...(range && { Range: range }),
+        }),
       );
       return {
         body: out.Body as NodeJS.ReadableStream,
         contentType: out.ContentType ?? undefined,
+        contentLength: out.ContentLength ?? undefined,
+        contentRange: out.ContentRange ?? undefined,
+        isPartial: !!range,
       };
     } catch {
-    return null;
+      return null;
     }
   }
 

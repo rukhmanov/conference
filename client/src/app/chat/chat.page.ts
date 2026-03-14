@@ -277,6 +277,7 @@ export class ChatPage implements OnDestroy {
   ngOnDestroy(): void {
     const id = this.conversationId();
     if (id) this.chatSocket.leaveConversation(id);
+    this.mediaUrlSafeCache.clear();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -681,6 +682,10 @@ export class ChatPage implements OnDestroy {
     });
   }
 
+  /** Кэш SafeUrl по URL, чтобы не создавать новый объект при каждом CD — иначе видео/картинки мигают. */
+  private mediaUrlSafeCache = new Map<string, SafeUrl>();
+  private static readonly MEDIA_URL_CACHE_MAX = 500;
+
   /** URL для отображения медиа: с S3_PUBLIC_URL — готовый url, иначе — через API с токеном. */
   getMediaUrl(att: ChatMessageAttachment): string {
     if (att.url) return att.url;
@@ -688,9 +693,18 @@ export class ChatPage implements OnDestroy {
     return `${environment.apiUrl}/media/${encodeURIComponent(att.key)}?token=${encodeURIComponent(token || '')}`;
   }
 
-  /** Безопасный URL для привязки к [src] img/video (Angular иначе блокирует динамические URL с токеном). */
+  /** Безопасный URL для привязки к [src] img/video. Кэшируем по URL, чтобы один и тот же src давал один и тот же SafeUrl — иначе при каждом change detection видео перезагружается и мигает. */
   getMediaUrlSafe(att: ChatMessageAttachment): SafeUrl {
-    return this.sanitizer.bypassSecurityTrustUrl(this.getMediaUrl(att));
+    const url = this.getMediaUrl(att);
+    let safe = this.mediaUrlSafeCache.get(url);
+    if (!safe) {
+      if (this.mediaUrlSafeCache.size >= ChatPage.MEDIA_URL_CACHE_MAX) {
+        this.mediaUrlSafeCache.clear();
+      }
+      safe = this.sanitizer.bypassSecurityTrustUrl(url);
+      this.mediaUrlSafeCache.set(url, safe);
+    }
+    return safe;
   }
 
   /** Клик по медиа: в режиме выбора — переключить выбор, иначе — открыть галерею. */

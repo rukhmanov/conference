@@ -110,7 +110,7 @@
                       }
                     }
                     @if (att.type === 'video') {
-                      <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata"></video>
+                      <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata" playsinline></video>
                     }
                   }
                 </div>

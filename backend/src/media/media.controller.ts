@@ -285,13 +285,22 @@ export class MediaController {
         res.status(404).end();
         return;
       }
-      const stream = await this.storage.getStream(key);
+      const rangeHeader = req.headers.range;
+      const stream = await this.storage.getStream(key, rangeHeader);
       if (!stream?.body) {
         res.status(404).end();
         return;
       }
+      res.setHeader('Accept-Ranges', 'bytes');
       if (stream.contentType) {
         res.setHeader('Content-Type', stream.contentType);
+      }
+      if (stream.isPartial && stream.contentRange) {
+        res.status(206);
+        res.setHeader('Content-Range', stream.contentRange);
+        if (stream.contentLength != null) {
+          res.setHeader('Content-Length', String(stream.contentLength));
+        }
       }
       stream.body.pipe(res);
     } catch (err) {
