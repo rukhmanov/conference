@@ -4,6 +4,7 @@ import {
   S3Client,
   PutObjectCommand,
   GetObjectCommand,
+  DeleteObjectCommand,
   HeadBucketCommand,
   CreateBucketCommand,
   CreateMultipartUploadCommand,
@@ -305,5 +306,18 @@ export class StorageService implements OnModuleInit {
     if (!this.publicBaseUrl) return '';
     const base = this.publicBaseUrl.replace(/\/$/, '');
     return `${base}/${key}`;
+  }
+
+  /** Удалить объект из хранилища по ключу. Ошибки логируются, не пробрасываются (best-effort). */
+  async delete(key: string): Promise<void> {
+    const endpoint = this.config.get<string>('S3_ENDPOINT');
+    if (!endpoint) return;
+    try {
+      await this.client.send(
+        new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
+      );
+    } catch (e) {
+      this.logger.warn(`S3 delete failed for key ${key}: ${e instanceof Error ? e.message : e}`);
+    }
   }
 }

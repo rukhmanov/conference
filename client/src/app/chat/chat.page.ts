@@ -39,6 +39,9 @@ import {
   imageOutline,
   personAddOutline,
   pencilOutline,
+  trashOutline,
+  createOutline,
+  checkmarkOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
@@ -132,6 +135,13 @@ export class ChatPage implements OnDestroy {
 
   messages = signal<ChatMessage[]>([]);
 
+  /** Долгое нажатие: id сообщения, для которого открыто контекстное меню (остальной чат затемнён). */
+  messageContextMessageId = signal<string | null>(null);
+  /** Режим выбора сообщений. */
+  selectionMode = signal(false);
+  /** Выбранные id сообщений в режиме выбора. */
+  selectedMessageIds = signal<Set<string>>(new Set());
+
   canSend = computed(
     () =>
       (!!this.draft().trim() || this.pendingAttachments().length > 0) &&
@@ -170,6 +180,12 @@ export class ChatPage implements OnDestroy {
     return this.addMemberFriends().filter((f) => !members.has(f.id));
   });
 
+  /** Сообщение, для которого открыто контекстное меню (по messageContextMessageId). */
+  contextMessage = computed(() => {
+    const id = this.messageContextMessageId();
+    return id ? this.messages().find((msg) => msg.id === id) ?? null : null;
+  });
+
   /** Заголовок чата: для группы — имя группы, для диалога — имя собеседника, для избранного — Избранное. */
   title = computed(() => {
     const type = this.conversationType();
@@ -197,6 +213,9 @@ export class ChatPage implements OnDestroy {
       imageOutline,
       personAddOutline,
       pencilOutline,
+      trashOutline,
+      createOutline,
+      checkmarkOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -229,6 +248,17 @@ export class ChatPage implements OnDestroy {
       this.participantsWithReadAt.update((map) => {
         const next = new Map(map);
         next.set(userId, lastReadAt);
+        return next;
+      });
+    });
+
+    this.chatSocket.messageDeleted$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, messageIds }) => {
+      if (conversationId !== this.conversationId()) return;
+      const idsSet = new Set(messageIds);
+      this.messages.update((list) => list.filter((m) => !idsSet.has(m.id)));
+      this.selectedMessageIds.update((set) => {
+        const next = new Set(set);
+        messageIds.forEach((id) => next.delete(id));
         return next;
       });
     });
@@ -371,6 +401,126 @@ export class ChatPage implements OnDestroy {
     yesterday.setDate(yesterday.getDate() - 1);
     if (d.toDateString() === yesterday.toDateString()) return 'Вчера';
     return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  /** Таймер долгого нажатия на сообщение. */
+  private longPressTimer: ReturnType<typeof setTimeout> | null = null;
+  private longPressMessageId: string | null = null;
+  /** Игнорировать следующий клик по сообщению (после открытия контекста долгим нажатием). */
+  private ignoreNextMessageClick = false;
+
+  onMessagePointerDown(event: Event, m: ChatMessage): void {
+    if (this.selectionMode()) return;
+    this.longPressMessageId = m.id;
+    this.longPressTimer = setTimeout(() => {
+      this.longPressTimer = null;
+      this.longPressMessageId = null;
+      this.messageContextMessageId.set(m.id);
+      this.ignoreNextMessageClick = true;
+      setTimeout(() => { this.ignoreNextMessageClick = false; }, 300);
+    }, 500);
+  }
+
+  onMessagePointerUp(): void {
+    if (this.longPressTimer) {
+      clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+    }
+    this.longPressMessageId = null;
+  }
+
+  closeMessageContext(): void {
+    this.messageContextMessageId.set(null);
+  }
+
+  /** Действие из контекстного меню: удалить одно сообщение. */
+  async deleteMessageFromContext(): Promise<void> {
+    const id = this.messageContextMessageId();
+    if (!id) return;
+    const m = this.messages().find((msg) => msg.id === id);
+    if (!m || !this.isMyMessage(m)) return;
+    const alert = await this.alertCtrl.create({
+      header: 'Удалить сообщение?',
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        { text: 'Удалить', role: 'destructive', handler: () => { this.closeMessageContext(); this.doDeleteMessages([id]); } },
+      ],
+    });
+    await alert.present();
+  }
+
+  /** Действие из контекстного меню: редактировать (заглушка). */
+  editMessageFromContext(): void {
+    this.closeMessageContext();
+    this.toastCtrl.create({ message: 'Редактирование в разработке', duration: 2000 }).then((t) => t.present());
+  }
+
+  /** Действие из контекстного меню: перейти в режим выбора и выбрать это сообщение. */
+  selectMessageFromContext(): void {
+    const id = this.messageContextMessageId();
+    if (!id) return;
+    this.selectionMode.set(true);
+    this.selectedMessageIds.update((set) => {
+      const next = new Set(set);
+      next.add(id);
+      return next;
+    });
+    this.closeMessageContext();
+  }
+
+  toggleSelection(m: ChatMessage): void {
+    if (!this.selectionMode()) return;
+    this.selectedMessageIds.update((set) => {
+      const next = new Set(set);
+      if (next.has(m.id)) next.delete(m.id);
+      else next.add(m.id);
+      return next;
+    });
+  }
+
+  clearSelection(): void {
+    this.selectionMode.set(false);
+    this.selectedMessageIds.set(new Set());
+  }
+
+  /** Удалить выбранные сообщения (только свои). */
+  async deleteSelectedMessages(): Promise<void> {
+    const ids = Array.from(this.selectedMessageIds());
+    const myIds = this.messages()
+      .filter((m) => ids.includes(m.id) && this.isMyMessage(m))
+      .map((m) => m.id);
+    if (myIds.length === 0) return;
+    const alert = await this.alertCtrl.create({
+      header: 'Удалить выбранные сообщения?',
+      message: myIds.length === 1 ? '1 сообщение будет удалено.' : `Будет удалено сообщений: ${myIds.length}.`,
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        { text: 'Удалить', role: 'destructive', handler: () => { this.clearSelection(); this.doDeleteMessages(myIds); } },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async doDeleteMessages(ids: string[]): Promise<void> {
+    const id = this.conversationId();
+    if (!id || ids.length === 0) return;
+    this.chatSocket.deleteMessages(id, ids).subscribe({
+      next: (res) => {
+        const deleted = new Set(res.deletedIds ?? []);
+        this.messages.update((list) => list.filter((m) => !deleted.has(m.id)));
+        this.selectedMessageIds.update((set) => {
+          const next = new Set(set);
+          deleted.forEach((id) => next.delete(id));
+          return next;
+        });
+        this.toastCtrl.create({ message: 'Сообщения удалены', duration: 1500, color: 'success' }).then((t) => t.present());
+      },
+      error: async (e) => {
+        const msg = (e as Error)?.message ?? 'Не удалось удалить';
+        const t = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
+        await t.present();
+      },
+    });
   }
 
   /** Отправка индикатора «печатает» с задержкой (чтобы не спамить). */
@@ -543,8 +693,19 @@ export class ChatPage implements OnDestroy {
     return this.sanitizer.bypassSecurityTrustUrl(this.getMediaUrl(att));
   }
 
+  /** Клик по медиа: в режиме выбора — переключить выбор, иначе — открыть галерею. */
+  onMediaClick(event: Event, message: ChatMessage, att: ChatMessageAttachment): void {
+    if (this.selectionMode()) {
+      event.stopPropagation();
+      this.toggleSelection(message);
+    } else {
+      this.openImageGallery(message, att);
+    }
+  }
+
   /** Открыть карусель просмотра картинок сообщения. */
   async openImageGallery(message: ChatMessage, clickedAttachment: ChatMessageAttachment): Promise<void> {
+    if (this.ignoreNextMessageClick) return;
     const imageAttachments = (message.attachments ?? []).filter((a) => a.type === 'image');
     if (imageAttachments.length === 0) return;
     const photos = imageAttachments.map((a) => this.getMediaUrl(a));

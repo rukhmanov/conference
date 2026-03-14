@@ -250,6 +250,40 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('message:delete')
+  async handleMessageDelete(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; messageIds?: string[] },
+  ): Promise<{ deletedIds: string[] } | { error: string }> {
+    this.logger.log(`${B} ← message:delete${X} ${JSON.stringify({ ...payload, messageIds: payload?.messageIds?.length })}`);
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    const messageIds = Array.isArray(payload?.messageIds) ? payload.messageIds : [];
+    if (!userId) {
+      this.logger.log(`${R} → message:delete (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      this.logger.log(`${R} → message:delete (error)${X} {"error":"conversationId is required"}`);
+      return { error: 'conversationId is required' };
+    }
+    if (messageIds.length === 0) {
+      this.logger.log(`${R} → message:delete (error)${X} {"error":"messageIds is required"}`);
+      return { error: 'messageIds is required' };
+    }
+    try {
+      const deletedIds = await this.messages.deleteMessages(conversationId, userId, messageIds);
+      const room = `conversation:${conversationId}`;
+      this.server.to(room).emit('message:deleted', { conversationId, messageIds: deletedIds });
+      this.logger.log(`${G} → message:delete${X} {"deletedIds":${deletedIds.length}}`);
+      return { deletedIds };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(`${R} → message:delete (error)${X} {"error":"${msg}"}`);
+      return { error: msg };
+    }
+  }
+
   @SubscribeMessage('conversation:read')
   async handleConversationRead(
     client: AuthenticatedSocket,

@@ -53,7 +53,8 @@
     </ion-buttons>
   </header>
 
-  <main class="tg-chat-main" #scrollContainer>
+  <div class="tg-chat-main-wrap" [class.tg-context-open]="messageContextMessageId()">
+  <main class="tg-chat-main" #scrollContainer [class.tg-context-open]="messageContextMessageId()">
     @if (loading()) {
       <div class="tg-loading">
         <ion-spinner></ion-spinner>
@@ -61,20 +62,39 @@
     } @else {
       <div class="tg-messages">
         @for (m of messages(); track m.id) {
-          <div class="tg-msg-row" [class.tg-msg-out]="isMyMessage(m)" [class.tg-msg-in]="!isMyMessage(m)">
-            @if (conversationType() === 'group' && !isMyMessage(m)) {
-              <div class="tg-msg-sender">
-                <span class="tg-msg-sender-avatar">
-                  @if (senderAvatar(m.senderId); as url) {
-                    <img [src]="url" [alt]="senderLabel(m.senderId)" referrerpolicy="no-referrer" />
-                  } @else {
-                    <ion-icon name="person-circle-outline"></ion-icon>
-                  }
+          <div
+            class="tg-msg-row"
+            [class.tg-msg-out]="isMyMessage(m)"
+            [class.tg-msg-in]="!isMyMessage(m)"
+            [class.tg-msg-context-active]="messageContextMessageId() === m.id"
+            [class.tg-msg-selected]="selectionMode() && selectedMessageIds().has(m.id)"
+            (mousedown)="onMessagePointerDown($event, m)"
+            (mouseup)="onMessagePointerUp()"
+            (mouseleave)="onMessagePointerUp()"
+            (touchstart)="onMessagePointerDown($event, m)"
+            (touchend)="onMessagePointerUp()"
+            (touchcancel)="onMessagePointerUp()"
+            (click)="selectionMode() ? toggleSelection(m) : null"
+          >
+            <div class="tg-msg-line">
+              @if (conversationType() === 'group' && !isMyMessage(m)) {
+                <div class="tg-msg-sender">
+                  <span class="tg-msg-sender-avatar">
+                    @if (senderAvatar(m.senderId); as url) {
+                      <img [src]="url" [alt]="senderLabel(m.senderId)" referrerpolicy="no-referrer" />
+                    } @else {
+                      <ion-icon name="person-circle-outline"></ion-icon>
+                    }
+                  </span>
+                  <span class="tg-msg-sender-name">{{ senderLabel(m.senderId) }}</span>
+                </div>
+              }
+              @if (selectionMode() && selectedMessageIds().has(m.id)) {
+                <span class="tg-msg-select-check">
+                  <ion-icon name="checkmark-outline"></ion-icon>
                 </span>
-                <span class="tg-msg-sender-name">{{ senderLabel(m.senderId) }}</span>
-              </div>
-            }
-            <div class="tg-bubble">
+              }
+              <div class="tg-bubble">
               @if (m.attachments?.length) {
                 <div class="tg-bubble-media">
                   @for (att of m.attachments; track att.key) {
@@ -84,7 +104,7 @@
                           <ion-icon name="image-outline"></ion-icon>
                         </span>
                       } @else {
-                        <button type="button" class="tg-media-link" (click)="openImageGallery(m, att)">
+                        <button type="button" class="tg-media-link" (click)="onMediaClick($event, m, att)">
                           <img [src]="getMediaUrlSafe(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (error)="markImageBroken(att.key)" />
                         </button>
                       }
@@ -105,11 +125,54 @@
                 }
               </span>
             </div>
+            </div>
+            @if (messageContextMessageId() === m.id && contextMessage(); as ctxMsg) {
+              <ul class="tg-context-actions" (click)="$event.stopPropagation()">
+                @if (isMyMessage(ctxMsg)) {
+                  <li>
+                    <button type="button" class="tg-context-action" (click)="deleteMessageFromContext()">
+                      <ion-icon name="trash-outline"></ion-icon>
+                      <span>Удалить</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" class="tg-context-action" (click)="editMessageFromContext()">
+                      <ion-icon name="create-outline"></ion-icon>
+                      <span>Редактировать</span>
+                    </button>
+                  </li>
+                }
+                <li>
+                  <button type="button" class="tg-context-action" (click)="selectMessageFromContext()">
+                    <ion-icon name="checkmark-outline"></ion-icon>
+                    <span>Выбрать</span>
+                  </button>
+                </li>
+              </ul>
+            }
           </div>
         }
       </div>
     }
   </main>
+    @if (messageContextMessageId()) {
+      <div class="tg-context-overlay" (click)="closeMessageContext()" aria-hidden="true"></div>
+    }
+  </div>
+
+  @if (selectionMode()) {
+    <div class="tg-selection-bar">
+      <span class="tg-selection-count">{{ selectedMessageIds().size }} выбрано</span>
+      <ion-button fill="clear" (click)="deleteSelectedMessages()">
+        <ion-icon name="trash-outline"></ion-icon>
+        Удалить
+      </ion-button>
+      <ion-button fill="clear" (click)="clearSelection()">
+        <ion-icon name="close-circle"></ion-icon>
+        Снять выбор
+      </ion-button>
+    </div>
+  }
 
   @if (typingUserIds().size > 0) {
     <div class="tg-typing-bar">

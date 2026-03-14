@@ -128,5 +128,38 @@ export class MessageService {
       createdAt: msg.createdAt,
     };
   }
+
+  /**
+   * Удалить сообщения. Только автор (senderId === userId) может удалять.
+   * Удаляет записи из БД и файлы вложений из хранилища.
+   * Возвращает список удалённых id.
+   */
+  async deleteMessages(
+    conversationId: string,
+    userId: string,
+    messageIds: string[],
+  ): Promise<string[]> {
+    if (!messageIds?.length) return [];
+    await this.ensureParticipant(conversationId, userId);
+
+    const messages = await this.msgRepo.find({
+      where: messageIds.map((id) => ({ id, conversationId, senderId: userId })),
+    });
+    const ids = messages.map((m) => m.id);
+    const keysToDelete = new Set<string>();
+    for (const m of messages) {
+      for (const a of m.attachments ?? []) {
+        if (a?.key) keysToDelete.add(a.key);
+      }
+    }
+
+    if (ids.length > 0) {
+      await this.msgRepo.delete(ids);
+    }
+    for (const key of keysToDelete) {
+      await this.storage.delete(key);
+    }
+    return ids;
+  }
 }
 

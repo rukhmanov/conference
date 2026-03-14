@@ -62,6 +62,10 @@ export class ChatSocketService implements OnDestroy {
   private readStatusSubject = new Subject<{ conversationId: string; userId: string; lastReadAt: string }>();
   readonly readStatus$ = this.readStatusSubject.asObservable();
 
+  /** Удаление сообщений в диалоге (сервер прислал message:deleted) */
+  private messageDeletedSubject = new Subject<{ conversationId: string; messageIds: string[] }>();
+  readonly messageDeleted$ = this.messageDeletedSubject.asObservable();
+
   ngOnDestroy(): void {
     this.disconnect();
   }
@@ -104,6 +108,10 @@ export class ChatSocketService implements OnDestroy {
       logReceived('read-status', payload);
       const room = this.currentConversationId;
       if (room) this.readStatusSubject.next({ conversationId: room, userId: payload.userId, lastReadAt: payload.lastReadAt });
+    });
+    this.socket.on('message:deleted', (payload: { conversationId: string; messageIds: string[] }) => {
+      logReceived('message:deleted', payload);
+      this.messageDeletedSubject.next(payload);
     });
   }
 
@@ -217,6 +225,13 @@ export class ChatSocketService implements OnDestroy {
 
   markAsRead(conversationId: string): Observable<{ lastReadAt: string }> {
     return this.emitWithAck<{ lastReadAt: string }>('conversation:read', { conversationId });
+  }
+
+  deleteMessages(conversationId: string, messageIds: string[]): Observable<{ deletedIds: string[] }> {
+    return this.emitWithAck<{ deletedIds: string[] }>('message:delete', {
+      conversationId,
+      messageIds,
+    });
   }
 
   createDirectConversation(otherUserId: string): Observable<{ id: string }> {
