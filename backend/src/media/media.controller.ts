@@ -140,7 +140,7 @@ export class MediaController {
   @UseInterceptors(
     FileInterceptor('chunk', {
       storage: multer.memoryStorage(),
-      limits: { fileSize: CHUNK_SIZE + 256 * 1024 },
+      limits: { fileSize: CHUNK_SIZE + 64 * 1024 },
     }),
   )
   async uploadChunk(

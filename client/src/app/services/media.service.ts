@@ -13,8 +13,8 @@ export interface MediaUploadResult {
 /** Порог размера (байт): выше — чанковая загрузка. Видео всегда чанкуем (избегаем 413). */
 const CHUNKED_UPLOAD_THRESHOLD = 1024 * 1024; // 1 MB
 
-/** Размер одного чанка (1 MB — укладывается в лимиты прокси). Бэкенд возвращает chunkSize в upload-init. */
-const CHUNK_SIZE = 1024 * 1024; // 1 MB
+/** Размер одного чанка по умолчанию (512 KB). Бэкенд возвращает chunkSize в upload-init. */
+const CHUNK_SIZE = 512 * 1024; // 512 KB
 
 export interface ResumableUploadProgress {
   progress: number; // 0..1
