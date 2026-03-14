@@ -6,6 +6,7 @@ import { ConversationParticipant } from '../chat/entities/conversation-participa
 import { StorageService } from './storage.service';
 import { MediaService } from './media.service';
 import { MediaController } from './media.controller';
+import { ChunkedUploadStore } from './chunked-upload.store';
 
 @Module({
   imports: [
@@ -13,7 +14,7 @@ import { MediaController } from './media.controller';
     AuthModule,
   ],
   controllers: [MediaController],
-  providers: [StorageService, MediaService],
+  providers: [StorageService, MediaService, ChunkedUploadStore],
   exports: [StorageService],
 })
 export class MediaModule {}

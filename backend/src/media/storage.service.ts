@@ -6,6 +6,11 @@ import {
   GetObjectCommand,
   HeadBucketCommand,
   CreateBucketCommand,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand,
+  type CompletedPart,
 } from '@aws-sdk/client-s3';
 
 export class StorageUnavailableError extends Error {
@@ -24,7 +29,9 @@ const ALLOWED_IMAGE_TYPES = new Set([
 const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm']);
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
 const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100 MB
-const PRESIGNED_EXPIRES_IN = 3600; // 1 hour
+
+/** Минимальный размер части для S3 multipart (кроме последней). */
+export const MULTIPART_CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB
 
 @Injectable()
 export class StorageService implements OnModuleInit {
@@ -118,6 +125,105 @@ export class StorageService implements OnModuleInit {
       throw new StorageUnavailableError(
         'Media storage unavailable. Check S3/MinIO configuration and that the service is running.',
       );
+    }
+  }
+
+  private ensureStorage(): void {
+    const endpoint = this.config.get<string>('S3_ENDPOINT');
+    const accessKey = this.config.get<string>('S3_ACCESS_KEY') ?? '';
+    const secretKey = this.config.get<string>('S3_SECRET_KEY') ?? '';
+    if (!endpoint || !accessKey || !secretKey) {
+      throw new StorageUnavailableError(
+        'Media storage is not configured. Set S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY.',
+      );
+    }
+  }
+
+  /** Начать multipart-загрузку в S3. */
+  async createMultipartUpload(key: string, contentType: string): Promise<{ uploadId: string }> {
+    this.ensureStorage();
+    try {
+      const out = await this.client.send(
+        new CreateMultipartUploadCommand({
+          Bucket: this.bucket,
+          Key: key,
+          ContentType: contentType,
+        }),
+      );
+      if (!out.UploadId) throw new Error('No UploadId returned');
+      return { uploadId: out.UploadId };
+    } catch (e) {
+      this.logger.error(`S3 createMultipartUpload failed: ${e instanceof Error ? e.message : e}`);
+      throw new StorageUnavailableError('S3 createMultipartUpload failed.');
+    }
+  }
+
+  /** Загрузить одну часть. partNumber 1-based. Возвращает ETag для complete. */
+  async uploadPart(params: {
+    key: string;
+    uploadId: string;
+    partNumber: number;
+    body: Buffer;
+  }): Promise<{ etag: string }> {
+    this.ensureStorage();
+    try {
+      const out = await this.client.send(
+        new UploadPartCommand({
+          Bucket: this.bucket,
+          Key: params.key,
+          UploadId: params.uploadId,
+          PartNumber: params.partNumber,
+          Body: params.body,
+        }),
+      );
+      const etag = out.ETag;
+      if (!etag) throw new Error('No ETag returned');
+      return { etag };
+    } catch (e) {
+      this.logger.error(`S3 uploadPart failed: ${e instanceof Error ? e.message : e}`);
+      throw new StorageUnavailableError('S3 uploadPart failed.');
+    }
+  }
+
+  /** Завершить multipart-загрузку. parts: { partNumber, etag }[] по порядку. */
+  async completeMultipartUpload(params: {
+    key: string;
+    uploadId: string;
+    parts: { partNumber: number; etag: string }[];
+  }): Promise<{ key: string }> {
+    this.ensureStorage();
+    const completedParts: CompletedPart[] = params.parts
+      .sort((a, b) => a.partNumber - b.partNumber)
+      .map((p) => ({ ETag: p.etag, PartNumber: p.partNumber }));
+    try {
+      await this.client.send(
+        new CompleteMultipartUploadCommand({
+          Bucket: this.bucket,
+          Key: params.key,
+          UploadId: params.uploadId,
+          MultipartUpload: { Parts: completedParts },
+        }),
+      );
+      return { key: params.key };
+    } catch (e) {
+      this.logger.error(`S3 completeMultipartUpload failed: ${e instanceof Error ? e.message : e}`);
+      throw new StorageUnavailableError('S3 completeMultipartUpload failed.');
+    }
+  }
+
+  /** Отменить multipart-загрузку (очистка на S3). */
+  async abortMultipartUpload(key: string, uploadId: string): Promise<void> {
+    this.ensureStorage();
+    try {
+      await this.client.send(
+        new AbortMultipartUploadCommand({
+          Bucket: this.bucket,
+          Key: key,
+          UploadId: uploadId,
+        }),
+      );
+    } catch (e) {
+      this.logger.warn(`S3 abortMultipartUpload failed: ${e instanceof Error ? e.message : e}`);
     }
   }
 

@@ -263,6 +263,43 @@
   color: var(--tg-text-secondary);
 }
 
+.tg-upload-progress {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  background: var(--tg-list-bg);
+  border-top: 1px solid var(--tg-divider);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  .tg-upload-progress-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    .tg-upload-progress-name {
+      flex: 0 0 auto;
+      max-width: 120px;
+      font-size: 0.8125rem;
+      color: var(--tg-text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    ion-progress-bar {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .tg-upload-progress-pct {
+      flex: 0 0 auto;
+      font-size: 0.75rem;
+      color: var(--tg-text-secondary);
+    }
+  }
+}
+
 .tg-pending-attachments {
   display: flex;
   flex-wrap: wrap;

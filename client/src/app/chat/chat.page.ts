@@ -17,6 +17,7 @@ import {
   IonContent,
   IonList,
   IonAvatar,
+  IonProgressBar,
   AlertController,
   ToastController,
   ModalController,
@@ -78,6 +79,7 @@ export interface ChatMessage {
     IonContent,
     IonList,
     IonAvatar,
+    IonProgressBar,
   ],
 })
 export class ChatPage implements OnDestroy {
@@ -103,6 +105,13 @@ export class ChatPage implements OnDestroy {
   /** Вложения, загруженные и ожидающие отправки (превью перед Send) */
   pendingAttachments = signal<ChatMessageAttachment[]>([]);
   uploadingAttachment = signal(false);
+  /** Прогресс чанковой загрузки: ключ → { progress 0..1, fileName } */
+  uploadProgress = signal<Record<string, { progress: number; fileName: string }>>({});
+  /** Массив для отображения прогресса в шаблоне */
+  uploadProgressEntries = computed(() => {
+    const m = this.uploadProgress();
+    return Object.entries(m).map(([key, v]) => ({ key, fileName: v.fileName, progress: v.progress }));
+  });
 
   conversationId = signal<string>('');
   /** Имя группы (только для group). Для direct — null. */
@@ -431,32 +440,81 @@ export class ChatPage implements OnDestroy {
     this.uploadingAttachment.set(true);
     let done = 0;
     const total = files.length;
-    const added: ChatMessageAttachment[] = [];
     const err = (msg: string) => {
       this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' }).then((t) => t.present());
+    };
+    const checkDone = () => {
+      done++;
+      if (done === total) {
+        this.uploadingAttachment.set(false);
+        this.uploadProgress.set({});
+      }
     };
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const mime = (file.type || '').toLowerCase();
       if (!/^image\//.test(mime) && !/^video\//.test(mime)) {
         err(`Недопустимый тип: ${file.name}`);
-        done++;
-        if (done === total) this.uploadingAttachment.set(false);
+        checkDone();
         continue;
       }
-      this.mediaService.upload(file, id).subscribe({
-        next: (res) => {
-          added.push({ type: res.type, key: res.key, url: res.url });
-          this.pendingAttachments.update((prev) => [...prev, { type: res.type, key: res.key, url: res.url }]);
-          done++;
-          if (done === total) this.uploadingAttachment.set(false);
-        },
-        error: (e) => {
-          err((e as Error)?.message || 'Ошибка загрузки');
-          done++;
-          if (done === total) this.uploadingAttachment.set(false);
-        },
-      });
+      const uploadKey = `upload-${Date.now()}-${i}`;
+      if (this.mediaService.useChunkedUpload(file)) {
+        this.uploadProgress.update((prev) => ({
+          ...prev,
+          [uploadKey]: { progress: 0, fileName: file.name },
+        }));
+        this.mediaService.uploadResumable(file, id).subscribe({
+          next: (ev) => {
+            if (ev.error) {
+              err(ev.error);
+              this.uploadProgress.update((prev) => {
+                const next = { ...prev };
+                delete next[uploadKey];
+                return next;
+              });
+              checkDone();
+              return;
+            }
+            this.uploadProgress.update((prev) => ({
+              ...prev,
+              [uploadKey]: { progress: ev.progress, fileName: file.name },
+            }));
+            if (ev.result) {
+              this.pendingAttachments.update((prev) => [
+                ...prev,
+                { type: ev.result!.type, key: ev.result!.key, url: ev.result!.url },
+              ]);
+              this.uploadProgress.update((p) => {
+                const next = { ...p };
+                delete next[uploadKey];
+                return next;
+              });
+              checkDone();
+            }
+          },
+          error: (e) => {
+            err((e as Error)?.message || 'Ошибка загрузки');
+            this.uploadProgress.update((p) => {
+              const next = { ...p };
+              delete next[uploadKey];
+              return next;
+            });
+            checkDone();
+          },
+        });
+      } else {
+        this.mediaService.upload(file, id).subscribe({
+          next: (res) => {
+            this.pendingAttachments.update((prev) => [...prev, { type: res.type, key: res.key, url: res.url }]);
+            checkDone();
+          },
+          error: (e) => {
+            err((e as Error)?.message || 'Ошибка загрузки');
+            checkDone();
+          },
+        });
+      }
     }
   }
 
