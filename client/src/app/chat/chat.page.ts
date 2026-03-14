@@ -43,6 +43,7 @@ import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
 import { MediaService } from '../services/media.service';
 import type { ChatMessageAttachment } from '../services/chat-socket.service';
+import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { environment } from '../../environments/environment';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
@@ -91,6 +92,7 @@ export class ChatPage implements OnDestroy {
   private modalCtrl = inject(ModalController);
   private chatSocket = inject(ChatSocketService);
   private mediaService = inject(MediaService);
+  private sanitizer = inject(DomSanitizer);
   private destroy$ = new Subject<void>();
 
   /** Ключи вложений, у которых не загрузилась картинка */
@@ -476,6 +478,11 @@ export class ChatPage implements OnDestroy {
     if (att.url) return att.url;
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : '';
     return `${environment.apiUrl}/media/${encodeURIComponent(att.key)}?token=${encodeURIComponent(token || '')}`;
+  }
+
+  /** Безопасный URL для привязки к [src] img/video (Angular иначе блокирует динамические URL с токеном). */
+  getMediaUrlSafe(att: ChatMessageAttachment): SafeUrl {
+    return this.sanitizer.bypassSecurityTrustUrl(this.getMediaUrl(att));
   }
 
   /** Открыть карусель просмотра картинок сообщения. */

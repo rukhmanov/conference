@@ -85,12 +85,12 @@
                         </span>
                       } @else {
                         <button type="button" class="tg-media-link" (click)="openImageGallery(m, att)">
-                          <img [src]="getMediaUrl(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (error)="markImageBroken(att.key)" />
+                          <img [src]="getMediaUrlSafe(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (error)="markImageBroken(att.key)" />
                         </button>
                       }
                     }
                     @if (att.type === 'video') {
-                      <video [src]="getMediaUrl(att)" class="tg-media-video" controls preload="metadata"></video>
+                      <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata"></video>
                     }
                   }
                 </div>
@@ -121,7 +121,7 @@
       @for (att of pendingAttachments(); track att.key; let i = $index) {
         <div class="tg-pending-item">
           @if (att.type === 'image') {
-            <img [src]="getMediaUrl(att)" [alt]="att.key" class="tg-pending-preview" />
+            <img [src]="getMediaUrlSafe(att)" [alt]="att.key" class="tg-pending-preview" />
           } @else {
             <div class="tg-pending-placeholder">
               <ion-icon name="videocam-outline"></ion-icon>
