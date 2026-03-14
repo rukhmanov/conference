@@ -1,0 +1,51 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-title>Фотографии</ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="close()">
+        <ion-icon name="close" slot="icon-only"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="gallery-content">
+  @if (photos.length > 0) {
+    <div class="gallery-container">
+      <ion-button
+        class="nav-button nav-button-left"
+        fill="clear"
+        (click)="previousPhoto()"
+        [disabled]="!canGoPrevious">
+        <ion-icon name="chevron-back" slot="icon-only"></ion-icon>
+      </ion-button>
+
+      <ion-button
+        class="nav-button nav-button-right"
+        fill="clear"
+        (click)="nextPhoto()"
+        [disabled]="!canGoNext">
+        <ion-icon name="chevron-forward" slot="icon-only"></ion-icon>
+      </ion-button>
+
+      <div class="photo-wrapper">
+        <ion-img
+          [src]="currentPhoto"
+          [alt]="'Фото ' + (currentIndex + 1)"
+          loading="lazy"
+          class="gallery-image">
+        </ion-img>
+      </div>
+
+      <div class="photo-indicator">
+        <span class="current-index">{{ currentIndex + 1 }}</span>
+        <span class="separator">/</span>
+        <span class="total-count">{{ photos.length }}</span>
+      </div>
+    </div>
+  } @else {
+    <div class="no-photos">
+      <p>Нет фотографий для просмотра</p>
+    </div>
+  }
+</ion-content>

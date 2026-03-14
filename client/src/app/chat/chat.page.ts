@@ -12,7 +12,9 @@ import {
   IonSpinner,
   AlertController,
   ToastController,
+  ModalController,
 } from '@ionic/angular/standalone';
+import { PhotoGalleryModalComponent } from '../shared/photo-gallery-modal/photo-gallery-modal.component';
 import { addIcons } from 'ionicons';
 import {
   sendOutline,
@@ -69,6 +71,7 @@ export class ChatPage implements OnDestroy {
   private router = inject(Router);
   private alertCtrl = inject(AlertController);
   private toastCtrl = inject(ToastController);
+  private modalCtrl = inject(ModalController);
   private chatSocket = inject(ChatSocketService);
   private mediaService = inject(MediaService);
   private destroy$ = new Subject<void>();
@@ -429,6 +432,20 @@ export class ChatPage implements OnDestroy {
     if (att.url) return att.url;
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : '';
     return `${environment.apiUrl}/media/${encodeURIComponent(att.key)}?token=${encodeURIComponent(token || '')}`;
+  }
+
+  /** Открыть карусель просмотра картинок сообщения. */
+  async openImageGallery(message: ChatMessage, clickedAttachment: ChatMessageAttachment): Promise<void> {
+    const imageAttachments = (message.attachments ?? []).filter((a) => a.type === 'image');
+    if (imageAttachments.length === 0) return;
+    const photos = imageAttachments.map((a) => this.getMediaUrl(a));
+    const initialIndex = imageAttachments.findIndex((a) => a.key === clickedAttachment.key);
+    const modal = await this.modalCtrl.create({
+      component: PhotoGalleryModalComponent,
+      componentProps: { photos, initialIndex: initialIndex >= 0 ? initialIndex : 0 },
+      cssClass: 'fullscreen-modal',
+    });
+    await modal.present();
   }
 
   async startVideo() {
