@@ -182,6 +182,14 @@ export class GroupService {
     return { groupId: group.id, conversationId: convo.id };
   }
 
+  /** Переименовать группу. Только админ. */
+  async updateName(groupId: string, userId: string, name: string): Promise<void> {
+    await this.ensureAdmin(groupId, userId);
+    const title = name?.trim();
+    if (!title) throw new BadRequestException('name is required');
+    await this.groupRepo.update({ id: groupId }, { name: title });
+  }
+
   /** Обновить ссылку-приглашение (старая перестаёт работать). Только админ. */
   async regenerateInviteToken(groupId: string, userId: string): Promise<string> {
     await this.ensureAdmin(groupId, userId);

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { GroupService } from './group.service';
@@ -73,6 +73,16 @@ export class GroupsController {
         })(),
       })),
     };
+  }
+
+  @Patch(':id')
+  async update(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { name?: string },
+  ) {
+    await this.groups.updateName(id, req.user.sub, body?.name ?? '');
+    return { ok: true };
   }
 
   @Post(':id/members')

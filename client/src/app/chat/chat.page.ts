@@ -10,6 +10,13 @@ import {
   IonLabel,
   IonPopover,
   IonSpinner,
+  IonModal,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonContent,
+  IonList,
+  IonAvatar,
   AlertController,
   ToastController,
   ModalController,
@@ -29,6 +36,8 @@ import {
   peopleOutline,
   closeCircle,
   imageOutline,
+  personAddOutline,
+  pencilOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
@@ -61,6 +70,13 @@ export interface ChatMessage {
     IonLabel,
     IonPopover,
     IonSpinner,
+    IonModal,
+    IonHeader,
+    IonToolbar,
+    IonTitle,
+    IonContent,
+    IonList,
+    IonAvatar,
   ],
 })
 export class ChatPage implements OnDestroy {
@@ -131,6 +147,18 @@ export class ChatPage implements OnDestroy {
     return partner ? ids.has(partner) : false;
   });
 
+  /** Модал «Добавить участника» в группу. */
+  addMemberModalOpen = signal(false);
+  /** Список друзей для выбора в модале добавления участника. */
+  addMemberFriends = signal<{ id: string; displayName: string; username?: string | null; avatarUrl?: string | null }[]>([]);
+  /** ID пользователя, которого сейчас добавляем (показ спиннера). */
+  addingMemberUserId = signal<string | null>(null);
+  /** Друзья, которых ещё нет в группе (по participantsMap). */
+  friendsNotInGroup = computed(() => {
+    const members = new Set(this.participantsMap().keys());
+    return this.addMemberFriends().filter((f) => !members.has(f.id));
+  });
+
   /** Заголовок чата: для группы — имя группы, для диалога — имя собеседника, для избранного — Избранное. */
   title = computed(() => {
     const type = this.conversationType();
@@ -156,6 +184,8 @@ export class ChatPage implements OnDestroy {
       peopleOutline,
       closeCircle,
       imageOutline,
+      personAddOutline,
+      pencilOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -481,6 +511,73 @@ export class ChatPage implements OnDestroy {
   openGroupInfo(groupId: string) {
     this.addFriendPopover?.dismiss();
     this.router.navigate(['/chat/tabs/groups', groupId]);
+  }
+
+  async renameGroup() {
+    const gId = this.groupId();
+    const currentName = this.groupName() ?? '';
+    this.addFriendPopover?.dismiss();
+    if (!gId) return;
+    const alert = await this.alertCtrl.create({
+      header: 'Переименовать группу',
+      inputs: [
+        {
+          name: 'name',
+          type: 'text',
+          placeholder: 'Название группы',
+          value: currentName,
+        },
+      ],
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Сохранить',
+          handler: (data) => {
+            const name = (data?.name ?? '').trim();
+            if (!name) return;
+            this.api.updateGroupName(gId, name).subscribe({
+              next: () => {
+                this.groupName.set(name);
+                this.toastCtrl.create({ message: 'Группа переименована', duration: 1500, color: 'success' }).then((t) => t.present());
+              },
+              error: async () => {
+                const t = await this.toastCtrl.create({ message: 'Не удалось переименовать', color: 'danger', duration: 2000 });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  openAddMember() {
+    this.addFriendPopover?.dismiss();
+    this.addMemberModalOpen.set(true);
+    this.api.listFriends().subscribe({
+      next: (list) => this.addMemberFriends.set(list ?? []),
+      error: () => this.addMemberFriends.set([]),
+    });
+  }
+
+  addFriendToGroup(friendId: string) {
+    const gId = this.groupId();
+    if (!gId) return;
+    this.addingMemberUserId.set(friendId);
+    this.api.addGroupMember(gId, friendId).subscribe({
+      next: () => {
+        this.load();
+        this.addMemberFriends.update((list) => list.filter((f) => f.id !== friendId));
+        this.toastCtrl.create({ message: 'Участник добавлен', duration: 1500, color: 'success' }).then((t) => t.present());
+      },
+      error: async () => {
+        this.addingMemberUserId.set(null);
+        const t = await this.toastCtrl.create({ message: 'Не удалось добавить', color: 'danger', duration: 2000 });
+        await t.present();
+      },
+      complete: () => this.addingMemberUserId.set(null),
+    });
   }
 
   requestFriendFromChat(friendId: string) {

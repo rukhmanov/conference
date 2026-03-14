@@ -28,6 +28,14 @@
                 </ion-item>
               }
             } @else if (conversationType() === 'group' && groupId(); as gId) {
+              <ion-item button (click)="openAddMember()">
+                <ion-icon name="person-add-outline" slot="start"></ion-icon>
+                <ion-label>Добавить участника</ion-label>
+              </ion-item>
+              <ion-item button (click)="renameGroup()">
+                <ion-icon name="pencil-outline" slot="start"></ion-icon>
+                <ion-label>Переименовать</ion-label>
+              </ion-item>
               <ion-item button (click)="openGroupInfo(gId)">
                 <ion-icon name="people-outline" slot="start"></ion-icon>
                 <ion-label>Информация о группе</ion-label>
@@ -149,3 +157,51 @@
     </ion-button>
   </footer>
 </div>
+
+<!-- Модал: добавить участника в группу из друзей -->
+<ion-modal [isOpen]="addMemberModalOpen()" (didDismiss)="addMemberModalOpen.set(false)" [initialBreakpoint]="0.6">
+  <ng-template>
+    <ion-header>
+      <ion-toolbar>
+        <ion-title>Добавить участника</ion-title>
+        <ion-buttons slot="end">
+          <ion-button (click)="addMemberModalOpen.set(false)">Готово</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      <ion-list lines="full">
+        @for (f of friendsNotInGroup(); track f.id) {
+          <ion-item button (click)="addFriendToGroup(f.id)">
+            <ion-avatar slot="start">
+              @if (f.avatarUrl) {
+                <img [src]="f.avatarUrl" [alt]="f.displayName" referrerpolicy="no-referrer" />
+              } @else {
+                <ion-icon name="person-circle-outline"></ion-icon>
+              }
+            </ion-avatar>
+            <ion-label>
+              <strong>{{ f.displayName }}</strong>
+              @if (f.username) {
+                <span class="tg-username">&#64;{{ f.username }}</span>
+              }
+            </ion-label>
+            @if (addingMemberUserId() === f.id) {
+              <ion-spinner slot="end" name="crescent"></ion-spinner>
+            }
+          </ion-item>
+        }
+        @if (friendsNotInGroup().length === 0 && addMemberFriends().length > 0) {
+          <ion-item lines="none">
+            <ion-label class="ion-text-center">Все друзья уже в группе</ion-label>
+          </ion-item>
+        }
+        @if (addMemberFriends().length === 0) {
+          <ion-item lines="none">
+            <ion-label class="ion-text-center">Добавьте друзей в разделе «Друзья»</ion-label>
+          </ion-item>
+        }
+      </ion-list>
+    </ion-content>
+  </ng-template>
+</ion-modal>

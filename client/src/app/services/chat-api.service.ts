@@ -97,6 +97,10 @@ export class ChatApiService {
     );
   }
 
+  updateGroupName(groupId: string, name: string) {
+    return this.http.patch<{ ok: true }>(`${this.api}/groups/${groupId}`, { name: name.trim() });
+  }
+
   getGroup(id: string) {
     return this.http.get<{
       id: string;
