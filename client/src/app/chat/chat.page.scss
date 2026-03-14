@@ -255,6 +255,82 @@
   color: var(--ion-color-primary);
 }
 
+.tg-bubble-reply {
+  padding: 4px 0 6px;
+  margin-bottom: 2px;
+  border-inline-start: 3px solid var(--tg-accent);
+  padding-inline-start: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  .tg-bubble-reply-name {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--tg-accent);
+    opacity: 0.95;
+  }
+
+  .tg-bubble-reply-content {
+    font-size: 0.8125rem;
+    opacity: 0.9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+  }
+}
+
+.tg-reply-preview {
+  flex-shrink: 0;
+  padding: 6px 12px 4px;
+  background: var(--tg-list-bg);
+  border-top: 1px solid var(--tg-divider);
+}
+
+.tg-reply-preview-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tg-reply-preview-icon {
+  flex-shrink: 0;
+  font-size: 1.25rem;
+  color: var(--tg-accent);
+}
+
+.tg-reply-preview-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tg-reply-preview-name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--tg-accent);
+}
+
+.tg-reply-preview-content {
+  font-size: 0.8125rem;
+  color: var(--tg-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tg-reply-preview-cancel {
+  --padding-start: 4px;
+  --padding-end: 4px;
+  margin: 0;
+  flex-shrink: 0;
+  --color: var(--tg-text-secondary);
+}
+
 .tg-chat-footer {
   display: flex;
   align-items: center;

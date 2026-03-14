@@ -27,6 +27,8 @@ export interface ChatMessagePayload {
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
+  replyToId?: string | null;
+  replyTo?: { id: string; content: string; senderId: string };
 }
 
 /** Расширение Socket с полем user после аутентификации */
@@ -214,6 +216,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       conversationId?: string;
       content?: string;
       attachments?: ChatMessageAttachment[];
+      replyToId?: string | null;
     },
   ): Promise<{ message: ChatMessagePayload } | { error: string }> {
     this.logger.log(`${B} ← message:send${X} ${JSON.stringify({ ...payload, content: payload?.content ? '[...]' : '' })}`);
@@ -221,6 +224,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = payload?.conversationId;
     const content = payload?.content ?? '';
     const attachments = Array.isArray(payload?.attachments) ? payload.attachments : undefined;
+    const replyToId = payload?.replyToId ?? undefined;
     if (!userId) {
       this.logger.log(`${R} → message:send (error)${X} {"error":"Unauthorized"}`);
       return { error: 'Unauthorized' };
@@ -235,6 +239,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         userId,
         content,
         attachments,
+        replyToId,
       );
       const payloadOut: ChatMessagePayload = {
         ...message,

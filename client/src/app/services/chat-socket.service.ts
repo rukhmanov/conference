@@ -11,6 +11,12 @@ export interface ChatMessageAttachment {
   url?: string;
 }
 
+export interface ReplyToSnapshot {
+  id: string;
+  content: string;
+  senderId: string;
+}
+
 export interface IncomingChatMessage {
   id: string;
   conversationId: string;
@@ -18,6 +24,8 @@ export interface IncomingChatMessage {
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
+  replyToId?: string | null;
+  replyTo?: ReplyToSnapshot;
 }
 
 export interface TypingPayload {
@@ -224,10 +232,11 @@ export class ChatSocketService implements OnDestroy {
     conversationId: string,
     content: string,
     attachments?: ChatMessageAttachment[],
+    replyToId?: string | null,
   ): Observable<IncomingChatMessage & { id: string }> {
     return this.emitWithAck<{ message: IncomingChatMessage & { id: string } }>(
       'message:send',
-      { conversationId, content, attachments },
+      { conversationId, content, attachments, replyToId },
     ).pipe(map((r) => r.message));
   }
 

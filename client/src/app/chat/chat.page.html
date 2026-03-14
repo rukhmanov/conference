@@ -64,6 +64,7 @@
         @for (m of messages(); track m.id) {
           <div
             class="tg-msg-row"
+            [attr.data-message-id]="m.id"
             [class.tg-msg-out]="isMyMessage(m)"
             [class.tg-msg-in]="!isMyMessage(m)"
             [class.tg-msg-context-active]="messageContextMessageId() === m.id"
@@ -75,6 +76,7 @@
             (touchend)="onMessagePointerUp()"
             (touchcancel)="onMessagePointerUp()"
             (click)="selectionMode() ? toggleSelection(m) : null"
+            (contextmenu)="onMessageContextMenu($event, m)"
           >
             <div class="tg-msg-line">
               @if (conversationType() === 'group' && !isMyMessage(m)) {
@@ -95,6 +97,12 @@
                 </span>
               }
               <div class="tg-bubble">
+              @if (m.replyTo) {
+                <div class="tg-bubble-reply">
+                  <span class="tg-bubble-reply-name">{{ isMyMessage(m) && m.replyTo.senderId === currentUserId() ? 'Вы' : senderLabel(m.replyTo.senderId) }}</span>
+                  <span class="tg-bubble-reply-content">{{ m.replyTo.content || 'Медиа' }}</span>
+                </div>
+              }
               @if (m.attachments?.length) {
                 <div class="tg-bubble-media">
                   @for (att of m.attachments; track att.key) {
@@ -128,6 +136,12 @@
             </div>
             @if (messageContextMessageId() === m.id && contextMessage(); as ctxMsg) {
               <ul class="tg-context-actions" (click)="$event.stopPropagation()">
+                <li>
+                  <button type="button" class="tg-context-action" (click)="replyFromContext()">
+                    <ion-icon name="arrow-undo-outline"></ion-icon>
+                    <span>Ответить</span>
+                  </button>
+                </li>
                 @if (isMyMessage(ctxMsg)) {
                   <li>
                     <button type="button" class="tg-context-action" (click)="deleteMessageFromContext()">
@@ -212,6 +226,20 @@
     <div class="tg-edit-hint">
       <span class="tg-edit-hint-text">Редактирование сообщения</span>
       <ion-button fill="clear" size="small" (click)="cancelEdit()">Отмена</ion-button>
+    </div>
+  }
+  @if (replyToMessage(); as rep) {
+    <div class="tg-reply-preview">
+      <div class="tg-reply-preview-inner">
+        <ion-icon name="arrow-undo-outline" class="tg-reply-preview-icon"></ion-icon>
+        <div class="tg-reply-preview-text">
+          <span class="tg-reply-preview-name">{{ isMyMessage(rep) ? 'Вы' : senderLabel(rep.senderId) }}</span>
+          <span class="tg-reply-preview-content">{{ rep.content || 'Медиа' }}</span>
+        </div>
+        <ion-button fill="clear" size="small" class="tg-reply-preview-cancel" (click)="cancelReply()" aria-label="Отменить ответ">
+          <ion-icon name="close-circle"></ion-icon>
+        </ion-button>
+      </div>
     </div>
   }
   <footer class="tg-chat-footer">

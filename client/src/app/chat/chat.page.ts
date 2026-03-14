@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, effect, inject, signal, ViewChild, ElementRef, OnDestroy } from '@angular/core';
+import { Component, computed, effect, inject, signal, ViewChild, ElementRef, OnDestroy, AfterViewInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonBackButton,
@@ -42,6 +42,7 @@ import {
   trashOutline,
   createOutline,
   checkmarkOutline,
+  arrowUndoOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
@@ -52,12 +53,23 @@ import { environment } from '../../environments/environment';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 
+const SWIPE_REPLY_THRESHOLD = 55;
+const SWIPE_HORIZONTAL_MIN = 18;
+
+export interface ReplyToSnapshot {
+  id: string;
+  content: string;
+  senderId: string;
+}
+
 export interface ChatMessage {
   id: string;
   senderId: string;
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
+  replyToId?: string | null;
+  replyTo?: ReplyToSnapshot;
 }
 
 @Component({
@@ -85,9 +97,19 @@ export interface ChatMessage {
     IonProgressBar,
   ],
 })
-export class ChatPage implements OnDestroy {
+export class ChatPage implements AfterViewInit, OnDestroy {
   @ViewChild('scrollContainer') private scrollContainerRef?: ElementRef<HTMLElement>;
   @ViewChild('addFriendPopover') private addFriendPopover?: IonPopover;
+
+  /** Свайп влево для ответа: состояние жеста на контейнере прокрутки (capture phase). */
+  private swipeRow: HTMLElement | null = null;
+  private swipeStartX = 0;
+  private swipeStartY = 0;
+  private swipeCurrentX = 0;
+  private swipeIsHorizontal = false;
+  private swipeBoundTouchStart = (e: TouchEvent) => this.onSwipeTouchStart(e);
+  private swipeBoundTouchMove = (e: TouchEvent) => this.onSwipeTouchMove(e);
+  private swipeBoundTouchEnd = (e: TouchEvent) => this.onSwipeTouchEnd(e);
 
   private api = inject(ChatApiService);
   private route = inject(ActivatedRoute);
@@ -139,6 +161,8 @@ export class ChatPage implements OnDestroy {
   messageContextMessageId = signal<string | null>(null);
   /** ID сообщения, которое сейчас редактируется (текст в поле ввода). */
   editingMessageId = signal<string | null>(null);
+  /** Сообщение, на которое отвечаем (превью над полем ввода). */
+  replyToMessage = signal<ChatMessage | null>(null);
   /** Режим выбора сообщений. */
   selectionMode = signal(false);
   /** Выбранные id сообщений в режиме выбора. */
@@ -218,6 +242,7 @@ export class ChatPage implements OnDestroy {
       trashOutline,
       createOutline,
       checkmarkOutline,
+      arrowUndoOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -268,7 +293,11 @@ export class ChatPage implements OnDestroy {
     this.chatSocket.messageUpdated$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, message }) => {
       if (conversationId !== this.conversationId()) return;
       this.messages.update((list) =>
-        list.map((m) => (m.id === message.id ? { ...m, content: message.content, attachments: message.attachments } : m)),
+        list.map((m) =>
+          m.id === message.id
+            ? { ...m, content: message.content, attachments: message.attachments, replyToId: message.replyToId, replyTo: message.replyTo }
+            : m,
+        ),
       );
     });
 
@@ -278,12 +307,66 @@ export class ChatPage implements OnDestroy {
     });
   }
 
+  ngAfterViewInit(): void {
+    const el = this.scrollContainerRef?.nativeElement;
+    if (!el) return;
+    el.addEventListener('touchstart', this.swipeBoundTouchStart, { capture: true, passive: true });
+    el.addEventListener('touchmove', this.swipeBoundTouchMove, { capture: true, passive: false });
+    el.addEventListener('touchend', this.swipeBoundTouchEnd, { capture: true });
+    el.addEventListener('touchcancel', this.swipeBoundTouchEnd, { capture: true });
+  }
+
+  private onSwipeTouchStart(e: TouchEvent): void {
+    if (!e.touches.length || this.selectionMode()) return;
+    const row = (e.target as HTMLElement).closest?.('.tg-msg-row') as HTMLElement | null;
+    if (!row?.dataset?.['messageId']) return;
+    this.swipeRow = row;
+    this.swipeStartX = e.touches[0].clientX;
+    this.swipeStartY = e.touches[0].clientY;
+    this.swipeCurrentX = this.swipeStartX;
+    this.swipeIsHorizontal = false;
+    this.onMessagePointerUp();
+  }
+
+  private onSwipeTouchMove(e: TouchEvent): void {
+    if (!e.touches.length || !this.swipeRow) return;
+    this.swipeCurrentX = e.touches[0].clientX;
+    const deltaX = this.swipeCurrentX - this.swipeStartX;
+    const deltaY = Math.abs(e.touches[0].clientY - this.swipeStartY);
+    if (!this.swipeIsHorizontal && Math.abs(deltaX) >= SWIPE_HORIZONTAL_MIN && Math.abs(deltaX) > deltaY) {
+      this.swipeIsHorizontal = true;
+    }
+    if (this.swipeIsHorizontal && deltaX < 0) {
+      e.preventDefault();
+    }
+  }
+
+  private onSwipeTouchEnd(e: TouchEvent): void {
+    const row = this.swipeRow;
+    const endX = e.changedTouches?.[0]?.clientX ?? this.swipeCurrentX;
+    const delta = this.swipeStartX - endX;
+    this.swipeRow = null;
+    this.swipeIsHorizontal = false;
+    if (row && delta >= SWIPE_REPLY_THRESHOLD) {
+      const id = row.dataset['messageId'];
+      const msg = this.messages().find((m) => m.id === id);
+      if (msg) this.setReplyTo(msg);
+    }
+  }
+
   private scrollToBottom(): void {
     const el = this.scrollContainerRef?.nativeElement;
     if (el) el.scrollTop = el.scrollHeight;
   }
 
   ngOnDestroy(): void {
+    const el = this.scrollContainerRef?.nativeElement;
+    if (el) {
+      el.removeEventListener('touchstart', this.swipeBoundTouchStart, { capture: true });
+      el.removeEventListener('touchmove', this.swipeBoundTouchMove, { capture: true });
+      el.removeEventListener('touchend', this.swipeBoundTouchEnd, { capture: true });
+      el.removeEventListener('touchcancel', this.swipeBoundTouchEnd, { capture: true });
+    }
     const id = this.conversationId();
     if (id) this.chatSocket.leaveConversation(id);
     this.mediaUrlSafeCache.clear();
@@ -443,6 +526,14 @@ export class ChatPage implements OnDestroy {
     this.messageContextMessageId.set(null);
   }
 
+  /** Правый клик по сообщению: открыть наше контекстное меню, заблокировать браузерное. */
+  onMessageContextMenu(event: MouseEvent, m: ChatMessage): void {
+    if (this.selectionMode()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.messageContextMessageId.set(m.id);
+  }
+
   /** Действие из контекстного меню: удалить одно сообщение. */
   async deleteMessageFromContext(): Promise<void> {
     const id = this.messageContextMessageId();
@@ -459,10 +550,37 @@ export class ChatPage implements OnDestroy {
     await alert.present();
   }
 
+  /** Действие из контекстного меню: ответить на сообщение. */
+  replyFromContext(): void {
+    const msg = this.contextMessage();
+    if (!msg) return;
+    this.setReplyTo(msg);
+    this.closeMessageContext();
+  }
+
+  /** Установить сообщение для ответа (фокус на ввод, превью над полем). */
+  setReplyTo(m: ChatMessage): void {
+    this.replyToMessage.set(m);
+    this.editingMessageId.set(null);
+    this.draft.set('');
+    setTimeout(() => this.focusInput(), 100);
+  }
+
+  /** Снять ответ на сообщение. */
+  cancelReply(): void {
+    this.replyToMessage.set(null);
+  }
+
+  private focusInput(): void {
+    const el = document.querySelector('.tg-input') as HTMLInputElement | null;
+    el?.focus();
+  }
+
   /** Действие из контекстного меню: перейти в режим редактирования сообщения. */
   editMessageFromContext(): void {
     const msg = this.contextMessage();
     if (!msg || !this.isMyMessage(msg)) return;
+    this.replyToMessage.set(null);
     this.editingMessageId.set(msg.id);
     this.draft.set(msg.content);
     this.closeMessageContext();
@@ -591,10 +709,12 @@ export class ChatPage implements OnDestroy {
     this.chatSocket.sendTyping(id, false);
     this.sending.set(true);
     const attachmentsToSend = attachments.map((a) => ({ type: a.type, key: a.key }));
-    this.chatSocket.sendMessage(id, text, attachmentsToSend).subscribe({
+    const replyId = this.replyToMessage()?.id ?? null;
+    this.chatSocket.sendMessage(id, text, attachmentsToSend, replyId).subscribe({
       next: (m) => {
         this.draft.set('');
         this.pendingAttachments.set([]);
+        this.replyToMessage.set(null);
         this.messages.update((list) => {
           if (list.some((msg) => msg.id === m.id)) return list;
           return [...list, m];

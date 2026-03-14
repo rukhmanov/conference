@@ -21,6 +21,10 @@ export class Message {
   @Column('jsonb', { default: () => "'[]'", nullable: true })
   attachments: Array<{ type: 'image' | 'video'; key: string; url?: string }>;
 
+  /** ID сообщения, на которое отвечают (если есть). */
+  @Column('uuid', { nullable: true })
+  replyToId: string | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 }

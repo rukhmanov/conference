@@ -54,6 +54,18 @@ export class MessageService {
     }
 
     const rows = await qb.getMany();
+    const replyToIds = [...new Set(rows.map((m) => m.replyToId).filter(Boolean))] as string[];
+    const replyMap = new Map<string, { id: string; content: string; senderId: string }>();
+    if (replyToIds.length > 0) {
+      const replyMsgs = await this.msgRepo.find({
+        where: replyToIds.map((id) => ({ id })),
+        select: ['id', 'content', 'senderId'],
+      });
+      for (const r of replyMsgs) {
+        replyMap.set(r.id, { id: r.id, content: r.content, senderId: r.senderId });
+      }
+    }
+
     const result: Array<{
       id: string;
       conversationId: string;
@@ -61,9 +73,12 @@ export class MessageService {
       content: string;
       attachments: MessageAttachment[];
       createdAt: Date;
+      replyToId?: string | null;
+      replyTo?: { id: string; content: string; senderId: string };
     }> = [];
     for (const m of rows) {
       const attachments = await this.resolveAttachmentUrls(m.attachments);
+      const replyTo = m.replyToId ? replyMap.get(m.replyToId) : undefined;
       result.push({
         id: m.id,
         conversationId: m.conversationId,
@@ -71,6 +86,8 @@ export class MessageService {
         content: m.content,
         attachments,
         createdAt: m.createdAt,
+        replyToId: m.replyToId ?? undefined,
+        replyTo: replyTo ?? undefined,
       });
     }
     return result;
@@ -93,6 +110,7 @@ export class MessageService {
     userId: string,
     content: string,
     attachments?: MessageAttachment[],
+    replyToId?: string | null,
   ) {
     await this.ensureParticipant(conversationId, userId);
     const text = (content ?? '').trim();
@@ -105,6 +123,16 @@ export class MessageService {
       throw new BadRequestException('max 10 attachments per message');
     }
 
+    let replyTo: { id: string; content: string; senderId: string } | undefined;
+    if (replyToId) {
+      const replyMsg = await this.msgRepo.findOne({
+        where: { id: replyToId, conversationId },
+        select: ['id', 'content', 'senderId'],
+      });
+      if (!replyMsg) throw new BadRequestException('replyToId: message not found');
+      replyTo = { id: replyMsg.id, content: replyMsg.content, senderId: replyMsg.senderId };
+    }
+
     const msg = await this.msgRepo.save(
       this.msgRepo.create({
         conversationId,
@@ -113,6 +141,7 @@ export class MessageService {
         attachments: hasAttachments
           ? attachments!.map((a) => ({ type: a.type, key: a.key }))
           : [],
+        replyToId: replyToId || null,
       }),
     );
 
@@ -126,6 +155,8 @@ export class MessageService {
       content: msg.content,
       attachments: resolvedAttachments,
       createdAt: msg.createdAt,
+      replyToId: msg.replyToId ?? undefined,
+      replyTo: replyTo ?? undefined,
     };
   }
 
