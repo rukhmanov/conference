@@ -33,6 +33,33 @@ const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100 MB
 /** Минимальный размер части для S3 multipart (кроме последней). */
 export const MULTIPART_CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB
 
+const RETRYABLE_NETWORK_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'EPIPE', 'ENOTFOUND']);
+const S3_RETRY_ATTEMPTS = 3;
+const S3_RETRY_DELAY_MS = 500;
+
+function isRetryableNetworkError(e: unknown): boolean {
+  const code = e && typeof e === 'object' && 'code' in e ? (e as NodeJS.ErrnoException).code : null;
+  return typeof code === 'string' && RETRYABLE_NETWORK_CODES.has(code);
+}
+
+async function withRetry<T>(fn: () => Promise<T>, logger: Logger, label: string): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= S3_RETRY_ATTEMPTS; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      lastError = e;
+      if (attempt < S3_RETRY_ATTEMPTS && isRetryableNetworkError(e)) {
+        logger.warn(`${label} attempt ${attempt}/${S3_RETRY_ATTEMPTS} failed (${(e as Error).message}), retrying...`);
+        await new Promise((r) => setTimeout(r, S3_RETRY_DELAY_MS));
+      } else {
+        throw e;
+      }
+    }
+  }
+  throw lastError;
+}
+
 @Injectable()
 export class StorageService implements OnModuleInit {
   private readonly logger = new Logger(StorageService.name);
@@ -66,14 +93,28 @@ export class StorageService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    const endpoint = this.config.get<string>('S3_ENDPOINT');
+    if (endpoint) {
+      this.logger.log(`S3/MinIO endpoint: ${endpoint} (bucket: ${this.bucket})`);
+    }
     try {
-      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      await withRetry(
+        () => this.client.send(new HeadBucketCommand({ Bucket: this.bucket })),
+        this.logger,
+        'HeadBucket',
+      );
     } catch {
       try {
-        await this.client.send(new CreateBucketCommand({ Bucket: this.bucket }));
+        await withRetry(
+          () => this.client.send(new CreateBucketCommand({ Bucket: this.bucket })),
+          this.logger,
+          'CreateBucket',
+        );
         this.logger.log(`Bucket ${this.bucket} created`);
       } catch (e) {
-        this.logger.warn(`Could not ensure bucket ${this.bucket}: ${e}`);
+        this.logger.warn(
+          `Could not reach MinIO at ${endpoint ?? '?'}. Ensure MinIO is running (e.g. npm run dev:minio) and S3_ENDPOINT in .env is correct (e.g. http://localhost:9000). Error: ${e instanceof Error ? e.message : e}`,
+        );
       }
     }
   }
@@ -143,18 +184,25 @@ export class StorageService implements OnModuleInit {
   async createMultipartUpload(key: string, contentType: string): Promise<{ uploadId: string }> {
     this.ensureStorage();
     try {
-      const out = await this.client.send(
-        new CreateMultipartUploadCommand({
-          Bucket: this.bucket,
-          Key: key,
-          ContentType: contentType,
-        }),
+      const out = await withRetry(
+        () =>
+          this.client.send(
+            new CreateMultipartUploadCommand({
+              Bucket: this.bucket,
+              Key: key,
+              ContentType: contentType,
+            }),
+          ),
+        this.logger,
+        'createMultipartUpload',
       );
       if (!out.UploadId) throw new Error('No UploadId returned');
       return { uploadId: out.UploadId };
     } catch (e) {
       this.logger.error(`S3 createMultipartUpload failed: ${e instanceof Error ? e.message : e}`);
-      throw new StorageUnavailableError('S3 createMultipartUpload failed.');
+      throw new StorageUnavailableError(
+        'MinIO/S3 unavailable. Ensure MinIO is running (npm run dev:minio) and S3_ENDPOINT is http://localhost:9000.',
+      );
     }
   }
 
@@ -167,14 +215,19 @@ export class StorageService implements OnModuleInit {
   }): Promise<{ etag: string }> {
     this.ensureStorage();
     try {
-      const out = await this.client.send(
-        new UploadPartCommand({
-          Bucket: this.bucket,
-          Key: params.key,
-          UploadId: params.uploadId,
-          PartNumber: params.partNumber,
-          Body: params.body,
-        }),
+      const out = await withRetry(
+        () =>
+          this.client.send(
+            new UploadPartCommand({
+              Bucket: this.bucket,
+              Key: params.key,
+              UploadId: params.uploadId,
+              PartNumber: params.partNumber,
+              Body: params.body,
+            }),
+          ),
+        this.logger,
+        'uploadPart',
       );
       const etag = out.ETag;
       if (!etag) throw new Error('No ETag returned');
@@ -196,13 +249,18 @@ export class StorageService implements OnModuleInit {
       .sort((a, b) => a.partNumber - b.partNumber)
       .map((p) => ({ ETag: p.etag, PartNumber: p.partNumber }));
     try {
-      await this.client.send(
-        new CompleteMultipartUploadCommand({
-          Bucket: this.bucket,
-          Key: params.key,
-          UploadId: params.uploadId,
-          MultipartUpload: { Parts: completedParts },
-        }),
+      await withRetry(
+        () =>
+          this.client.send(
+            new CompleteMultipartUploadCommand({
+              Bucket: this.bucket,
+              Key: params.key,
+              UploadId: params.uploadId,
+              MultipartUpload: { Parts: completedParts },
+            }),
+          ),
+        this.logger,
+        'completeMultipartUpload',
       );
       return { key: params.key };
     } catch (e) {

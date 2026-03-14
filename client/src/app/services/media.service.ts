@@ -10,8 +10,8 @@ export interface MediaUploadResult {
   type: 'image' | 'video';
 }
 
-/** Порог размера (байт): выше — чанковая загрузка, иначе один POST. */
-const CHUNKED_UPLOAD_THRESHOLD = 5 * 1024 * 1024; // 5 MB
+/** Порог размера (байт): выше — чанковая загрузка. Видео всегда чанкуем (избегаем 413). */
+const CHUNKED_UPLOAD_THRESHOLD = 1024 * 1024; // 1 MB
 
 /** Размер одного чанка (должен совпадать с бэкендом). */
 const CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB
@@ -167,8 +167,9 @@ export class MediaService {
     });
   }
 
-  /** Нужно ли использовать чанковую загрузку для файла (избегаем 413). */
+  /** Чанковая загрузка для больших файлов и для всех видео (избегаем 413 на прокси). */
   useChunkedUpload(file: File): boolean {
-    return file.size > CHUNKED_UPLOAD_THRESHOLD;
+    const isVideo = (file.type || '').toLowerCase().startsWith('video/');
+    return isVideo || file.size > CHUNKED_UPLOAD_THRESHOLD;
   }
 }
