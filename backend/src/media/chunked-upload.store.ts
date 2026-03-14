@@ -2,11 +2,13 @@ import { Injectable } from '@nestjs/common';
 
 export interface ChunkedUploadSession {
   uploadId: string;
-  s3UploadId: string;
   key: string;
   contentType: string;
   userId: string;
-  parts: { partNumber: number; etag: string }[];
+  /** Временная директория с файлами partIndex.chunk */
+  tempDirPath: string;
+  /** Уже принятые partIndex (0-based). */
+  receivedPartIndices: number[];
   createdAt: number;
 }
 
@@ -34,11 +36,12 @@ export class ChunkedUploadStore {
     return s;
   }
 
-  addPart(sessionId: string, partNumber: number, etag: string): boolean {
+  addPartIndex(sessionId: string, partIndex: number): boolean {
     const s = this.sessions.get(sessionId);
     if (!s) return false;
-    const exists = s.parts.some((p) => p.partNumber === partNumber);
-    if (!exists) s.parts.push({ partNumber, etag });
+    if (!s.receivedPartIndices.includes(partIndex)) {
+      s.receivedPartIndices.push(partIndex);
+    }
     return true;
   }
 
@@ -46,7 +49,6 @@ export class ChunkedUploadStore {
     this.sessions.delete(sessionId);
   }
 
-  /** Периодическая очистка устаревших сессий (опционально). */
   cleanup(): void {
     const now = Date.now();
     for (const [id, s] of this.sessions.entries()) {

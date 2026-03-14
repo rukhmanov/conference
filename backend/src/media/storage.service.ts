@@ -30,8 +30,8 @@ const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm']);
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
 const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100 MB
 
-/** Минимальный размер части для S3 multipart (кроме последней). */
-export const MULTIPART_CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB
+/** Размер чанка для чанковой загрузки (накопление в temp-файлы, затем PutObject). 1 MB — укладывается в лимиты прокси. */
+export const CHUNK_SIZE = 1024 * 1024; // 1 MB
 
 const RETRYABLE_NETWORK_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'EPIPE', 'ENOTFOUND']);
 const S3_RETRY_ATTEMPTS = 3;

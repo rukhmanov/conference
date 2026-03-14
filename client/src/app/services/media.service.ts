@@ -13,8 +13,8 @@ export interface MediaUploadResult {
 /** Порог размера (байт): выше — чанковая загрузка. Видео всегда чанкуем (избегаем 413). */
 const CHUNKED_UPLOAD_THRESHOLD = 1024 * 1024; // 1 MB
 
-/** Размер одного чанка (должен совпадать с бэкендом). */
-const CHUNK_SIZE = 5 * 1024 * 1024; // 5 MB
+/** Размер одного чанка (1 MB — укладывается в лимиты прокси). Бэкенд возвращает chunkSize в upload-init. */
+const CHUNK_SIZE = 1024 * 1024; // 1 MB
 
 export interface ResumableUploadProgress {
   progress: number; // 0..1
@@ -51,10 +51,9 @@ export class MediaService {
     savedUploadId?: string | null,
   ): Observable<ResumableUploadProgress> {
     const total = file.size;
-    const totalChunks = Math.ceil(total / CHUNK_SIZE);
 
     return defer(() => {
-      type State = { uploadId: string; uploadedPartIndices: number[] };
+      type State = { uploadId: string; uploadedPartIndices: number[]; chunkSize: number };
       let state: State;
 
       const initOrResume = (): Observable<State> => {
@@ -70,6 +69,7 @@ export class MediaService {
                 return {
                   uploadId: savedUploadId,
                   uploadedPartIndices: res.uploadedPartIndices ?? [],
+                  chunkSize: CHUNK_SIZE,
                 };
               }),
             );
@@ -88,6 +88,7 @@ export class MediaService {
             map((res) => ({
               uploadId: res.uploadId,
               uploadedPartIndices: [] as number[],
+              chunkSize: res.chunkSize && res.chunkSize > 0 ? res.chunkSize : CHUNK_SIZE,
             })),
           );
       };
@@ -95,6 +96,7 @@ export class MediaService {
       return initOrResume().pipe(
         switchMap((s) => {
           state = s;
+          const totalChunks = Math.ceil(total / state.chunkSize);
           const needUpload = Array.from({ length: totalChunks }, (_, i) => i).filter(
             (i) => !state.uploadedPartIndices.includes(i),
           );
@@ -115,8 +117,8 @@ export class MediaService {
           }
 
           const uploadOne = (partIndex: number): Observable<ResumableUploadProgress> => {
-            const start = partIndex * CHUNK_SIZE;
-            const end = Math.min(start + CHUNK_SIZE, total);
+            const start = partIndex * state.chunkSize;
+            const end = Math.min(start + state.chunkSize, total);
             const blob = file.slice(start, end);
             const form = new FormData();
             form.append('uploadId', state.uploadId);
@@ -125,7 +127,7 @@ export class MediaService {
             return this.http.post<{ uploadedParts: number[] }>(`${this.api}/media/upload-chunk`, form).pipe(
               map((res) => {
                 const uploadedCount = res.uploadedParts?.length ?? state.uploadedPartIndices.length + 1;
-                const loaded = Math.min(uploadedCount * CHUNK_SIZE, total);
+                const loaded = Math.min(uploadedCount * state.chunkSize, total);
                 return {
                   progress: loaded / total,
                   loaded,
