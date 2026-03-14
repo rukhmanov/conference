@@ -208,8 +208,14 @@
       }
     </div>
   }
+  @if (editingMessageId()) {
+    <div class="tg-edit-hint">
+      <span class="tg-edit-hint-text">Редактирование сообщения</span>
+      <ion-button fill="clear" size="small" (click)="cancelEdit()">Отмена</ion-button>
+    </div>
+  }
   <footer class="tg-chat-footer">
-    <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение" (click)="triggerAttach()" [disabled]="uploadingAttachment()">
+    <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение" (click)="triggerAttach()" [disabled]="uploadingAttachment() || editingMessageId()">
       <ion-icon name="attach-outline"></ion-icon>
     </ion-button>
     <ion-button fill="clear" class="tg-footer-btn" aria-label="Эмодзи">
@@ -218,7 +224,7 @@
     <input
       type="text"
       class="tg-input"
-      placeholder="Сообщение"
+      [placeholder]="editingMessageId() ? 'Измените текст...' : 'Сообщение'"
       [value]="draft()"
       (input)="draft.set($any($event.target).value); onDraftInput()"
       (keydown.enter)="$event.preventDefault(); send()"
@@ -226,8 +232,8 @@
     <ion-button fill="clear" class="tg-footer-btn" aria-label="Голосовое">
       <ion-icon name="mic-outline"></ion-icon>
     </ion-button>
-    <ion-button fill="clear" class="tg-send-btn" (click)="send()" [disabled]="!canSend()" aria-label="Отправить">
-      <ion-icon name="send-outline"></ion-icon>
+    <ion-button fill="clear" class="tg-send-btn" (click)="send()" [disabled]="!canSend()" [attr.aria-label]="editingMessageId() ? 'Сохранить' : 'Отправить'">
+      <ion-icon [name]="editingMessageId() ? 'checkmark-outline' : 'send-outline'"></ion-icon>
     </ion-button>
   </footer>
 </div>

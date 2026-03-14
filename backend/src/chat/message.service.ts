@@ -161,5 +161,46 @@ export class MessageService {
     }
     return ids;
   }
+
+  /**
+   * Редактировать сообщение. Только автор (senderId === userId) может редактировать.
+   * Обновляется только текст (content). Вложения не меняются.
+   */
+  async updateMessage(
+    conversationId: string,
+    userId: string,
+    messageId: string,
+    content: string,
+  ): Promise<{
+    id: string;
+    conversationId: string;
+    senderId: string;
+    content: string;
+    attachments: MessageAttachment[];
+    createdAt: Date;
+  }> {
+    await this.ensureParticipant(conversationId, userId);
+    const text = (content ?? '').trim();
+    if (!text) throw new BadRequestException('content required');
+    if (text.length > 5000) throw new BadRequestException('content too long');
+
+    const msg = await this.msgRepo.findOne({
+      where: { id: messageId, conversationId, senderId: userId },
+    });
+    if (!msg) throw new NotFoundException('Message not found');
+
+    msg.content = text;
+    await this.msgRepo.save(msg);
+
+    const resolvedAttachments = await this.resolveAttachmentUrls(msg.attachments ?? []);
+    return {
+      id: msg.id,
+      conversationId: msg.conversationId,
+      senderId: msg.senderId,
+      content: msg.content,
+      attachments: resolvedAttachments,
+      createdAt: msg.createdAt,
+    };
+  }
 }
 

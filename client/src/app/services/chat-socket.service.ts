@@ -66,6 +66,10 @@ export class ChatSocketService implements OnDestroy {
   private messageDeletedSubject = new Subject<{ conversationId: string; messageIds: string[] }>();
   readonly messageDeleted$ = this.messageDeletedSubject.asObservable();
 
+  /** Редактирование сообщения (сервер прислал message:updated) */
+  private messageUpdatedSubject = new Subject<{ conversationId: string; message: IncomingChatMessage }>();
+  readonly messageUpdated$ = this.messageUpdatedSubject.asObservable();
+
   ngOnDestroy(): void {
     this.disconnect();
   }
@@ -112,6 +116,10 @@ export class ChatSocketService implements OnDestroy {
     this.socket.on('message:deleted', (payload: { conversationId: string; messageIds: string[] }) => {
       logReceived('message:deleted', payload);
       this.messageDeletedSubject.next(payload);
+    });
+    this.socket.on('message:updated', (payload: { conversationId: string; message: IncomingChatMessage }) => {
+      logReceived('message:updated', payload);
+      this.messageUpdatedSubject.next(payload);
     });
   }
 
@@ -232,6 +240,17 @@ export class ChatSocketService implements OnDestroy {
       conversationId,
       messageIds,
     });
+  }
+
+  editMessage(
+    conversationId: string,
+    messageId: string,
+    content: string,
+  ): Observable<IncomingChatMessage & { id: string }> {
+    return this.emitWithAck<{ message: IncomingChatMessage & { id: string } }>(
+      'message:edit',
+      { conversationId, messageId, content },
+    ).pipe(map((r) => r.message));
   }
 
   createDirectConversation(otherUserId: string): Observable<{ id: string }> {

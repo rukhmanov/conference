@@ -137,6 +137,8 @@ export class ChatPage implements OnDestroy {
 
   /** Долгое нажатие: id сообщения, для которого открыто контекстное меню (остальной чат затемнён). */
   messageContextMessageId = signal<string | null>(null);
+  /** ID сообщения, которое сейчас редактируется (текст в поле ввода). */
+  editingMessageId = signal<string | null>(null);
   /** Режим выбора сообщений. */
   selectionMode = signal(false);
   /** Выбранные id сообщений в режиме выбора. */
@@ -144,7 +146,7 @@ export class ChatPage implements OnDestroy {
 
   canSend = computed(
     () =>
-      (!!this.draft().trim() || this.pendingAttachments().length > 0) &&
+      (!!this.draft().trim() || (this.pendingAttachments().length > 0 && !this.editingMessageId())) &&
       !this.sending() &&
       !this.uploadingAttachment(),
   );
@@ -261,6 +263,13 @@ export class ChatPage implements OnDestroy {
         messageIds.forEach((id) => next.delete(id));
         return next;
       });
+    });
+
+    this.chatSocket.messageUpdated$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, message }) => {
+      if (conversationId !== this.conversationId()) return;
+      this.messages.update((list) =>
+        list.map((m) => (m.id === message.id ? { ...m, content: message.content, attachments: message.attachments } : m)),
+      );
     });
 
     effect(() => {
@@ -450,10 +459,19 @@ export class ChatPage implements OnDestroy {
     await alert.present();
   }
 
-  /** Действие из контекстного меню: редактировать (заглушка). */
+  /** Действие из контекстного меню: перейти в режим редактирования сообщения. */
   editMessageFromContext(): void {
+    const msg = this.contextMessage();
+    if (!msg || !this.isMyMessage(msg)) return;
+    this.editingMessageId.set(msg.id);
+    this.draft.set(msg.content);
     this.closeMessageContext();
-    this.toastCtrl.create({ message: 'Редактирование в разработке', duration: 2000 }).then((t) => t.present());
+  }
+
+  /** Отменить редактирование сообщения (очистить поле и editingMessageId). */
+  cancelEdit(): void {
+    this.editingMessageId.set(null);
+    this.draft.set('');
   }
 
   /** Действие из контекстного меню: перейти в режим выбора и выбрать это сообщение. */
@@ -541,7 +559,30 @@ export class ChatPage implements OnDestroy {
     const id = this.conversationId();
     const text = this.draft().trim();
     const attachments = this.pendingAttachments();
+    const editId = this.editingMessageId();
     if (!id || this.sending()) return;
+    if (editId) {
+      if (!text) return;
+      this.chatSocket.sendTyping(id, false);
+      this.sending.set(true);
+      this.chatSocket.editMessage(id, editId, text).subscribe({
+        next: (m) => {
+          this.editingMessageId.set(null);
+          this.draft.set('');
+          this.messages.update((list) =>
+            list.map((msg) => (msg.id === m.id ? { ...msg, content: m.content, attachments: m.attachments } : msg)),
+          );
+          this.toastCtrl.create({ message: 'Сообщение изменено', duration: 1500, color: 'success' }).then((t) => t.present());
+        },
+        error: async (e) => {
+          const errMsg = (e as Error)?.message ?? 'Не удалось изменить сообщение';
+          const toast = await this.toastCtrl.create({ message: errMsg, duration: 2000, color: 'danger' });
+          await toast.present();
+        },
+        complete: () => this.sending.set(false),
+      });
+      return;
+    }
     if (!text && attachments.length === 0) return;
     if (this.typingTimeout) {
       clearTimeout(this.typingTimeout);

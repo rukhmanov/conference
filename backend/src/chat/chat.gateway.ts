@@ -250,6 +250,45 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('message:edit')
+  async handleMessageEdit(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; messageId?: string; content?: string },
+  ): Promise<{ message: ChatMessagePayload } | { error: string }> {
+    this.logger.log(`${B} ← message:edit${X} ${JSON.stringify({ ...payload, content: payload?.content ? '[...]' : '' })}`);
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    const messageId = payload?.messageId;
+    const content = payload?.content ?? '';
+    if (!userId) {
+      this.logger.log(`${R} → message:edit (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      this.logger.log(`${R} → message:edit (error)${X} {"error":"conversationId is required"}`);
+      return { error: 'conversationId is required' };
+    }
+    if (!messageId || typeof messageId !== 'string') {
+      this.logger.log(`${R} → message:edit (error)${X} {"error":"messageId is required"}`);
+      return { error: 'messageId is required' };
+    }
+    try {
+      const message = await this.messages.updateMessage(conversationId, userId, messageId, content);
+      const payloadOut: ChatMessagePayload = {
+        ...message,
+        createdAt: toIso(message.createdAt as Date),
+      };
+      const room = `conversation:${conversationId}`;
+      this.server.to(room).emit('message:updated', { conversationId, message: payloadOut });
+      this.logger.log(`${G} → message:edit${X} {"messageId":"${payloadOut.id}"}`);
+      return { message: payloadOut };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(`${R} → message:edit (error)${X} {"error":"${msg}"}`);
+      return { error: msg };
+    }
+  }
+
   @SubscribeMessage('message:delete')
   async handleMessageDelete(
     client: AuthenticatedSocket,
