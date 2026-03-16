@@ -45,6 +45,66 @@
   --color: var(--tg-text-primary);
 }
 
+.tg-search-panel {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--tg-divider);
+  background: var(--tg-list-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tg-search-input {
+  width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--tg-divider);
+  background: var(--tg-chat-bg);
+  color: var(--tg-text-primary);
+  font-size: 0.9rem;
+}
+
+.tg-search-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.tg-search-result {
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 6px 4px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+}
+
+.tg-search-result-text {
+  font-size: 0.9rem;
+  color: var(--tg-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tg-search-result-meta {
+  font-size: 0.75rem;
+  color: var(--tg-text-secondary);
+}
+
+.tg-search-spinner {
+  align-self: flex-start;
+}
+
 .tg-chat-main-wrap {
   flex: 1;
   min-height: 0;
@@ -90,6 +150,11 @@
   max-width: 75%;
   min-width: 0;
   align-items: flex-start;
+}
+
+.tg-msg-row.tg-msg-highlight .tg-bubble {
+  box-shadow: 0 0 0 2px var(--tg-accent);
+  position: relative;
 }
 
 .tg-msg-row.tg-msg-out {
@@ -313,6 +378,29 @@
   flex-shrink: 0;
   font-size: 1.25rem;
   color: var(--tg-accent);
+}
+
+.tg-scroll-bottom-btn {
+  position: fixed;
+  right: 16px;
+  bottom: 80px;
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  border: none;
+  background: var(--tg-accent, var(--ion-color-primary, #3880ff));
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  z-index: 20;
+}
+
+.tg-scroll-bottom-btn:hover {
+  filter: brightness(1.05);
 }
 
 .tg-reply-preview-text {

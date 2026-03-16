@@ -8,7 +8,7 @@
       <ion-button fill="clear" (click)="startVideo()" aria-label="Видеоконференция">
         <ion-icon name="videocam-outline"></ion-icon>
       </ion-button>
-      <ion-button fill="clear" aria-label="Поиск">
+      <ion-button fill="clear" aria-label="Поиск" (click)="toggleSearch()">
         <ion-icon name="search-outline"></ion-icon>
       </ion-button>
       <ion-button id="chat-more-btn" fill="clear" aria-label="Ещё">
@@ -53,6 +53,37 @@
     </ion-buttons>
   </header>
 
+  @if (searchOpen()) {
+    <div class="tg-search-panel">
+      <input
+        type="text"
+        class="tg-search-input"
+        placeholder="Поиск по сообщениям"
+        [value]="searchQuery()"
+        (input)="onSearchInput($any($event.target).value)"
+      />
+      @if (searchLoading()) {
+        <ion-spinner class="tg-search-spinner"></ion-spinner>
+      }
+      @if (!searchLoading() && searchResults().length) {
+        <ul class="tg-search-results">
+          @for (r of searchResults(); track r.id) {
+            <li>
+              <button
+                type="button"
+                class="tg-search-result"
+                (click)="jumpToSearchResult(r)"
+              >
+                <div class="tg-search-result-text">{{ r.content }}</div>
+                <div class="tg-search-result-meta">{{ formatTime(r.createdAt) }}</div>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </div>
+  }
+
   <div class="tg-chat-main-wrap" [class.tg-context-open]="messageContextMessageId()">
   <main class="tg-chat-main" #scrollContainer [class.tg-context-open]="messageContextMessageId()">
     @if (loading()) {
@@ -69,6 +100,7 @@
             [class.tg-msg-in]="!isMyMessage(m)"
             [class.tg-msg-context-active]="messageContextMessageId() === m.id"
             [class.tg-msg-selected]="selectionMode() && selectedMessageIds().has(m.id)"
+            [class.tg-msg-highlight]="highlightedMessageId() === m.id"
             (mousedown)="onMessagePointerDown($event, m)"
             (mouseup)="onMessagePointerUp()"
             (mouseleave)="onMessagePointerUp()"
@@ -264,6 +296,16 @@
       <ion-icon [name]="editingMessageId() ? 'checkmark-outline' : 'send-outline'"></ion-icon>
     </ion-button>
   </footer>
+  @if (showScrollToBottomButton()) {
+    <button
+      type="button"
+      class="tg-scroll-bottom-btn"
+      (click)="onScrollToBottomClick()"
+      aria-label="Вниз к последним сообщениям"
+    >
+      ↓
+    </button>
+  }
 </div>
 
 <!-- Модал: добавить участника в группу из друзей -->

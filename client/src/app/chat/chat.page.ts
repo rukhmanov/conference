@@ -45,7 +45,7 @@ import {
   arrowUndoOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
-import { ChatSocketService } from '../services/chat-socket.service';
+import { ChatSocketService, type SearchResult } from '../services/chat-socket.service';
 import { MediaService } from '../services/media.service';
 import type { ChatMessageAttachment } from '../services/chat-socket.service';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
@@ -156,6 +156,24 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   typingUserIds = signal<Set<string>>(new Set());
 
   messages = signal<ChatMessage[]>([]);
+  /** Есть ли ещё более старые сообщения наверху. */
+  hasMoreHistory = signal(true);
+  /** Сейчас идёт догрузка старой истории. */
+  loadingHistory = signal(false);
+  /** ID самого старого загруженного сообщения (для cursor before). */
+  private oldestMessageId: string | null = null;
+  /** Флаг: находимся ли сейчас у самого низа. */
+  isAtBottom = signal(true);
+  /** Показывать ли кнопку "вниз к последним сообщениям". */
+  showScrollToBottomButton = signal(false);
+
+  // Поиск по сообщениям
+  searchOpen = signal(false);
+  searchQuery = signal('');
+  searchResults = signal<SearchResult[]>([]);
+  searchLoading = signal(false);
+  highlightedMessageId = signal<string | null>(null);
+  private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Долгое нажатие: id сообщения, для которого открыто контекстное меню (остальной чат затемнён). */
   messageContextMessageId = signal<string | null>(null);
@@ -257,7 +275,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => {
       if (msg.conversationId !== this.conversationId()) return;
+      const wasNearBottom = this.isNearBottom();
       this.messages.update((list) => [...list, msg]);
+      if (wasNearBottom) {
+        setTimeout(() => this.scrollToBottom(), 0);
+      }
     });
 
     this.chatSocket.typing$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, userId, isTyping }) => {
@@ -300,11 +322,6 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         ),
       );
     });
-
-    effect(() => {
-      this.messages();
-      setTimeout(() => this.scrollToBottom(), 0);
-    });
   }
 
   ngAfterViewInit(): void {
@@ -314,6 +331,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     el.addEventListener('touchmove', this.swipeBoundTouchMove, { capture: true, passive: false });
     el.addEventListener('touchend', this.swipeBoundTouchEnd, { capture: true });
     el.addEventListener('touchcancel', this.swipeBoundTouchEnd, { capture: true });
+    el.addEventListener('scroll', () => this.onScroll());
   }
 
   private onSwipeTouchStart(e: TouchEvent): void {
@@ -352,6 +370,149 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       const msg = this.messages().find((m) => m.id === id);
       if (msg) this.setReplyTo(msg);
     }
+  }
+
+  private onScroll(): void {
+    const el = this.scrollContainerRef?.nativeElement;
+    if (!el) return;
+    const nearTopThreshold = 150;
+    if (el.scrollTop < nearTopThreshold) {
+      this.loadOlderMessages();
+    }
+
+    const atBottom = this.isNearBottom();
+    this.isAtBottom.set(atBottom);
+    this.showScrollToBottomButton.set(!atBottom);
+  }
+
+  private loadOlderMessages(): void {
+    const convoId = this.conversationId();
+    if (!convoId || this.loadingHistory() || !this.hasMoreHistory() || !this.oldestMessageId) return;
+
+    this.loadingHistory.set(true);
+    const prevScrollHeight = this.scrollContainerRef?.nativeElement?.scrollHeight ?? 0;
+
+    this.chatSocket
+      .listMessages(convoId, { before: this.oldestMessageId, limit: 50 })
+      .subscribe({
+        next: (rows) => {
+          const olderDesc = rows ?? [];
+          if (!olderDesc.length) {
+            this.hasMoreHistory.set(false);
+            return;
+          }
+          const olderAsc = olderDesc.slice().reverse();
+          this.messages.update((list) => [...olderAsc, ...list]);
+          this.oldestMessageId = olderAsc[0].id;
+          if (olderDesc.length < 50) {
+            this.hasMoreHistory.set(false);
+          }
+        },
+        error: () => {
+          // при ошибке просто перестаём пытаться догружать
+        },
+        complete: () => {
+          this.loadingHistory.set(false);
+          const el = this.scrollContainerRef?.nativeElement;
+          if (el) {
+            const newScrollHeight = el.scrollHeight;
+            const diff = newScrollHeight - prevScrollHeight;
+            el.scrollTop = el.scrollTop + diff;
+          }
+        },
+      });
+  }
+
+  private isNearBottom(threshold = 120): boolean {
+    const el = this.scrollContainerRef?.nativeElement;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < threshold;
+  }
+
+  onScrollToBottomClick(): void {
+    this.scrollToBottom();
+  }
+
+  toggleSearch(): void {
+    const next = !this.searchOpen();
+    this.searchOpen.set(next);
+    if (!next) {
+      this.searchQuery.set('');
+      this.searchResults.set([]);
+      this.searchLoading.set(false);
+      this.highlightedMessageId.set(null);
+      if (this.searchDebounceTimer) {
+        clearTimeout(this.searchDebounceTimer);
+        this.searchDebounceTimer = null;
+      }
+    }
+  }
+
+  onSearchInput(value: string): void {
+    this.searchQuery.set(value);
+    const q = value.trim();
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = null;
+    }
+    if (!q) {
+      this.searchResults.set([]);
+      this.searchLoading.set(false);
+      return;
+    }
+    const convoId = this.conversationId();
+    if (!convoId) return;
+    this.searchDebounceTimer = setTimeout(() => {
+      this.searchLoading.set(true);
+      this.chatSocket.searchMessages(convoId, q, 20).subscribe({
+        next: (rows) => this.searchResults.set(rows ?? []),
+        error: () => this.searchResults.set([]),
+        complete: () => this.searchLoading.set(false),
+      });
+    }, 300);
+  }
+
+  jumpToSearchResult(result: SearchResult): void {
+    const convoId = this.conversationId();
+    if (!convoId) return;
+    this.searchOpen.set(false);
+    this.searchLoading.set(false);
+    this.searchResults.set([]);
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = null;
+    }
+
+    this.chatSocket
+      .getMessagesAround(convoId, result.id, { before: 25, after: 25 })
+      .subscribe({
+        next: (res) => {
+          const list: ChatMessage[] = [...res.before, res.anchor, ...res.after];
+          this.messages.set(list);
+          this.oldestMessageId = list.length ? list[0].id : null;
+          this.hasMoreHistory.set(true);
+          this.highlightedMessageId.set(res.anchor.id);
+          setTimeout(() => {
+            this.scrollToMessage(res.anchor.id);
+            setTimeout(() => {
+              if (this.highlightedMessageId() === res.anchor.id) {
+                this.highlightedMessageId.set(null);
+              }
+            }, 2000);
+          }, 0);
+        },
+        error: () => {},
+      });
+  }
+
+  private scrollToMessage(messageId: string): void {
+    const container = this.scrollContainerRef?.nativeElement;
+    if (!container) return;
+    const el = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
+    if (!el) return;
+    const offsetTop = el.offsetTop;
+    const padding = 80;
+    container.scrollTop = Math.max(offsetTop - padding, 0);
   }
 
   private scrollToBottom(): void {
@@ -418,10 +579,19 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       error: () => {},
     });
     this.chatSocket.listMessages(id, { limit: 50 }).subscribe({
-      next: (rows) => this.messages.set((rows ?? []).slice().reverse()),
-      error: () => this.messages.set([]),
+      next: (rows) => {
+        const list = (rows ?? []).slice().reverse();
+        this.messages.set(list);
+        this.oldestMessageId = list.length ? list[0].id : null;
+        this.hasMoreHistory.set((rows ?? []).length === 50);
+      },
+      error: () => {
+        this.messages.set([]);
+        this.hasMoreHistory.set(false);
+      },
       complete: () => {
         this.loading.set(false);
+        setTimeout(() => this.scrollToBottom(), 0);
         this.chatSocket.markAsRead(id).subscribe({ error: () => {} });
       },
     });

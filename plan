@@ -1,0 +1,166 @@
+Задача: чат как в Telegram — скролл, подгрузка истории и поиск по сообщениям
+
+Легенда:
+- [ ] не сделано
+- [x] сделано
+
+========================================
+1. Анализ текущей реализации
+========================================
+[x] 1.1. Найти фронтовой экран чата (`ChatPage`) и изучить текущую логику загрузки сообщений.
+[x] 1.2. Проверить сервис сокета (`ChatSocketService`) — какие события уже есть для сообщений.
+[x] 1.3. Проверить backend (`MessageService`, `ChatGateway`) — как сейчас загружается история (`listMessages`).
+[x] 1.4. Зафиксировать, что сейчас используется cursor-подход `beforeId + limit`, а не page/limit, и опираться на него.
+
+========================================
+2. Минимум: бесконечный скролл вверх (история)
+========================================
+[x] 2.1. FRONT: добавить в `ChatPage` состояние:
+     - `hasMoreHistory: signal<boolean>`
+     - `loadingHistory: signal<boolean>`
+     - `oldestMessageId: string | null` (private поле)
+[x] 2.2. FRONT: изменить первичную загрузку сообщений (`load()`):
+     - после `listMessages(... limit: 50)` сохранять:
+       - `messages` в хронологическом порядке (`rows.reverse()`),
+       - `oldestMessageId = первый.id`,
+       - `hasMoreHistory = rows.length === limit`.
+[x] 2.3. FRONT: убрать глобальный `effect`, который каждый раз после `messages()` скроллит в низ, чтобы он не мешал подгрузке истории.
+[x] 2.4. FRONT: добавить "умный" автоскролл только для входящих сообщений:
+     - в подписке на `chatSocket.message$` определять `wasNearBottom`,
+     - обновлять `messages`,
+     - если `wasNearBottom` — вызвать `scrollToBottom()`.
+[x] 2.5. FRONT: после первичной загрузки (`load()`) один раз явно вызвать `scrollToBottom()` (через `setTimeout`), чтобы стартовать внизу.
+[x] 2.6. FRONT: добавить обработчик скролла:
+     - в `ngAfterViewInit()` подписаться на `scroll` у `scrollContainer`,
+     - реализовать `onScroll()`, который при `scrollTop < threshold` вызывает `loadOlderMessages()`.
+[x] 2.7. FRONT: реализовать `loadOlderMessages()`:
+     - проверять флаги: есть ли `conversationId`, `oldestMessageId`, не идёт ли уже загрузка, `hasMoreHistory`,
+     - сохранять старый `scrollHeight`,
+     - вызывать `chatSocket.listMessages(convoId, { before: oldestMessageId, limit })`,
+     - по ответу:
+       - если пусто — `hasMoreHistory = false`,
+       - иначе добавить сообщения "сверху" (`messages = olderAsc.concat(current)`),
+       - обновить `oldestMessageId`,
+       - если вернулось меньше `limit` — `hasMoreHistory = false`,
+     - после обновления восстановить скролл (`scrollTop += newScrollHeight - oldScrollHeight`).
+[ ] 2.8. FRONT: при скролле вниз сохранить текущее поведение (пока без дополнительной подгрузки снизу).
+
+========================================
+3. Кнопка "Вниз к последним сообщениям"
+========================================
+[x] 3.1. FRONT: добавить состояние:
+     - `isAtBottom: signal<boolean>`
+     - `showScrollToBottomButton: signal<boolean>`
+[x] 3.2. FRONT: в `onScroll()` вычислять:
+     - `isAtBottom = (scrollHeight - scrollTop - clientHeight < smallThreshold)`,
+     - `showScrollToBottomButton = !isAtBottom`.
+[x] 3.3. FRONT: в `chat.page.html` добавить фиксированную кнопку (например, `ion-button` или `ion-fab`) внизу справа, видимую при `showScrollToBottomButton()`.
+[x] 3.4. FRONT: реализовать `onScrollToBottomClick()`:
+     - вызвать `scrollToBottom()`,
+     - при желании дополнительно запросить последние сообщения (если мы далеко ушли от "хвоста").
+[ ] 3.5. FRONT: убедиться, что при получении нового сообщения и нахождении пользователя "внизу" авто‑скролл не ломает поведение кнопки.
+
+========================================
+4. Backend: поиск по сообщениям
+========================================
+[x] 4.1. BACK: в `MessageService` добавить метод `searchMessages`:
+     - параметры: `{ conversationId, userId, query, limit? }`,
+     - проверка участника через `ensureParticipant`,
+     - `content ILIKE :q` + сортировка по `createdAt ASC, id ASC`,
+     - ограничение `limit` (например, до 50),
+     - возврат DTO (id, conversationId, senderId, content, createdAt).
+[x] 4.2. BACK: в `MessageService` добавить метод `listMessagesAround`:
+     - параметры: `{ conversationId, userId, messageId, beforeLimit?, afterLimit? }`,
+     - найти центральное сообщение,
+     - отдельные запросы "до" и "после" с сортировкой и лимитом,
+     - вернуть `{ anchor, before, after }`.
+[x] 4.3. BACK: в `ChatGateway` добавить @SubscribeMessage('conversation:search'):
+     - получить `userId`, `conversationId`, `query`,
+     - вызвать `messages.searchMessages`,
+     - вернуть `{ results: [...] }`, приведя `createdAt` к ISO.
+[x] 4.4. BACK: в `ChatGateway` добавить @SubscribeMessage('conversation:messagesAround'):
+     - получить `userId`, `conversationId`, `messageId`, лимиты,
+     - вызвать `messages.listMessagesAround`,
+     - вернуть `{ anchor, before, after }` с ISO‑датами.
+[ ] 4.5. BACK: прогнать lint/тесты backend, убедиться, что типы и импорты корректны.
+
+========================================
+5. Front: методы поиска в ChatSocketService
+========================================
+[x] 5.1. FRONT: в `ChatSocketService` добавить интерфейс `SearchResult` (id, conversationId, senderId, content, createdAt).
+[x] 5.2. FRONT: добавить метод `searchMessages(conversationId, query, limit?)`:
+     - вызывать сокет‑событие `conversation:search`,
+     - оборачивать ответ в `Observable<SearchResult[]>`.
+[x] 5.3. FRONT: добавить метод `getMessagesAround(conversationId, messageId, { before?, after? })`:
+     - вызывать `conversation:messagesAround`,
+     - возвращать `{ before, anchor, after }` как `Observable`.
+
+========================================
+6. Front: UI и логика поиска в ChatPage
+========================================
+[x] 6.1. FRONT: в `ChatPage` добавить состояние:
+     - `searchOpen: signal<boolean>`
+     - `searchQuery: signal<string>`
+     - `searchResults: signal<SearchResult[]>`
+     - `searchLoading: signal<boolean>`
+     - `highlightedMessageId: signal<string | null>`
+[x] 6.2. FRONT: в `chat.page.html`:
+     - повесить на кнопку поиска `(click)="toggleSearch()"`,
+     - добавить панель поиска над списком сообщений:
+       - поле ввода,
+       - спиннер при `searchLoading()`,
+       - список результатов с кликабельными элементами.
+[x] 6.3. FRONT: реализовать методы:
+     - `toggleSearch()` — открыть/закрыть панель, сбросить состояние при закрытии,
+     - `onSearchInput(value: string)` — с debounce (через `setTimeout` или RxJS) дергать `chatSocket.searchMessages`.
+[x] 6.4. FRONT: реализовать `jumpToSearchResult(result: SearchResult)`:
+     - закрыть панель поиска,
+     - вызвать `chatSocket.getMessagesAround(conversationId, result.id, { before: 25, after: 25 })`,
+     - заменить `messages` на `before + anchor + after`,
+     - обновить `oldestMessageId` по первому сообщению,
+     - сбросить/обновить `hasMoreHistory` (по факту ответа),
+     - установить `highlightedMessageId` = id найденного сообщения,
+     - после рендера прокрутить к нему (`scrollToMessage`).
+[x] 6.5. FRONT: добавить в шаблон сообщений класс подсветки:
+     - `[class.tg-msg-highlight]="highlightedMessageId() === m.id"`,
+     - в SCSS добавить заметный фон/рамку для найденного сообщения.
+[x] 6.6. FRONT: реализовать `scrollToMessage(messageId: string)`:
+     - найти `.tg-msg-row[data-message-id="..."]` внутри `scrollContainer`,
+     - выставить `scrollTop` так, чтобы сообщение оказалось в зоне видимости (например, чуть выше центра).
+[x] 6.7. FRONT: добавить авто‑сброс подсветки:
+     - через `setTimeout` (2–3 секунды) или по следующему скроллу сбрасывать `highlightedMessageId`.
+
+========================================
+7. Подгрузка соседних блоков вокруг найденного сообщения
+========================================
+[ ] 7.1. FRONT: переиспользовать уже существующую логику `loadOlderMessages()` для догрузки истории "выше" от найденного места.
+[ ] 7.2. FRONT: при скролле вниз от найденного места (если реализуешь "низовую" подгрузку) — по аналогии догружать более новые сообщения.
+[ ] 7.3. FRONT: убедиться, что переход из поиска к сообщению и последующий скролл вверх/вниз ведут себя предсказуемо.
+
+========================================
+8. (Опционально) URL‑параметры для точки входа
+========================================
+[ ] 8.1. FRONT/BACK: продумать, нужно ли поддержать вход в чат по `?messageId=...`.
+[ ] 8.2. FRONT: если да — при инициализации `ChatPage`:
+     - проверять query‑параметр `messageId`,
+     - при его наличии вызывать `getMessagesAround` вместо обычного `listMessages`.
+[ ] 8.3. FRONT: после успешной загрузки по `messageId` — подсветить и проскроллить к сообщению, как при переходе из поиска.
+
+========================================
+9. Тест‑кейсы и регрессии
+========================================
+[ ] 9.1. Проверить: первый вход в чат → сразу оказываемся внизу с последними сообщениями.
+[ ] 9.2. Проверить: скролл вверх несколько раз → история подгружается корректно, скролл не “прыгает”.
+[ ] 9.3. Проверить: получение нового сообщения, когда пользователь внизу → чат аккуратно скроллится вниз.
+[ ] 9.4. Проверить: получение нового сообщения, когда пользователь листает старую историю → позиция не меняется, появляется кнопка “вниз”.
+[ ] 9.5. Проверить: поиск по тексту → выпадающий список результатов, клик по результату переносит к нужному сообщению, оно подсвечивается.
+[ ] 9.6. Проверить: из найденного места можно скроллить вверх/вниз, история продолжает подгружаться как обычно.
+[ ] 9.7. Проверить: крайние случаи (нет сообщений, одно сообщение, очень длинный чат).
+[ ] 9.8. Проверить: работа на мобильном (особенно свайпы и скролл).
+
+========================================
+10. Рефакторинг/улучшения (после рабочей версии)
+========================================
+[ ] 10.1. Ограничить количество одновременно загруженных блоков истории (обрезать самые дальние сверху/снизу).
+[ ] 10.2. Вынести логику работы со списком сообщений и историей в отдельный сервис/класс (например, `ChatHistoryStore`), чтобы разгрузить `ChatPage`.
+[ ] 10.3. При необходимости перейти с cursor‑подхода на строгое page/limit (если захочется именно “страниц” в терминах UI).

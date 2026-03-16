@@ -105,6 +105,100 @@ export class MessageService {
     return out;
   }
 
+  async searchMessages(params: {
+    conversationId: string;
+    userId: string;
+    query: string;
+    limit?: number;
+  }): Promise<
+    {
+      id: string;
+      conversationId: string;
+      senderId: string;
+      content: string;
+      createdAt: Date;
+    }[]
+  > {
+    const { conversationId, userId, query } = params;
+    await this.ensureParticipant(conversationId, userId);
+    const term = query.trim();
+    if (!term) return [];
+
+    const qb = this.msgRepo
+      .createQueryBuilder('m')
+      .where('m.conversationId = :conversationId', { conversationId })
+      .andWhere('m.content ILIKE :q', { q: `%${term}%` })
+      .orderBy('m.createdAt', 'ASC')
+      .addOrderBy('m.id', 'ASC')
+      .take(Math.max(1, Math.min(50, params.limit ?? 20)));
+
+    const rows = await qb.getMany();
+    return rows.map((m) => ({
+      id: m.id,
+      conversationId: m.conversationId,
+      senderId: m.senderId,
+      content: m.content,
+      createdAt: m.createdAt,
+    }));
+  }
+
+  async listMessagesAround(params: {
+    conversationId: string;
+    userId: string;
+    messageId: string;
+    beforeLimit?: number;
+    afterLimit?: number;
+  }): Promise<{
+    anchor: Message;
+    before: Message[];
+    after: Message[];
+  }> {
+    const { conversationId, userId, messageId } = params;
+    await this.ensureParticipant(conversationId, userId);
+
+    const center = await this.msgRepo.findOne({ where: { id: messageId, conversationId } });
+    if (!center) throw new NotFoundException('Message not found');
+
+    const beforeQb = this.msgRepo
+      .createQueryBuilder('m')
+      .where('m.conversationId = :conversationId', { conversationId })
+      .andWhere(
+        new Brackets((w) => {
+          w.where('m.createdAt < :cAt', { cAt: center.createdAt }).orWhere(
+            'm.createdAt = :cAt AND m.id < :cId',
+            { cAt: center.createdAt, cId: center.id },
+          );
+        }),
+      )
+      .orderBy('m.createdAt', 'DESC')
+      .addOrderBy('m.id', 'DESC')
+      .take(Math.max(0, Math.min(100, params.beforeLimit ?? 25)));
+
+    const afterQb = this.msgRepo
+      .createQueryBuilder('m')
+      .where('m.conversationId = :conversationId', { conversationId })
+      .andWhere(
+        new Brackets((w) => {
+          w.where('m.createdAt > :cAt', { cAt: center.createdAt }).orWhere(
+            'm.createdAt = :cAt AND m.id > :cId',
+            { cAt: center.createdAt, cId: center.id },
+          );
+        }),
+      )
+      .orderBy('m.createdAt', 'ASC')
+      .addOrderBy('m.id', 'ASC')
+      .take(Math.max(0, Math.min(100, params.afterLimit ?? 25)));
+
+    const [beforeRowsDesc, afterRows] = await Promise.all([beforeQb.getMany(), afterQb.getMany()]);
+    const beforeRows = beforeRowsDesc.slice().reverse();
+
+    return {
+      anchor: center,
+      before: beforeRows,
+      after: afterRows,
+    };
+  }
+
   async sendMessage(
     conversationId: string,
     userId: string,

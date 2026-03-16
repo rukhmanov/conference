@@ -28,6 +28,14 @@ export interface IncomingChatMessage {
   replyTo?: ReplyToSnapshot;
 }
 
+export interface SearchResult {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface TypingPayload {
   userId: string;
   isTyping: boolean;
@@ -221,6 +229,73 @@ export class ChatSocketService implements OnDestroy {
           } else {
             logReceived('conversation:messages', ack);
             subscriber.next(ack.messages ?? []);
+          }
+          subscriber.complete();
+        },
+      );
+    });
+  }
+
+  searchMessages(
+    conversationId: string,
+    query: string,
+    limit = 20,
+  ): Observable<SearchResult[]> {
+    return new Observable((subscriber) => {
+      if (!this.socket?.connected) {
+        subscriber.error(new Error('Нет соединения'));
+        return;
+      }
+      const payload = { conversationId, query, limit };
+      logSent('conversation:search', payload);
+      this.socket.emit(
+        'conversation:search',
+        payload,
+        (ack: { error?: string; results?: SearchResult[] }) => {
+          if (ack?.error) {
+            logReceivedError('conversation:search', ack);
+            subscriber.error(new Error(ack.error));
+          } else {
+            logReceived('conversation:search', ack);
+            subscriber.next(ack.results ?? []);
+          }
+          subscriber.complete();
+        },
+      );
+    });
+  }
+
+  getMessagesAround(
+    conversationId: string,
+    messageId: string,
+    opts?: { before?: number; after?: number },
+  ): Observable<{ before: IncomingChatMessage[]; anchor: IncomingChatMessage; after: IncomingChatMessage[] }> {
+    return new Observable((subscriber) => {
+      if (!this.socket?.connected) {
+        subscriber.error(new Error('Нет соединения'));
+        return;
+      }
+      const payload = { conversationId, messageId, before: opts?.before, after: opts?.after };
+      logSent('conversation:messagesAround', payload);
+      this.socket.emit(
+        'conversation:messagesAround',
+        payload,
+        (ack: {
+          error?: string;
+          before?: IncomingChatMessage[];
+          anchor?: IncomingChatMessage;
+          after?: IncomingChatMessage[];
+        }) => {
+          if (ack?.error) {
+            logReceivedError('conversation:messagesAround', ack);
+            subscriber.error(new Error(ack.error));
+          } else {
+            logReceived('conversation:messagesAround', ack);
+            subscriber.next({
+              before: ack.before ?? [],
+              anchor: ack.anchor as IncomingChatMessage,
+              after: ack.after ?? [],
+            });
           }
           subscriber.complete();
         },

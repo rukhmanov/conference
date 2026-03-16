@@ -209,6 +209,114 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('conversation:search')
+  async handleConversationSearch(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; query?: string; limit?: number },
+  ): Promise<{ results: ChatMessagePayload[] } | { error: string }> {
+    this.logger.log(`${B} ← conversation:search${X} ${JSON.stringify(payload ?? {})}`);
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    const query = payload?.query ?? '';
+    if (!userId) {
+      this.logger.log(`${R} → conversation:search (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      this.logger.log(
+        `${R} → conversation:search (error)${X} {"error":"conversationId is required"}`,
+      );
+      return { error: 'conversationId is required' };
+    }
+    try {
+      const results = await this.messages.searchMessages({
+        conversationId,
+        userId,
+        query,
+        limit: payload?.limit,
+      });
+      const mapped = results.map<ChatMessagePayload>((m) => ({
+        id: m.id,
+        conversationId: m.conversationId,
+        senderId: m.senderId,
+        content: m.content,
+        attachments: [],
+        createdAt: toIso(m.createdAt as Date),
+      }));
+      this.logger.log(
+        `${G} → conversation:search${X} {"results":${mapped.length}}`,
+      );
+      return { results: mapped };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(
+        `${R} → conversation:search (error)${X} {"error":"${msg}"}`,
+      );
+      return { error: msg };
+    }
+  }
+
+  @SubscribeMessage('conversation:messagesAround')
+  async handleConversationMessagesAround(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; messageId?: string; before?: number; after?: number },
+  ): Promise<
+    | { anchor: ChatMessagePayload; before: ChatMessagePayload[]; after: ChatMessagePayload[] }
+    | { error: string }
+  > {
+    this.logger.log(`${B} ← conversation:messagesAround${X} ${JSON.stringify(payload ?? {})}`);
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    const messageId = payload?.messageId;
+    if (!userId) {
+      this.logger.log(`${R} → conversation:messagesAround (error)${X} {"error":"Unauthorized"}`);
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      this.logger.log(
+        `${R} → conversation:messagesAround (error)${X} {"error":"conversationId is required"}`,
+      );
+      return { error: 'conversationId is required' };
+    }
+    if (!messageId || typeof messageId !== 'string') {
+      this.logger.log(
+        `${R} → conversation:messagesAround (error)${X} {"error":"messageId is required"}`,
+      );
+      return { error: 'messageId is required' };
+    }
+    try {
+      const res = await this.messages.listMessagesAround({
+        conversationId,
+        userId,
+        messageId,
+        beforeLimit: payload?.before,
+        afterLimit: payload?.after,
+      });
+      const mapMsg = (m: any): ChatMessagePayload => ({
+        id: m.id,
+        conversationId: m.conversationId,
+        senderId: m.senderId,
+        content: m.content,
+        attachments: (m.attachments ?? []) as ChatMessageAttachment[],
+        createdAt: toIso(m.createdAt as Date),
+        replyToId: m.replyToId ?? null,
+      });
+      const anchor = mapMsg(res.anchor);
+      const before = res.before.map(mapMsg);
+      const after = res.after.map(mapMsg);
+      this.logger.log(
+        `${G} → conversation:messagesAround${X} {"before":${before.length},"after":${after.length}}`,
+      );
+      return { anchor, before, after };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(
+        `${R} → conversation:messagesAround (error)${X} {"error":"${msg}"}`,
+      );
+      return { error: msg };
+    }
+  }
+
   @SubscribeMessage('message:send')
   async handleMessageSend(
     client: AuthenticatedSocket,
