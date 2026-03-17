@@ -43,8 +43,8 @@ import {
   createOutline,
   checkmarkOutline,
   arrowUndoOutline,
-  playOutline,
-  pauseOutline,
+  play,
+  pause,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService, type SearchResult } from '../services/chat-socket.service';
@@ -209,7 +209,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   // Voice playback
   private voiceAudio: HTMLAudioElement | null = null;
-  private voicePlayingMessageId = signal<string | null>(null);
+  /** Текущее выбранное голосовое (может быть на паузе). */
+  private voiceActiveMessageId = signal<string | null>(null);
   private voiceTimeMs = signal(0);
   private voiceRaf: number | null = null;
   private voiceBarsCache = new Map<string, number[]>();
@@ -290,8 +291,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       createOutline,
       checkmarkOutline,
       arrowUndoOutline,
-      playOutline,
-      pauseOutline,
+      play,
+      pause,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -1180,30 +1181,40 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   toggleVoice(att: ChatMessageAttachment, m: ChatMessage): void {
     if (att.type !== 'voice') return;
     const id = m.id;
-    if (this.voicePlayingMessageId() === id) {
-      this.stopVoicePlayback();
+    const a = this.voiceAudio;
+    if (this.voiceActiveMessageId() === id && a) {
+      // pause/resume on same message
+      if (a.paused) {
+        void a.play().catch(() => {});
+      } else {
+        a.pause();
+      }
       return;
     }
+    // switch to another message
     this.startVoicePlayback(id, this.getMediaUrl(att));
   }
 
   isVoicePlaying(messageId: string): boolean {
-    return this.voicePlayingMessageId() === messageId;
+    const a = this.voiceAudio;
+    return this.voiceActiveMessageId() === messageId && !!a && !a.paused;
   }
 
   voicePlayedBars(messageId: string, durationMs: number | undefined, totalBars: number): number {
-    if (this.voicePlayingMessageId() !== messageId || totalBars <= 0) return 0;
+    if (this.voiceActiveMessageId() !== messageId || totalBars <= 0) return 0;
     const a = this.voiceAudio;
-    let pct = 0;
-    // Если знаем длительность от сервера — используем её (надёжнее, чем duration в браузере).
-    if (durationMs && durationMs > 0) {
-      pct = Math.max(0, Math.min(1, this.voiceTimeMs() / durationMs));
-    } else if (a && Number.isFinite(a.duration) && a.duration > 0) {
-      pct = Math.max(0, Math.min(1, a.currentTime / a.duration));
-    } else {
-      return 0;
+    // Для прогресса стараемся использовать "реальную" длительность аудио из metadata,
+    // но не больше durationMs, которую мы знаем из записи/сервера (она может быть чуть завышена).
+    let denomMs = durationMs && durationMs > 0 ? durationMs : 0;
+    if (a && Number.isFinite(a.duration) && a.duration > 0) {
+      const metaMs = Math.floor(a.duration * 1000);
+      denomMs = denomMs > 0 ? Math.min(denomMs, metaMs) : metaMs;
     }
-    return Math.max(0, Math.min(totalBars, Math.round(pct * totalBars)));
+    if (!denomMs || denomMs <= 0) return 0;
+
+    const pct = Math.max(0, Math.min(1, this.voiceTimeMs() / denomMs));
+    // Для коротких сообщений лучше ceil: чтобы последние палочки успевали "докраситься" до окончания.
+    return Math.max(0, Math.min(totalBars, Math.ceil(pct * totalBars)));
   }
 
   getVoiceBars(messageId: string): number[] {
@@ -1226,10 +1237,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   formatVoiceTime(messageId: string, durationMs?: number): string {
-    const playing = this.voicePlayingMessageId() === messageId;
-    const cur = playing ? Math.floor(this.voiceTimeMs() / 1000) : 0;
+    const active = this.voiceActiveMessageId() === messageId;
+    const cur = active ? Math.floor(this.voiceTimeMs() / 1000) : 0;
     const total = Math.max(0, Math.floor((durationMs ?? 0) / 1000));
-    const left = playing && total > 0 ? Math.max(0, total - cur) : total;
+    const left = active && total > 0 ? Math.max(0, total - cur) : total;
     const mm = String(Math.floor(left / 60)).padStart(1, '0');
     const ss = String(left % 60).padStart(2, '0');
     return `${mm}:${ss}`;
@@ -1241,25 +1252,31 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     audio.preload = 'metadata';
     (audio as any).playsInline = true;
     this.voiceAudio = audio;
-    this.voicePlayingMessageId.set(messageId);
+    this.voiceActiveMessageId.set(messageId);
     this.voiceTimeMs.set(0);
 
     audio.addEventListener('ended', () => this.stopVoicePlayback(), { once: true });
     audio.addEventListener('pause', () => {
-      if (this.voicePlayingMessageId() === messageId && audio.currentTime > 0 && audio.currentTime < (audio.duration || 1e9)) {
-        // pause by user, keep state
-      }
+      // Останавливаем RAF, но сохраняем activeMessageId и текущий timeMs
+      if (this.voiceRaf != null) cancelAnimationFrame(this.voiceRaf);
+      this.voiceRaf = null;
+      this.voiceTimeMs.set(Math.floor(audio.currentTime * 1000));
+    });
+    audio.addEventListener('play', () => {
+      // Возобновляем обновление времени
+      if (this.voiceRaf != null) cancelAnimationFrame(this.voiceRaf);
+      const tick = () => {
+        if (this.voiceAudio !== audio) return;
+        this.voiceTimeMs.set(Math.floor(audio.currentTime * 1000));
+        this.voiceRaf = requestAnimationFrame(tick);
+      };
+      this.voiceRaf = requestAnimationFrame(tick);
     });
     void audio.play().catch(() => {
       this.stopVoicePlayback();
     });
 
-    const tick = () => {
-      if (this.voiceAudio !== audio) return;
-      this.voiceTimeMs.set(Math.floor(audio.currentTime * 1000));
-      this.voiceRaf = requestAnimationFrame(tick);
-    };
-    this.voiceRaf = requestAnimationFrame(tick);
+    // tick запустится через play listener
   }
 
   private stopVoicePlayback(): void {
@@ -1275,7 +1292,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         // ignore
       }
     }
-    this.voicePlayingMessageId.set(null);
+    this.voiceActiveMessageId.set(null);
     this.voiceTimeMs.set(0);
   }
 

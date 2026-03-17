@@ -158,7 +158,7 @@
                     @if (att.type === 'voice') {
                       <div class="tg-voice-bubble">
                         <button type="button" class="tg-voice-play" (click)="toggleVoice(att, m)" aria-label="Проиграть">
-                          <ion-icon [name]="isVoicePlaying(m.id) ? 'pause-outline' : 'play-outline'"></ion-icon>
+                          <ion-icon [name]="isVoicePlaying(m.id) ? 'pause' : 'play'"></ion-icon>
                         </button>
                         <div class="tg-voice-wave" (click)="toggleVoice(att, m)">
                           @for (h of getVoiceBars(m.id); track $index; let i = $index) {
@@ -301,17 +301,21 @@
     @if (voiceRecording()) {
       <div class="tg-voice-rec">
         <div class="tg-voice-rec-left">
-          <div class="tg-voice-dot" [style.opacity]="0.55 + voiceLevel() * 0.45"></div>
           <div class="tg-voice-time">{{ (voiceDurationMs() / 1000) | number:'1.0-0' }}s</div>
           <div class="tg-voice-hint" [class.tg-voice-hint-cancel]="voiceCancelling()">
             @if (voiceCancelling()) { Отпустите — отмена } @else { Удерживайте для записи; движение влево — отмена }
           </div>
         </div>
-        <div class="tg-voice-rec-actions">
-          <ion-button fill="clear" class="tg-footer-btn" (click)="onVoiceCancelClick()" aria-label="Отменить запись">
-            <ion-icon name="close-circle"></ion-icon>
-          </ion-button>
+        <div class="tg-voice-rec-mic">
+          <div
+            class="tg-voice-dot"
+            [class.tg-voice-dot-cancel]="voiceCancelling()"
+            [style.opacity]="0.55 + voiceLevel() * 0.45"
+          >
+            <ion-icon name="mic-outline"></ion-icon>
+          </div>
         </div>
+        <div class="tg-voice-rec-spacer"></div>
       </div>
     } @else {
       <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение" (click)="triggerAttach()" [disabled]="uploadingAttachment() || editingMessageId()">
