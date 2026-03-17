@@ -163,10 +163,10 @@
                     }
                     @if (att.type === 'voice') {
                       <div class="tg-voice-bubble">
-                        <button type="button" class="tg-voice-play" (click)="toggleVoice(att, m)" aria-label="Проиграть">
+                        <button type="button" class="tg-voice-play" (click)="!selectionMode() && toggleVoice(att, m)" aria-label="Проиграть">
                           <ion-icon [name]="isVoicePlaying(m.id) ? 'pause' : 'play'"></ion-icon>
                         </button>
-                        <div class="tg-voice-wave" (click)="toggleVoice(att, m)">
+                        <div class="tg-voice-wave" (click)="!selectionMode() && toggleVoice(att, m)">
                           @for (h of getVoiceBars(m.id); track $index; let i = $index) {
                             <span
                               class="tg-voice-bar"
@@ -290,14 +290,14 @@
     </div>
   }
   @if (replyToMessage(); as rep) {
-    <div class="tg-reply-preview">
+    <div class="tg-reply-preview" (click)="closeMessageContext()">
       <div class="tg-reply-preview-inner">
         <ion-icon name="arrow-undo-outline" class="tg-reply-preview-icon"></ion-icon>
         <div class="tg-reply-preview-text">
           <span class="tg-reply-preview-name">{{ isMyMessage(rep) ? 'Вы' : senderLabel(rep.senderId) }}</span>
-          <span class="tg-reply-preview-content">{{ rep.content || 'Медиа' }}</span>
+          <span class="tg-reply-preview-content" [title]="getReplyPreviewContent(rep)">{{ getReplyPreviewContent(rep) }}</span>
         </div>
-        <ion-button fill="clear" size="small" class="tg-reply-preview-cancel" (click)="cancelReply()" aria-label="Отменить ответ">
+        <ion-button fill="clear" size="small" class="tg-reply-preview-cancel" (click)="cancelReply(); $event.stopPropagation()" aria-label="Отменить ответ">
           <ion-icon name="close-circle"></ion-icon>
         </ion-button>
       </div>
@@ -335,15 +335,15 @@
           <app-emoji-popover (pick)="onEmojiPicked($event)"></app-emoji-popover>
         </ng-template>
       </ion-popover>
-      <input
-        type="text"
+      <textarea
         #draftInput
-        class="tg-input"
+        class="tg-input tg-input-textarea"
+        rows="1"
         [placeholder]="editingMessageId() ? 'Измените текст...' : 'Сообщение'"
         [value]="draft()"
-        (input)="draft.set($any($event.target).value); onDraftInput()"
+        (input)="onDraftInputEl($event)"
         (keydown.enter)="$event.preventDefault(); send()"
-      />
+      ></textarea>
       <ion-button
         fill="clear"
         class="tg-footer-btn"

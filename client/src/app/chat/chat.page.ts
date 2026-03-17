@@ -106,7 +106,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   @ViewChild('scrollContainer') private scrollContainerRef?: ElementRef<HTMLElement>;
   @ViewChild('addFriendPopover') private addFriendPopover?: IonPopover;
   @ViewChild('emojiPopover') private emojiPopover?: IonPopover;
-  @ViewChild('draftInput') private draftInputRef?: ElementRef<HTMLInputElement>;
+  @ViewChild('draftInput') private draftInputRef?: ElementRef<HTMLTextAreaElement>;
   private contentScrollEl: HTMLElement | null = null;
 
   /** Свайп влево для ответа: состояние жеста на контейнере прокрутки (capture phase). */
@@ -370,6 +370,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     void this.content?.getScrollElement().then((s) => (this.contentScrollEl = s));
 
+    setTimeout(() => this.resizeDraftHeight(), 0);
     // Загружаем после инициализации view, чтобы IonContent уже был доступен.
     this.load();
   }
@@ -575,13 +576,16 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       });
   }
 
-  private scrollToMessage(messageId: string): void {
+  /** Подскроллить к сообщению. Если меню открыто вверх (openUp), оставляем сверху место под меню. */
+  private scrollToMessage(messageId: string, openUp = false): void {
     const container = this.scrollContainerRef?.nativeElement;
     if (!container) return;
     const el = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
     if (!el) return;
     const offsetTop = el.offsetTop;
-    const padding = 80;
+    const containerRect = container.getBoundingClientRect();
+    const paddingFromViewport = openUp ? 240 : 80;
+    const padding = Math.max(paddingFromViewport - containerRect.top, 40);
     container.scrollTo({ top: Math.max(offsetTop - padding, 0), behavior: 'smooth' });
   }
 
@@ -745,6 +749,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private ignoreNextMessageClick = false;
   /** Открывать ли контекстное меню "вверх" (когда снизу мало места). */
   contextMenuOpenUp = signal(false);
+  private contextCloseOnDocumentClick = (e: Event) => this.closeContextIfClickOutside(e);
 
   onMessagePointerDown(event: Event, m: ChatMessage): void {
     if (this.selectionMode()) return;
@@ -755,9 +760,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.longPressMessageId = null;
       this.messageContextMessageId.set(m.id);
       // Решаем, открывать ли меню вверх или вниз, исходя из видимой области.
-      setTimeout(() => this.adjustContextMenuDirection(m.id), 0);
-      // Чуть подскроллим к сообщению, чтобы пузырь и меню были в зоне видимости.
-      setTimeout(() => this.scrollToMessage(m.id), 0);
+      setTimeout(() => {
+        this.adjustContextMenuDirection(m.id);
+        this.scrollToMessage(m.id, this.contextMenuOpenUp());
+      }, 0);
+      this.addContextCloseListener();
       this.ignoreNextMessageClick = true;
       setTimeout(() => { this.ignoreNextMessageClick = false; }, 300);
     }, 500);
@@ -772,8 +779,22 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   closeMessageContext(): void {
+    document.removeEventListener('click', this.contextCloseOnDocumentClick, true);
     this.messageContextMessageId.set(null);
     this.contextMenuOpenUp.set(false);
+  }
+
+  /** Закрыть контекстное меню при клике вне самого меню (в т.ч. под сообщением, в футере). */
+  private closeContextIfClickOutside(e: Event): void {
+    if (!this.messageContextMessageId()) return;
+    const target = e.target as Node;
+    const menu = document.querySelector('.tg-context-actions');
+    if (menu?.contains(target)) return;
+    this.closeMessageContext();
+  }
+
+  private addContextCloseListener(): void {
+    setTimeout(() => document.addEventListener('click', this.contextCloseOnDocumentClick, true), 0);
   }
 
   /** Правый клик по сообщению: открыть наше контекстное меню, заблокировать браузерное. */
@@ -785,7 +806,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     // На десктопе тоже подстраиваем направление и скролл, чтобы меню попадало в область видимости.
     setTimeout(() => {
       this.adjustContextMenuDirection(m.id);
-      this.scrollToMessage(m.id);
+      this.scrollToMessage(m.id, this.contextMenuOpenUp());
+      this.addContextCloseListener();
     }, 0);
   }
 
@@ -798,11 +820,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     const rect = row.getBoundingClientRect();
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-    // Высота футера + небольшой отступ безопасности.
-    const footerReserve = 56 + 16;
+    // Резерв снизу: футер, превью ответа, панель набора и отступ, чтобы меню не обрезалось.
+    const footerReserve = 180;
     const safeBottom = viewportHeight - footerReserve;
-    // Примерная высота меню (3–4 пункта).
-    const estimatedMenuHeight = 200;
+    const estimatedMenuHeight = 220;
 
     const willOverflowBottom = rect.bottom + estimatedMenuHeight > safeBottom;
     this.contextMenuOpenUp.set(willOverflowBottom);
@@ -837,7 +858,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.replyToMessage.set(m);
     this.editingMessageId.set(null);
     this.draft.set('');
-    setTimeout(() => this.focusInput(), 100);
+    setTimeout(() => {
+      this.resizeDraftHeight();
+      this.focusInput();
+    }, 100);
   }
 
   /** Снять ответ на сообщение. */
@@ -845,14 +869,28 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.replyToMessage.set(null);
   }
 
+  /** Текст для превью ответа: контент сообщения или подпись для медиа/голосового. */
+  getReplyPreviewContent(rep: ChatMessage | null): string {
+    if (!rep) return 'Сообщение';
+    if (rep.content != null && String(rep.content).trim()) return rep.content.trim();
+    const atts = rep.attachments;
+    if (atts?.length) {
+      if (atts.some((a) => a.type === 'voice')) return 'Голосовое сообщение';
+      if (atts.some((a) => a.type === 'image')) return 'Фото';
+      if (atts.some((a) => a.type === 'video')) return 'Видео';
+      return 'Медиа';
+    }
+    return 'Сообщение';
+  }
+
   private focusInput(): void {
-    const el = document.querySelector('.tg-input') as HTMLInputElement | null;
+    const el = document.querySelector('.tg-input') as HTMLInputElement | HTMLTextAreaElement | null;
     el?.focus();
   }
 
   onEmojiPicked(emoji: string): void {
     if (!emoji) return;
-    const inputEl = this.draftInputRef?.nativeElement ?? (document.querySelector('.tg-input') as HTMLInputElement | null);
+    const inputEl = this.draftInputRef?.nativeElement ?? (document.querySelector('.tg-input') as HTMLInputElement | HTMLTextAreaElement | null);
     const prev = this.draft();
     const start = inputEl?.selectionStart ?? prev.length;
     const end = inputEl?.selectionEnd ?? prev.length;
@@ -882,6 +920,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   cancelEdit(): void {
     this.editingMessageId.set(null);
     this.draft.set('');
+    setTimeout(() => this.resizeDraftHeight(), 0);
   }
 
   /** Действие из контекстного меню: перейти в режим выбора и сразу выбрать это сообщение. */
@@ -965,6 +1004,23 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }, 2000);
   }
 
+  /** Обработчик ввода в поле сообщения: синхронизация draft, индикатор печати, авто-высота. */
+  onDraftInputEl(ev: Event): void {
+    const el = ev.target as HTMLTextAreaElement;
+    this.draft.set(el.value);
+    this.onDraftInput();
+    this.resizeDraftHeight();
+  }
+
+  /** Подстроить высоту textarea под содержимое (до 40% высоты чата). */
+  private resizeDraftHeight(): void {
+    const ta = this.draftInputRef?.nativeElement;
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const maxH = Math.min(window.innerHeight * 0.4, 320);
+    ta.style.height = `${Math.min(Math.max(ta.scrollHeight, 40), maxH)}px`;
+  }
+
   async send() {
     const id = this.conversationId();
     const text = this.draft().trim();
@@ -979,6 +1035,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         next: (m) => {
           this.editingMessageId.set(null);
           this.draft.set('');
+          setTimeout(() => this.resizeDraftHeight(), 0);
           this.messages.update((list) =>
             list.map((msg) => (msg.id === m.id ? { ...msg, content: m.content, attachments: m.attachments } : msg)),
           );
@@ -1009,6 +1066,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.chatSocket.sendMessage(id, text, attachmentsToSend, replyId).subscribe({
       next: (m) => {
         this.draft.set('');
+        setTimeout(() => this.resizeDraftHeight(), 0);
         this.pendingAttachments.set([]);
         this.replyToMessage.set(null);
         this.messages.update((list) => {
