@@ -2,7 +2,6 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject, signal, ViewChild, ElementRef, OnDestroy, AfterViewInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
-  IonBackButton,
   IonButton,
   IonButtons,
   IonIcon,
@@ -82,7 +81,6 @@ export interface ChatMessage {
   imports: [
     CommonModule,
     IonButtons,
-    IonBackButton,
     IonButton,
     IonIcon,
     IonItem,

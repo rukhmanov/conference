@@ -1,7 +1,9 @@
 <div class="tg-chat-page">
   <header class="tg-chat-header">
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/tabs/chats" class="tg-back-btn" text="Назад"></ion-back-button>
+      <ion-button fill="clear" class="tg-back-btn" (click)="back()" aria-label="Назад">
+        <ion-icon name="chevron-down-outline" class="tg-back-icon"></ion-icon>
+      </ion-button>
     </ion-buttons>
     <h1 class="tg-chat-title">{{ title() }}</h1>
     <ion-buttons slot="end">
@@ -280,7 +282,7 @@
     <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение" (click)="triggerAttach()" [disabled]="uploadingAttachment() || editingMessageId()">
       <ion-icon name="attach-outline"></ion-icon>
     </ion-button>
-    <ion-button id="chat-emoji-btn" fill="clear" class="tg-footer-btn" aria-label="Эмодзи">
+    <ion-button id="chat-emoji-btn" fill="clear" class="tg-footer-btn tg-footer-emoji-btn" aria-label="Эмодзи">
       <ion-icon name="happy-outline"></ion-icon>
     </ion-button>
     <ion-popover #emojiPopover trigger="chat-emoji-btn" triggerAction="click" class="popover-emoji" side="top" alignment="center">
