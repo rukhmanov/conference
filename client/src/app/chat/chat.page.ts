@@ -98,6 +98,7 @@ export interface ChatMessage {
   ],
 })
 export class ChatPage implements AfterViewInit, OnDestroy {
+  @ViewChild(IonContent) private content?: IonContent;
   @ViewChild('scrollContainer') private scrollContainerRef?: ElementRef<HTMLElement>;
   @ViewChild('addFriendPopover') private addFriendPopover?: IonPopover;
 
@@ -268,8 +269,6 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       next: (u) => this.currentUserId.set(u?.id ?? null),
       error: () => {},
     });
-    this.load();
-
     const token = localStorage.getItem('auth_token');
     if (token) this.chatSocket.connect(token);
 
@@ -331,7 +330,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     el.addEventListener('touchmove', this.swipeBoundTouchMove, { capture: true, passive: false });
     el.addEventListener('touchend', this.swipeBoundTouchEnd, { capture: true });
     el.addEventListener('touchcancel', this.swipeBoundTouchEnd, { capture: true });
-    el.addEventListener('scroll', () => this.onScroll());
+
+    // Загружаем после инициализации view, чтобы IonContent уже был доступен.
+    this.load();
   }
 
   private onSwipeTouchStart(e: TouchEvent): void {
@@ -372,15 +373,19 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
   }
 
-  private onScroll(): void {
-    const el = this.scrollContainerRef?.nativeElement;
-    if (!el) return;
+  onScroll(ev: CustomEvent): void {
+    const { scrollTop, scrollHeight, clientHeight } = ev.detail as {
+      scrollTop: number;
+      scrollHeight: number;
+      clientHeight: number;
+    };
+
     const nearTopThreshold = 150;
-    if (el.scrollTop < nearTopThreshold) {
+    if (scrollTop < nearTopThreshold) {
       this.loadOlderMessages();
     }
 
-    const atBottom = this.isNearBottom();
+    const atBottom = scrollHeight - scrollTop - clientHeight < 120;
     this.isAtBottom.set(atBottom);
     this.showScrollToBottomButton.set(!atBottom);
   }
@@ -390,7 +395,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!convoId || this.loadingHistory() || !this.hasMoreHistory() || !this.oldestMessageId) return;
 
     this.loadingHistory.set(true);
-    const prevScrollHeight = this.scrollContainerRef?.nativeElement?.scrollHeight ?? 0;
+    const scrollEl = (this.content as any)?._scrollEl as HTMLElement | undefined;
+    const prevScrollHeight = scrollEl?.scrollHeight ?? 0;
 
     this.chatSocket
       .listMessages(convoId, { before: this.oldestMessageId, limit: 50 })
@@ -413,20 +419,18 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         },
         complete: () => {
           this.loadingHistory.set(false);
-          const el = this.scrollContainerRef?.nativeElement;
-          if (el) {
-            const newScrollHeight = el.scrollHeight;
-            const diff = newScrollHeight - prevScrollHeight;
-            el.scrollTop = el.scrollTop + diff;
-          }
+          if (!scrollEl) return;
+          const newScrollHeight = scrollEl.scrollHeight;
+          const diff = newScrollHeight - prevScrollHeight;
+          scrollEl.scrollTop = scrollEl.scrollTop + diff;
         },
       });
   }
 
   private isNearBottom(threshold = 120): boolean {
-    const el = this.scrollContainerRef?.nativeElement;
-    if (!el) return true;
-    return el.scrollHeight - el.scrollTop - el.clientHeight < threshold;
+    const scrollEl = (this.content as any)?._scrollEl as HTMLElement | undefined;
+    if (!scrollEl) return true;
+    return scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight < threshold;
   }
 
   onScrollToBottomClick(): void {
@@ -515,9 +519,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     container.scrollTop = Math.max(offsetTop - padding, 0);
   }
 
-  private scrollToBottom(): void {
-    const el = this.scrollContainerRef?.nativeElement;
-    if (el) el.scrollTop = el.scrollHeight;
+  private async scrollToBottom(): Promise<void> {
+    if (!this.content) return;
+    await this.content.scrollToBottom(0);
   }
 
   ngOnDestroy(): void {
@@ -592,6 +596,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       complete: () => {
         this.loading.set(false);
         setTimeout(() => this.scrollToBottom(), 0);
+        setTimeout(() => this.scrollToBottom(), 300);
         this.chatSocket.markAsRead(id).subscribe({ error: () => {} });
       },
     });

@@ -84,6 +84,7 @@
     </div>
   }
 
+  <ion-content fullscreen [scrollEvents]="true" (ionScroll)="onScroll($event)">
   <div class="tg-chat-main-wrap" [class.tg-context-open]="messageContextMessageId()">
   <main class="tg-chat-main" #scrollContainer [class.tg-context-open]="messageContextMessageId()">
     @if (loading()) {
@@ -205,6 +206,7 @@
       <div class="tg-context-overlay" (click)="closeMessageContext()" aria-hidden="true"></div>
     }
   </div>
+  </ion-content>
 
   @if (selectionMode()) {
     <div class="tg-selection-bar">
