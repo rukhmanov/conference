@@ -820,7 +820,6 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     const rect = row.getBoundingClientRect();
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-    // Резерв снизу: футер, превью ответа, панель набора и отступ, чтобы меню не обрезалось.
     const footerReserve = 180;
     const safeBottom = viewportHeight - footerReserve;
     const estimatedMenuHeight = 220;
