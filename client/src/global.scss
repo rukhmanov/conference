@@ -58,3 +58,25 @@ ion-modal.fullscreen-modal {
   --max-height: 100%;
   --border-radius: 0;
 }
+
+/* Emoji popover в чате — пошире, без обрезания */
+ion-popover.popover-emoji {
+  --width: min(640px, calc(100vw - 20px));
+  --max-width: min(640px, calc(100vw - 20px));
+  --height: min(520px, calc(100dvh - 160px));
+  --max-height: min(520px, calc(100dvh - 160px));
+  --border-radius: 18px;
+}
+
+ion-popover.popover-emoji::part(content) {
+  height: min(520px, calc(100dvh - 160px));
+  max-height: min(520px, calc(100dvh - 160px));
+  overflow: hidden;
+  border-radius: 18px;
+}
+
+ion-popover.popover-emoji .popover-viewport {
+  height: min(520px, calc(100dvh - 160px));
+  max-height: min(520px, calc(100dvh - 160px));
+  overflow: auto;
+}

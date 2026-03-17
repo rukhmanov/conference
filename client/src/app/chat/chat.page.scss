@@ -614,6 +614,12 @@
   min-width: 220px;
 }
 
+// Emoji popover: ширина как у "телеграм" панели
+:host ::ng-deep ion-popover.popover-emoji {
+  --width: min(720px, calc(100vw - 16px));
+  --max-width: min(720px, calc(100vw - 16px));
+}
+
 // Убираем скролл у popover — контент компактный
 :host ::ng-deep ion-popover.popover-add-friend .popover-viewport {
   overflow: hidden;

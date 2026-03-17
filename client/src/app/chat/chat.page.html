@@ -280,11 +280,17 @@
     <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение" (click)="triggerAttach()" [disabled]="uploadingAttachment() || editingMessageId()">
       <ion-icon name="attach-outline"></ion-icon>
     </ion-button>
-    <ion-button fill="clear" class="tg-footer-btn" aria-label="Эмодзи">
+    <ion-button id="chat-emoji-btn" fill="clear" class="tg-footer-btn" aria-label="Эмодзи">
       <ion-icon name="happy-outline"></ion-icon>
     </ion-button>
+    <ion-popover #emojiPopover trigger="chat-emoji-btn" triggerAction="click" class="popover-emoji" side="top" alignment="center">
+      <ng-template>
+        <app-emoji-popover (pick)="onEmojiPicked($event)"></app-emoji-popover>
+      </ng-template>
+    </ion-popover>
     <input
       type="text"
+      #draftInput
       class="tg-input"
       [placeholder]="editingMessageId() ? 'Измените текст...' : 'Сообщение'"
       [value]="draft()"

@@ -53,6 +53,7 @@ import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { environment } from '../../environments/environment';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { EmojiPopoverComponent } from './emoji/emoji-popover.component';
 
 const SWIPE_REPLY_THRESHOLD = 55;
 const SWIPE_HORIZONTAL_MIN = 18;
@@ -96,12 +97,15 @@ export interface ChatMessage {
     IonList,
     IonAvatar,
     IonProgressBar,
+    EmojiPopoverComponent,
   ],
 })
 export class ChatPage implements AfterViewInit, OnDestroy {
   @ViewChild(IonContent) private content?: IonContent;
   @ViewChild('scrollContainer') private scrollContainerRef?: ElementRef<HTMLElement>;
   @ViewChild('addFriendPopover') private addFriendPopover?: IonPopover;
+  @ViewChild('emojiPopover') private emojiPopover?: IonPopover;
+  @ViewChild('draftInput') private draftInputRef?: ElementRef<HTMLInputElement>;
   private contentScrollEl: HTMLElement | null = null;
 
   /** Свайп влево для ответа: состояние жеста на контейнере прокрутки (capture phase). */
@@ -781,6 +785,24 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private focusInput(): void {
     const el = document.querySelector('.tg-input') as HTMLInputElement | null;
     el?.focus();
+  }
+
+  onEmojiPicked(emoji: string): void {
+    if (!emoji) return;
+    const inputEl = this.draftInputRef?.nativeElement ?? (document.querySelector('.tg-input') as HTMLInputElement | null);
+    const prev = this.draft();
+    const start = inputEl?.selectionStart ?? prev.length;
+    const end = inputEl?.selectionEnd ?? prev.length;
+    const next = prev.slice(0, start) + emoji + prev.slice(end);
+    this.draft.set(next);
+    this.onDraftInput();
+    queueMicrotask(() => {
+      if (!inputEl) return;
+      inputEl.focus();
+      const caret = start + emoji.length;
+      inputEl.setSelectionRange(caret, caret);
+    });
+    void this.emojiPopover?.dismiss();
   }
 
   /** Действие из контекстного меню: перейти в режим редактирования сообщения. */

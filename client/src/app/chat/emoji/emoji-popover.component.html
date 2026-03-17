@@ -1,0 +1,70 @@
+<div class="tg-emoji-popover">
+  <div class="tg-emoji-header">
+    <ion-searchbar
+      placeholder="Поиск эмодзи"
+      [value]="query()"
+      (ionInput)="onSearch($any($event.target).value)"
+      [debounce]="120"
+    ></ion-searchbar>
+  </div>
+
+  @if (loading()) {
+    <div class="tg-emoji-loading">
+      <ion-spinner name="crescent"></ion-spinner>
+    </div>
+  } @else {
+    <div class="tg-emoji-scroll" #scrollHost>
+      @if (query().trim()) {
+        <div class="tg-emoji-section" data-emoji-section="search">
+          <div class="tg-emoji-section-title">Результаты</div>
+          <div class="tg-emoji-grid">
+            @for (e of searchResults(); track e.emoji) {
+              <ion-button fill="clear" class="tg-emoji-btn" (click)="onPick(e.emoji)" [attr.aria-label]="e.label || e.emoji">
+                <span class="tg-emoji">{{ e.emoji }}</span>
+              </ion-button>
+            }
+          </div>
+        </div>
+      } @else {
+        <div class="tg-emoji-section" data-emoji-section="recent">
+          <div class="tg-emoji-section-title">Недавние</div>
+          <div class="tg-emoji-grid">
+            @for (e of recent(); track e) {
+              <ion-button fill="clear" class="tg-emoji-btn" (click)="onPick(e)" [attr.aria-label]="e">
+                <span class="tg-emoji">{{ e }}</span>
+              </ion-button>
+            }
+          </div>
+        </div>
+
+        @for (t of tabs; track t.id) {
+          @if (t.id !== 'recent') {
+            <div class="tg-emoji-section" [attr.data-emoji-section]="t.id">
+              <div class="tg-emoji-section-title">{{ t.label }}</div>
+              <div class="tg-emoji-grid">
+                @for (e of (sections().get(t.id) ?? []); track e.emoji) {
+                  <ion-button fill="clear" class="tg-emoji-btn" (click)="onPick(e.emoji)" [attr.aria-label]="e.label || e.emoji">
+                    <span class="tg-emoji">{{ e.emoji }}</span>
+                  </ion-button>
+                }
+              </div>
+            </div>
+          }
+        }
+      }
+    </div>
+  }
+
+  <div class="tg-emoji-footer">
+    <div class="tg-emoji-tabs">
+      <ion-segment mode="ios" [value]="tab()" (ionChange)="setTab($any($event.detail).value)" class="tg-emoji-segment">
+        @for (t of tabs; track t.id) {
+          <ion-segment-button [value]="t.id">
+            <ion-icon [name]="t.icon"></ion-icon>
+          </ion-segment-button>
+        }
+      </ion-segment>
+    </div>
+  </div>
+</div>
+
