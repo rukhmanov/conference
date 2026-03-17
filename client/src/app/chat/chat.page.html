@@ -343,14 +343,11 @@
         fill="clear"
         class="tg-footer-btn"
         aria-label="Голосовое"
-        (touchstart)="onVoicePressStart($event)"
-        (touchmove)="onVoicePressMove($event)"
-        (touchend)="onVoicePressEnd()"
-        (touchcancel)="onVoiceCancelClick()"
-        (mousedown)="onVoicePressStart($event)"
-        (mousemove)="onVoicePressMove($event)"
-        (mouseup)="onVoicePressEnd()"
-        (mouseleave)="onVoiceCancelClick()"
+        (pointerdown)="onVoicePressStart($event)"
+        (pointermove)="onVoicePressMove($event)"
+        (pointerup)="onVoicePressEnd()"
+        (pointercancel)="onVoiceCancelClick()"
+        (pointerleave)="onVoiceCancelClick()"
       >
         <ion-icon name="mic-outline"></ion-icon>
       </ion-button>

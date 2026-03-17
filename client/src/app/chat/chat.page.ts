@@ -204,8 +204,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private voiceStartY = 0;
   private voiceTimer: ReturnType<typeof setInterval> | null = null;
   private voiceGestureActive = false;
-  private voiceGlobalEnd = (ev: MouseEvent | TouchEvent) => this.onVoiceGlobalEnd(ev);
-  private voiceGlobalMove = (ev: MouseEvent | TouchEvent) => this.onVoiceGlobalMove(ev);
+  // Глобальные обработчики используем через PointerEvent, но типизируем параметр шире,
+  // чтобы не ругался TS при использовании в addEventListener.
+  private voiceGlobalEnd = (ev: Event) => this.onVoiceGlobalEnd(ev as PointerEvent);
+  private voiceGlobalMove = (ev: Event) => this.onVoiceGlobalMove(ev as PointerEvent);
 
   // Voice playback
   private voiceAudio: HTMLAudioElement | null = null;
@@ -1020,7 +1022,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   // ===== Voice recording gestures =====
-  async onVoicePressStart(ev: MouseEvent | TouchEvent): Promise<void> {
+  async onVoicePressStart(ev: PointerEvent | MouseEvent | TouchEvent): Promise<void> {
     // Игнорируем повторный старт, пока ещё не завершили предыдущий
     if (this.sending() || this.uploadingAttachment() || this.editingMessageId()) return;
     const convoId = this.conversationId();
@@ -1037,10 +1039,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.voiceRecording.set(true);
 
     // Ловим отпускание и движение даже за пределами кнопки
-    window.addEventListener('mouseup', this.voiceGlobalEnd, true);
-    window.addEventListener('touchend', this.voiceGlobalEnd, true);
-    window.addEventListener('mousemove', this.voiceGlobalMove, true);
-    window.addEventListener('touchmove', this.voiceGlobalMove, true);
+    window.addEventListener('pointerup', this.voiceGlobalEnd, true);
+    window.addEventListener('pointermove', this.voiceGlobalMove, true);
 
     try {
       await this.voiceRecorder.start((lvl) => this.voiceLevel.set(lvl));
@@ -1059,7 +1059,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }, 100);
   }
 
-  onVoicePressMove(ev: MouseEvent | TouchEvent): void {
+  onVoicePressMove(ev: PointerEvent | MouseEvent | TouchEvent): void {
     if (!this.voiceGestureActive || !this.voiceRecording()) return;
     const pt = this.getPoint(ev);
     const dx = pt.x - this.voiceStartX;
@@ -1077,13 +1077,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     await this.finishOrCancelVoice();
   }
 
-  private async onVoiceGlobalEnd(ev: MouseEvent | TouchEvent): Promise<void> {
-    // Для тача mouseup может приходить вторым — защищаемся от двойного вызова
+  private async onVoiceGlobalEnd(ev: PointerEvent): Promise<void> {
     if (!this.voiceRecording()) return;
     await this.finishOrCancelVoice();
   }
 
-  private onVoiceGlobalMove(ev: MouseEvent | TouchEvent): void {
+  private onVoiceGlobalMove(ev: PointerEvent): void {
     if (!this.voiceGestureActive || !this.voiceRecording()) return;
     this.onVoicePressMove(ev);
   }
@@ -1114,10 +1113,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
 
     // Снимаем глобальные обработчики
-    window.removeEventListener('mouseup', this.voiceGlobalEnd, true);
-    window.removeEventListener('touchend', this.voiceGlobalEnd, true);
-    window.removeEventListener('mousemove', this.voiceGlobalMove, true);
-    window.removeEventListener('touchmove', this.voiceGlobalMove, true);
+    window.removeEventListener('pointerup', this.voiceGlobalEnd, true);
+    window.removeEventListener('pointermove', this.voiceGlobalMove, true);
 
     if (cancel) {
       await this.voiceRecorder.cancel();
@@ -1193,12 +1190,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       });
   }
 
-  private getPoint(ev: MouseEvent | TouchEvent): { x: number; y: number } {
+  private getPoint(ev: PointerEvent | MouseEvent | TouchEvent): { x: number; y: number } {
+    // PointerEvent (основной путь на современных браузерах)
+    if ('pointerType' in ev) {
+      const p = ev as PointerEvent;
+      return { x: p.clientX, y: p.clientY };
+    }
+    // TouchEvent (fallback)
     if ('touches' in ev) {
-      const t = ev.touches[0] ?? (ev as TouchEvent).changedTouches[0];
+      const t = (ev as TouchEvent).touches[0] ?? (ev as TouchEvent).changedTouches[0];
       return { x: t?.clientX ?? 0, y: t?.clientY ?? 0 };
     }
-    return { x: (ev as MouseEvent).clientX, y: (ev as MouseEvent).clientY };
+    // MouseEvent (fallback)
+    const m = ev as MouseEvent;
+    return { x: m.clientX, y: m.clientY };
   }
 
   private mimeToExt(mime: string): string {
