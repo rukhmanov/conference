@@ -102,6 +102,7 @@
             [class.tg-msg-out]="isMyMessage(m)"
             [class.tg-msg-in]="!isMyMessage(m)"
             [class.tg-msg-context-active]="messageContextMessageId() === m.id"
+            [class.tg-context-up]="messageContextMessageId() === m.id && contextMenuOpenUp()"
             [class.tg-msg-selected]="selectionMode() && selectedMessageIds().has(m.id)"
             [class.tg-msg-highlight]="highlightedMessageId() === m.id"
             (mousedown)="onMessagePointerDown($event, m)"

@@ -185,6 +185,10 @@
   align-items: flex-start;
 }
 
+.tg-msg-row.tg-context-up {
+  flex-direction: column-reverse;
+}
+
 .tg-msg-row.tg-msg-highlight .tg-bubble {
   box-shadow: 0 0 0 2px var(--tg-accent);
   position: relative;
@@ -390,7 +394,7 @@
 .tg-voice-meta {
   font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
-  color: var(--tg-text-secondary);
+  color: #ffffff;
   flex-shrink: 0;
   min-width: 38px;
   text-align: right;
@@ -850,6 +854,11 @@
 
   .tg-msg-in & {
     align-self: flex-start;
+  }
+
+  .tg-msg-row.tg-context-up & {
+    margin-top: 0;
+    margin-bottom: 8px;
   }
 
   li {

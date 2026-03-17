@@ -737,14 +737,21 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private longPressMessageId: string | null = null;
   /** Игнорировать следующий клик по сообщению (после открытия контекста долгим нажатием). */
   private ignoreNextMessageClick = false;
+  /** Открывать ли контекстное меню "вверх" (когда снизу мало места). */
+  contextMenuOpenUp = signal(false);
 
   onMessagePointerDown(event: Event, m: ChatMessage): void {
     if (this.selectionMode()) return;
     this.longPressMessageId = m.id;
     this.longPressTimer = setTimeout(() => {
+      if (this.longPressMessageId !== m.id) return;
       this.longPressTimer = null;
       this.longPressMessageId = null;
       this.messageContextMessageId.set(m.id);
+      // Решаем, открывать ли меню вверх или вниз, исходя из видимой области.
+      setTimeout(() => this.adjustContextMenuDirection(m.id), 0);
+      // Чуть подскроллим к сообщению, чтобы пузырь и меню были в зоне видимости.
+      setTimeout(() => this.scrollToMessage(m.id), 0);
       this.ignoreNextMessageClick = true;
       setTimeout(() => { this.ignoreNextMessageClick = false; }, 300);
     }, 500);
@@ -760,6 +767,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   closeMessageContext(): void {
     this.messageContextMessageId.set(null);
+    this.contextMenuOpenUp.set(false);
   }
 
   /** Правый клик по сообщению: открыть наше контекстное меню, заблокировать браузерное. */
@@ -768,6 +776,30 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     event.preventDefault();
     event.stopPropagation();
     this.messageContextMessageId.set(m.id);
+    // На десктопе тоже подстраиваем направление и скролл, чтобы меню попадало в область видимости.
+    setTimeout(() => {
+      this.adjustContextMenuDirection(m.id);
+      this.scrollToMessage(m.id);
+    }, 0);
+  }
+
+  /** Выбрать направление открытия контекстного меню (вниз/вверх) с учётом границ экрана и футера. */
+  private adjustContextMenuDirection(messageId: string): void {
+    const container = this.scrollContainerRef?.nativeElement;
+    if (!container) return;
+    const row = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
+    if (!row) return;
+
+    const rect = row.getBoundingClientRect();
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    // Высота футера + небольшой отступ безопасности.
+    const footerReserve = 56 + 16;
+    const safeBottom = viewportHeight - footerReserve;
+    // Примерная высота меню (3–4 пункта).
+    const estimatedMenuHeight = 200;
+
+    const willOverflowBottom = rect.bottom + estimatedMenuHeight > safeBottom;
+    this.contextMenuOpenUp.set(willOverflowBottom);
   }
 
   /** Действие из контекстного меню: удалить одно сообщение. */
@@ -846,17 +878,17 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.draft.set('');
   }
 
-  /** Действие из контекстного меню: перейти в режим выбора и выбрать это сообщение. */
+  /** Действие из контекстного меню: перейти в режим выбора и сразу выбрать это сообщение. */
   selectMessageFromContext(): void {
     const id = this.messageContextMessageId();
     if (!id) return;
+    // Сначала включаем режим выбора, затем в следующий тик
+    // отмечаем именно это сообщение выбранным и закрываем контекст.
     this.selectionMode.set(true);
-    this.selectedMessageIds.update((set) => {
-      const next = new Set(set);
-      next.add(id);
-      return next;
-    });
-    this.closeMessageContext();
+    setTimeout(() => {
+      this.selectedMessageIds.set(new Set([id]));
+      this.closeMessageContext();
+    }, 0);
   }
 
   toggleSelection(m: ChatMessage): void {
