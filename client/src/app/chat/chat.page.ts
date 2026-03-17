@@ -395,36 +395,50 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!convoId || this.loadingHistory() || !this.hasMoreHistory() || !this.oldestMessageId) return;
 
     this.loadingHistory.set(true);
-    const scrollEl = (this.content as any)?._scrollEl as HTMLElement | undefined;
-    const prevScrollHeight = scrollEl?.scrollHeight ?? 0;
+    let scrollEl: HTMLElement | null = null;
+    let prevScrollTop = 0;
+    let prevScrollHeight = 0;
 
-    this.chatSocket
-      .listMessages(convoId, { before: this.oldestMessageId, limit: 50 })
-      .subscribe({
-        next: (rows) => {
-          const olderDesc = rows ?? [];
-          if (!olderDesc.length) {
-            this.hasMoreHistory.set(false);
-            return;
-          }
-          const olderAsc = olderDesc.slice().reverse();
-          this.messages.update((list) => [...olderAsc, ...list]);
-          this.oldestMessageId = olderAsc[0].id;
-          if (olderDesc.length < 50) {
-            this.hasMoreHistory.set(false);
-          }
-        },
-        error: () => {
-          // при ошибке просто перестаём пытаться догружать
-        },
-        complete: () => {
-          this.loadingHistory.set(false);
-          if (!scrollEl) return;
-          const newScrollHeight = scrollEl.scrollHeight;
-          const diff = newScrollHeight - prevScrollHeight;
-          scrollEl.scrollTop = scrollEl.scrollTop + diff;
-        },
-      });
+    // Важно: берём scrollEl через публичный API и фиксируем "якорь" до prepend,
+    // а корректировку делаем после того, как DOM успеет дорендериться.
+    void this.content?.getScrollElement().then((el) => {
+      scrollEl = el;
+      prevScrollTop = el.scrollTop;
+      prevScrollHeight = el.scrollHeight;
+    });
+
+    this.chatSocket.listMessages(convoId, { before: this.oldestMessageId, limit: 50 }).subscribe({
+      next: (rows) => {
+        const olderDesc = rows ?? [];
+        if (!olderDesc.length) {
+          this.hasMoreHistory.set(false);
+          return;
+        }
+        const olderAsc = olderDesc.slice().reverse();
+        this.messages.update((list) => [...olderAsc, ...list]);
+        this.oldestMessageId = olderAsc[0].id;
+        if (olderDesc.length < 50) {
+          this.hasMoreHistory.set(false);
+        }
+      },
+      error: () => {
+        // при ошибке просто перестаём пытаться догружать
+      },
+      complete: () => {
+        this.loadingHistory.set(false);
+        if (!scrollEl) return;
+
+        // Ждём применения изменений в DOM (Angular/браузер), затем компенсируем высоту.
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (!scrollEl) return;
+            const newScrollHeight = scrollEl.scrollHeight;
+            const diff = newScrollHeight - prevScrollHeight;
+            scrollEl.scrollTop = prevScrollTop + diff;
+          });
+        });
+      },
+    });
   }
 
   private isNearBottom(threshold = 120): boolean {
