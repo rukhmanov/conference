@@ -885,7 +885,27 @@
   touch-action: none;
 }
 
-// Список действий прямо под зажатым сообщением (матовое стекло)
+// При открытом контексте меню с position: absolute — не толкает нижние сообщения; прокрутка поднимает верхние.
+.tg-msg-row.tg-msg-context-active .tg-context-actions {
+  position: absolute;
+  left: 0;
+  right: auto;
+  bottom: 100%;
+  top: auto;
+  margin: 0 0 8px 0;
+}
+
+.tg-msg-row.tg-msg-context-active.tg-msg-out .tg-context-actions {
+  left: auto;
+  right: 0;
+}
+
+.tg-msg-row.tg-msg-context-active:not(.tg-context-up) .tg-context-actions {
+  bottom: auto;
+  top: 100%;
+  margin: 8px 0 0 0;
+}
+
 .tg-context-actions {
   list-style: none;
   margin: 8px 0 0;

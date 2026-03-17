@@ -758,10 +758,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       if (this.longPressMessageId !== m.id) return;
       this.longPressTimer = null;
       this.longPressMessageId = null;
+      this.adjustContextMenuDirection(m.id);
       this.messageContextMessageId.set(m.id);
-      // Решаем, открывать ли меню вверх или вниз, исходя из видимой области.
       setTimeout(() => {
-        this.adjustContextMenuDirection(m.id);
         this.scrollToMessage(m.id, this.contextMenuOpenUp());
       }, 0);
       this.addContextCloseListener();
@@ -802,30 +801,36 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (this.selectionMode()) return;
     event.preventDefault();
     event.stopPropagation();
+    this.adjustContextMenuDirection(m.id);
     this.messageContextMessageId.set(m.id);
-    // На десктопе тоже подстраиваем направление и скролл, чтобы меню попадало в область видимости.
     setTimeout(() => {
-      this.adjustContextMenuDirection(m.id);
       this.scrollToMessage(m.id, this.contextMenuOpenUp());
       this.addContextCloseListener();
     }, 0);
   }
 
-  /** Выбрать направление открытия контекстного меню (вниз/вверх) с учётом границ экрана и футера. */
+  /** Направление меню так, чтобы оно не выходило за видимую область (tg-chat-main-wrap). */
   private adjustContextMenuDirection(messageId: string): void {
     const container = this.scrollContainerRef?.nativeElement;
-    if (!container) return;
+    if (!container) {
+      this.contextMenuOpenUp.set(false);
+      return;
+    }
     const row = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
-    if (!row) return;
-
+    if (!row) {
+      this.contextMenuOpenUp.set(false);
+      return;
+    }
+    const wrap = container.parentElement;
+    if (!wrap) {
+      this.contextMenuOpenUp.set(false);
+      return;
+    }
     const rect = row.getBoundingClientRect();
-    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-    const footerReserve = 180;
-    const safeBottom = viewportHeight - footerReserve;
-    const estimatedMenuHeight = 220;
-
-    const willOverflowBottom = rect.bottom + estimatedMenuHeight > safeBottom;
-    this.contextMenuOpenUp.set(willOverflowBottom);
+    const box = wrap.getBoundingClientRect();
+    const menuH = 240;
+    const fitsDown = rect.bottom + menuH <= box.bottom;
+    this.contextMenuOpenUp.set(!fitsDown);
   }
 
   /** Действие из контекстного меню: удалить одно сообщение. */
