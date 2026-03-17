@@ -352,6 +352,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.swipeCurrentX = e.touches[0].clientX;
     const deltaX = this.swipeCurrentX - this.swipeStartX;
     const deltaY = Math.abs(e.touches[0].clientY - this.swipeStartY);
+
+    // Если пользователь начал скроллить/двигать палец, отменяем long-press,
+    // чтобы контекст-оверлей не "залипал" во время обычной прокрутки.
+    if (deltaY >= 10 && this.longPressTimer) {
+      clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+      this.longPressMessageId = null;
+    }
+
     if (!this.swipeIsHorizontal && Math.abs(deltaX) >= SWIPE_HORIZONTAL_MIN && Math.abs(deltaX) > deltaY) {
       this.swipeIsHorizontal = true;
     }

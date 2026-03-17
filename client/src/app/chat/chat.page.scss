@@ -12,6 +12,12 @@
   background: var(--tg-chat-bg);
 }
 
+// IonContent должен быть флекс-элементом, иначе он может перекрывать footer прозрачным слоем
+.tg-chat-page > ion-content {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
 .tg-chat-header {
   display: flex;
   align-items: center;
@@ -441,6 +447,8 @@
   border-top: 1px solid var(--tg-divider);
   background: var(--tg-list-bg);
   flex-shrink: 0;
+  position: relative;
+  z-index: 30;
 }
 
 .tg-footer-btn,
