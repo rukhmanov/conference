@@ -818,8 +818,15 @@
 // Оверлей вне скролла: покрывает всю видимую область чата на десктопе, скролл отключён
 .tg-chat-main-wrap.tg-context-open {
   .tg-msg-row.tg-msg-context-active {
-    z-index: 2;
+    z-index: 4;
     position: relative;
+  }
+}
+
+// На мобильных не прячем переполнение, иначе контекстное меню может "уезжать" под фон
+@media (max-width: 900px) {
+  .tg-chat-main-wrap.tg-context-open .tg-chat-main {
+    overflow: visible;
   }
 }
 
@@ -845,7 +852,7 @@
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
-  z-index: 3;
+  z-index: 5;
   position: relative;
 
   .tg-msg-out & {
