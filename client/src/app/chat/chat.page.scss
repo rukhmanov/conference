@@ -319,6 +319,73 @@
   }
 }
 
+.tg-voice-bubble {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 260px;
+  max-width: 100%;
+  padding: 6px 2px 2px;
+}
+
+.tg-voice-play {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--tg-accent);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.tg-voice-wave {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  cursor: pointer;
+  height: 18px;
+  padding: 4px 2px 4px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.tg-voice-bar {
+  flex: 1 1 0;
+  max-width: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  opacity: 0.4;
+  transition: opacity 0.18s ease, background-color 0.18s ease;
+}
+
+.tg-msg-row.tg-msg-out .tg-voice-bar {
+  background: rgba(0, 0, 0, 0.32);
+}
+
+.tg-voice-bar-played {
+  opacity: 1;
+  background: #fff;
+}
+
+.tg-msg-row.tg-msg-out .tg-voice-bar-played {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.tg-voice-meta {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  color: var(--tg-text-secondary);
+  flex-shrink: 0;
+  min-width: 38px;
+  text-align: right;
+}
+
 .tg-bubble-content {
   font-size: 0.9375rem;
   line-height: 1.4;
@@ -483,6 +550,58 @@
   flex-shrink: 0;
   position: relative;
   z-index: 30;
+}
+
+.tg-voice-rec {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tg-voice-rec-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tg-voice-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ef4444;
+  box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.18);
+  flex-shrink: 0;
+}
+
+.tg-voice-time {
+  font-variant-numeric: tabular-nums;
+  color: var(--tg-text-primary);
+  font-weight: 600;
+  min-width: 44px;
+  flex-shrink: 0;
+}
+
+.tg-voice-hint {
+  color: var(--tg-text-secondary);
+  font-size: 0.82rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tg-voice-hint.tg-voice-hint-cancel {
+  color: #ef4444;
+  font-weight: 600;
+}
+
+.tg-voice-rec-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .tg-footer-btn,

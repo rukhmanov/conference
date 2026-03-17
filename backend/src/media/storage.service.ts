@@ -28,8 +28,18 @@ const ALLOWED_IMAGE_TYPES = new Set([
   'image/gif',
 ]);
 const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm']);
+const ALLOWED_AUDIO_TYPES = new Set([
+  // Web (MediaRecorder)
+  'audio/webm',
+  'audio/ogg',
+  // iOS/Android (часто m4a)
+  'audio/mp4',
+  'audio/aac',
+  'audio/m4a',
+]);
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10 MB
 const MAX_VIDEO_SIZE = 100 * 1024 * 1024; // 100 MB
+const MAX_AUDIO_SIZE = 25 * 1024 * 1024; // 25 MB
 
 /** Размер чанка для чанковой загрузки (накопление в temp-файлы, затем PutObject). 512 KB — укладывается в строгие лимиты прокси/Cloudflare. */
 export const CHUNK_SIZE = 512 * 1024; // 512 KB
@@ -121,7 +131,7 @@ export class StorageService implements OnModuleInit {
   }
 
   static getAllowedMimeTypes(): Set<string> {
-    return new Set([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]);
+    return new Set([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES, ...ALLOWED_AUDIO_TYPES]);
   }
 
   static isImage(mime: string): boolean {
@@ -132,9 +142,14 @@ export class StorageService implements OnModuleInit {
     return ALLOWED_VIDEO_TYPES.has(mime);
   }
 
+  static isAudio(mime: string): boolean {
+    return ALLOWED_AUDIO_TYPES.has(mime);
+  }
+
   static getMaxSize(mime: string): number {
     if (ALLOWED_IMAGE_TYPES.has(mime)) return MAX_IMAGE_SIZE;
     if (ALLOWED_VIDEO_TYPES.has(mime)) return MAX_VIDEO_SIZE;
+    if (ALLOWED_AUDIO_TYPES.has(mime)) return MAX_AUDIO_SIZE;
     return 0;
   }
 

@@ -35,6 +35,12 @@ const MIME_TO_EXT: Record<string, string> = {
   'image/gif': 'gif',
   'video/mp4': 'mp4',
   'video/webm': 'webm',
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  // iOS часто отдаёт audio/mp4 (m4a контейнер)
+  'audio/mp4': 'm4a',
+  'audio/aac': 'aac',
+  'audio/m4a': 'm4a',
 };
 
 @Controller('media')
@@ -60,14 +66,16 @@ export class MediaController {
     @UploadedFile() file: Express.Multer.File | undefined,
     @Req() req: { user: JwtPayload },
     @Body('conversationId') conversationId?: string,
-  ): Promise<{ key: string; url: string; type: 'image' | 'video' }> {
+  ): Promise<{ key: string; url: string; type: 'image' | 'video' | 'voice' }> {
     if (!file?.buffer) {
       throw new BadRequestException('file is required');
     }
     const mime = (file.mimetype || '').toLowerCase();
     const allowed = StorageService.getAllowedMimeTypes();
     if (!allowed.has(mime)) {
-      throw new BadRequestException('Invalid file type. Allowed: images (jpeg, png, webp, gif), videos (mp4, webm)');
+      throw new BadRequestException(
+        'Invalid file type. Allowed: images (jpeg, png, webp, gif), videos (mp4, webm), audio (webm, ogg, m4a/aac)',
+      );
     }
     const maxSize = StorageService.getMaxSize(mime);
     if (file.size > maxSize) {
@@ -93,7 +101,7 @@ export class MediaController {
     }
 
     const url = await this.storage.getUrl(key);
-    const type = StorageService.isImage(mime) ? 'image' : 'video';
+    const type = StorageService.isImage(mime) ? 'image' : StorageService.isVideo(mime) ? 'video' : 'voice';
     return { key, url, type };
   }
 
@@ -111,7 +119,9 @@ export class MediaController {
     const mime = (mimeType || '').toLowerCase();
     const allowed = StorageService.getAllowedMimeTypes();
     if (!allowed.has(mime)) {
-      throw new BadRequestException('Invalid file type. Allowed: images (jpeg, png, webp, gif), videos (mp4, webm)');
+      throw new BadRequestException(
+        'Invalid file type. Allowed: images (jpeg, png, webp, gif), videos (mp4, webm), audio (webm, ogg, m4a/aac)',
+      );
     }
     const maxSize = StorageService.getMaxSize(mime);
     if (typeof totalSize !== 'number' || totalSize <= 0 || totalSize > maxSize) {
@@ -196,7 +206,7 @@ export class MediaController {
   async uploadComplete(
     @Req() req: { user: JwtPayload },
     @Body('uploadId') uploadId: string,
-  ): Promise<{ key: string; url: string; type: 'image' | 'video' }> {
+  ): Promise<{ key: string; url: string; type: 'image' | 'video' | 'voice' }> {
     this.logger.log(`upload-complete: uploadId=${uploadId}, user=${req.user.sub}`);
     if (!uploadId) {
       throw new BadRequestException('uploadId is required');
@@ -236,7 +246,11 @@ export class MediaController {
       this.chunkedStore.delete(uploadId);
     }
     const url = await this.storage.getUrl(session.key);
-    const type = StorageService.isImage(session.contentType) ? 'image' : 'video';
+    const type = StorageService.isImage(session.contentType)
+      ? 'image'
+      : StorageService.isVideo(session.contentType)
+        ? 'video'
+        : 'voice';
     this.logger.log(`upload-complete: key=${session.key}, size=${body.length}`);
     return { key: session.key, url, type };
   }

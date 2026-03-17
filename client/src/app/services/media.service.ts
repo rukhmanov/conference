@@ -7,7 +7,7 @@ import { environment } from '../../environments/environment';
 export interface MediaUploadResult {
   key: string;
   url: string;
-  type: 'image' | 'video';
+  type: 'image' | 'video' | 'voice';
 }
 
 /** Порог размера (байт): выше — чанковая загрузка. Видео всегда чанкуем (избегаем 413). */

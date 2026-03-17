@@ -14,9 +14,10 @@ import { MessageService } from './message.service';
 import { ConversationService } from './conversation.service';
 
 export interface ChatMessageAttachment {
-  type: 'image' | 'video';
+  type: 'image' | 'video' | 'voice';
   key: string;
   url?: string;
+  durationMs?: number;
 }
 
 /** Payload для события нового сообщения (то же, что возвращает API messages) */

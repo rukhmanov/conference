@@ -43,11 +43,14 @@ import {
   createOutline,
   checkmarkOutline,
   arrowUndoOutline,
+  playOutline,
+  pauseOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService, type SearchResult } from '../services/chat-socket.service';
 import { MediaService } from '../services/media.service';
 import type { ChatMessageAttachment } from '../services/chat-socket.service';
+import { VoiceRecorderService } from '../services/voice-recorder.service';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { environment } from '../../environments/environment';
 import { Subject } from 'rxjs';
@@ -124,6 +127,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private modalCtrl = inject(ModalController);
   private chatSocket = inject(ChatSocketService);
   private mediaService = inject(MediaService);
+  private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
   private destroy$ = new Subject<void>();
 
@@ -190,6 +194,25 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   selectionMode = signal(false);
   /** Выбранные id сообщений в режиме выбора. */
   selectedMessageIds = signal<Set<string>>(new Set());
+
+  // Голосовые (Telegram-style)
+  voiceRecording = signal(false);
+  voiceCancelling = signal(false);
+  voiceDurationMs = signal(0);
+  voiceLevel = signal(0); // 0..1 для анимации
+  private voiceStartX = 0;
+  private voiceStartY = 0;
+  private voiceTimer: ReturnType<typeof setInterval> | null = null;
+  private voiceGestureActive = false;
+  private voiceGlobalEnd = (ev: MouseEvent | TouchEvent) => this.onVoiceGlobalEnd(ev);
+  private voiceGlobalMove = (ev: MouseEvent | TouchEvent) => this.onVoiceGlobalMove(ev);
+
+  // Voice playback
+  private voiceAudio: HTMLAudioElement | null = null;
+  private voicePlayingMessageId = signal<string | null>(null);
+  private voiceTimeMs = signal(0);
+  private voiceRaf: number | null = null;
+  private voiceBarsCache = new Map<string, number[]>();
 
   canSend = computed(
     () =>
@@ -267,6 +290,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       createOutline,
       checkmarkOutline,
       arrowUndoOutline,
+      playOutline,
+      pauseOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -569,6 +594,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const id = this.conversationId();
     if (id) this.chatSocket.leaveConversation(id);
     this.mediaUrlSafeCache.clear();
+    this.stopVoicePlayback();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -935,7 +961,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
     this.chatSocket.sendTyping(id, false);
     this.sending.set(true);
-    const attachmentsToSend = attachments.map((a) => ({ type: a.type, key: a.key }));
+    const attachmentsToSend = attachments.map((a) => ({
+      type: a.type,
+      key: a.key,
+      ...(a.durationMs != null ? { durationMs: a.durationMs } : {}),
+    }));
     const replyId = this.replyToMessage()?.id ?? null;
     this.chatSocket.sendMessage(id, text, attachmentsToSend, replyId).subscribe({
       next: (m) => {
@@ -954,6 +984,299 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       },
       complete: () => this.sending.set(false),
     });
+  }
+
+  // ===== Voice recording gestures =====
+  async onVoicePressStart(ev: MouseEvent | TouchEvent): Promise<void> {
+    // Игнорируем повторный старт, пока ещё не завершили предыдущий
+    if (this.sending() || this.uploadingAttachment() || this.editingMessageId()) return;
+    const convoId = this.conversationId();
+    if (!convoId) return;
+    if (this.voiceRecording()) return;
+
+    const pt = this.getPoint(ev);
+    this.voiceStartX = pt.x;
+    this.voiceStartY = pt.y;
+    this.voiceGestureActive = true;
+    this.voiceCancelling.set(false);
+    this.voiceDurationMs.set(0);
+    this.voiceLevel.set(0);
+    this.voiceRecording.set(true);
+
+    // Ловим отпускание и движение даже за пределами кнопки
+    window.addEventListener('mouseup', this.voiceGlobalEnd, true);
+    window.addEventListener('touchend', this.voiceGlobalEnd, true);
+    window.addEventListener('mousemove', this.voiceGlobalMove, true);
+    window.addEventListener('touchmove', this.voiceGlobalMove, true);
+
+    try {
+      await this.voiceRecorder.start((lvl) => this.voiceLevel.set(lvl));
+    } catch (e) {
+      this.voiceRecording.set(false);
+      this.voiceGestureActive = false;
+      const msg = (e as Error)?.message ?? 'Нет доступа к микрофону';
+      const t = await this.toastCtrl.create({ message: msg, duration: 2200, color: 'danger' });
+      await t.present();
+      return;
+    }
+
+    this.voiceTimer = setInterval(() => {
+      if (!this.voiceRecording()) return;
+      this.voiceDurationMs.update((v: number) => v + 100);
+    }, 100);
+  }
+
+  onVoicePressMove(ev: MouseEvent | TouchEvent): void {
+    if (!this.voiceGestureActive || !this.voiceRecording()) return;
+    const pt = this.getPoint(ev);
+    const dx = pt.x - this.voiceStartX;
+
+    // Движение влево — отмена, вправо/назад — вернуться к отправке
+    if (dx < -40) {
+      this.voiceCancelling.set(true);
+    } else {
+      this.voiceCancelling.set(false);
+    }
+  }
+
+  async onVoicePressEnd(): Promise<void> {
+    if (!this.voiceRecording()) return;
+    await this.finishOrCancelVoice();
+  }
+
+  private async onVoiceGlobalEnd(ev: MouseEvent | TouchEvent): Promise<void> {
+    // Для тача mouseup может приходить вторым — защищаемся от двойного вызова
+    if (!this.voiceRecording()) return;
+    await this.finishOrCancelVoice();
+  }
+
+  private onVoiceGlobalMove(ev: MouseEvent | TouchEvent): void {
+    if (!this.voiceGestureActive || !this.voiceRecording()) return;
+    this.onVoicePressMove(ev);
+  }
+
+  async onVoiceCancelClick(): Promise<void> {
+    if (!this.voiceRecording()) return;
+    this.voiceCancelling.set(true);
+    await this.finishOrCancelVoice();
+  }
+
+  async onVoiceSendClick(): Promise<void> {
+    if (!this.voiceRecording()) return;
+    this.voiceCancelling.set(false);
+    await this.finishOrCancelVoice();
+  }
+
+  private async finishOrCancelVoice(): Promise<void> {
+    const convoId = this.conversationId();
+    if (!convoId) return;
+    const cancel = this.voiceCancelling();
+
+    this.voiceGestureActive = false;
+    this.voiceRecording.set(false);
+    this.voiceCancelling.set(false);
+    if (this.voiceTimer) {
+      clearInterval(this.voiceTimer);
+      this.voiceTimer = null;
+    }
+
+    // Снимаем глобальные обработчики
+    window.removeEventListener('mouseup', this.voiceGlobalEnd, true);
+    window.removeEventListener('touchend', this.voiceGlobalEnd, true);
+    window.removeEventListener('mousemove', this.voiceGlobalMove, true);
+    window.removeEventListener('touchmove', this.voiceGlobalMove, true);
+
+    if (cancel) {
+      await this.voiceRecorder.cancel();
+      return;
+    }
+
+    let res: { blob: Blob; mimeType: string; durationMs: number };
+    try {
+      res = await this.voiceRecorder.stop();
+    } catch (e) {
+      const msg = (e as Error)?.message ?? 'Не удалось записать';
+      const t = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
+      await t.present();
+      return;
+    }
+
+    // Слишком коротко — не отправляем (как в TG)
+    if (res.durationMs < 600 || res.blob.size < 800) {
+      const t = await this.toastCtrl.create({ message: 'Слишком коротко', duration: 1000, color: 'medium' });
+      await t.present();
+      return;
+    }
+
+    const ext = this.mimeToExt(res.mimeType);
+    const file = new File([res.blob], `voice-${Date.now()}.${ext}`, { type: res.mimeType || res.blob.type || 'audio/webm' });
+
+    // Загружаем и отправляем как message с voice attachment
+    this.sending.set(true);
+    if (this.mediaService.useChunkedUpload(file)) {
+      this.mediaService.uploadResumable(file, convoId).subscribe({
+        next: (ev) => {
+          if (ev.error) {
+            this.toastCtrl.create({ message: ev.error, duration: 2000, color: 'danger' }).then((t) => t.present());
+            return;
+          }
+          if (ev.result) {
+            this.sendVoiceMessage(convoId, ev.result.key, res.durationMs);
+          }
+        },
+        error: (e) => {
+          const msg = (e as Error)?.message ?? 'Ошибка загрузки';
+          this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' }).then((t) => t.present());
+        },
+        complete: () => this.sending.set(false),
+      });
+    } else {
+      this.mediaService.upload(file, convoId).subscribe({
+        next: (up) => this.sendVoiceMessage(convoId, up.key, res.durationMs),
+        error: (e) => {
+          const msg = (e as Error)?.message ?? 'Ошибка загрузки';
+          this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' }).then((t) => t.present());
+        },
+        complete: () => this.sending.set(false),
+      });
+    }
+  }
+
+  private sendVoiceMessage(conversationId: string, key: string, durationMs: number): void {
+    const replyId = this.replyToMessage()?.id ?? null;
+    this.chatSocket.sendTyping(conversationId, false);
+    this.chatSocket
+      .sendMessage(conversationId, '', [{ type: 'voice', key, durationMs }], replyId)
+      .subscribe({
+        next: (m) => {
+          this.replyToMessage.set(null);
+          this.messages.update((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
+          setTimeout(() => this.scrollToBottom(), 0);
+        },
+        error: (e) => {
+          const msg = (e as Error)?.message ?? 'Не удалось отправить голосовое';
+          this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' }).then((t) => t.present());
+        },
+      });
+  }
+
+  private getPoint(ev: MouseEvent | TouchEvent): { x: number; y: number } {
+    if ('touches' in ev) {
+      const t = ev.touches[0] ?? (ev as TouchEvent).changedTouches[0];
+      return { x: t?.clientX ?? 0, y: t?.clientY ?? 0 };
+    }
+    return { x: (ev as MouseEvent).clientX, y: (ev as MouseEvent).clientY };
+  }
+
+  private mimeToExt(mime: string): string {
+    const m = (mime || '').toLowerCase();
+    if (m.includes('audio/ogg')) return 'ogg';
+    if (m.includes('audio/mp4') || m.includes('audio/m4a')) return 'm4a';
+    if (m.includes('audio/aac')) return 'aac';
+    return 'webm';
+  }
+
+  // ===== Voice playback =====
+  toggleVoice(att: ChatMessageAttachment, m: ChatMessage): void {
+    if (att.type !== 'voice') return;
+    const id = m.id;
+    if (this.voicePlayingMessageId() === id) {
+      this.stopVoicePlayback();
+      return;
+    }
+    this.startVoicePlayback(id, this.getMediaUrl(att));
+  }
+
+  isVoicePlaying(messageId: string): boolean {
+    return this.voicePlayingMessageId() === messageId;
+  }
+
+  voicePlayedBars(messageId: string, durationMs: number | undefined, totalBars: number): number {
+    if (this.voicePlayingMessageId() !== messageId || totalBars <= 0) return 0;
+    const a = this.voiceAudio;
+    let pct = 0;
+    // Если знаем длительность от сервера — используем её (надёжнее, чем duration в браузере).
+    if (durationMs && durationMs > 0) {
+      pct = Math.max(0, Math.min(1, this.voiceTimeMs() / durationMs));
+    } else if (a && Number.isFinite(a.duration) && a.duration > 0) {
+      pct = Math.max(0, Math.min(1, a.currentTime / a.duration));
+    } else {
+      return 0;
+    }
+    return Math.max(0, Math.min(totalBars, Math.round(pct * totalBars)));
+  }
+
+  getVoiceBars(messageId: string): number[] {
+    let arr = this.voiceBarsCache.get(messageId);
+    if (arr) return arr;
+    // Простая детерминированная "шумовая" форма по id сообщения
+    const len = 50;
+    const out: number[] = [];
+    let seed = 0;
+    for (let i = 0; i < messageId.length; i++) {
+      seed = (seed * 31 + messageId.charCodeAt(i)) >>> 0;
+    }
+    for (let i = 0; i < len; i++) {
+      seed = (seed * 1103515245 + 12345) >>> 0;
+      const v = 1 + (seed % 5); // 1..5
+      out.push(v);
+    }
+    this.voiceBarsCache.set(messageId, out);
+    return out;
+  }
+
+  formatVoiceTime(messageId: string, durationMs?: number): string {
+    const playing = this.voicePlayingMessageId() === messageId;
+    const cur = playing ? Math.floor(this.voiceTimeMs() / 1000) : 0;
+    const total = Math.max(0, Math.floor((durationMs ?? 0) / 1000));
+    const left = playing && total > 0 ? Math.max(0, total - cur) : total;
+    const mm = String(Math.floor(left / 60)).padStart(1, '0');
+    const ss = String(left % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  private startVoicePlayback(messageId: string, url: string): void {
+    this.stopVoicePlayback();
+    const audio = new Audio(url);
+    audio.preload = 'metadata';
+    (audio as any).playsInline = true;
+    this.voiceAudio = audio;
+    this.voicePlayingMessageId.set(messageId);
+    this.voiceTimeMs.set(0);
+
+    audio.addEventListener('ended', () => this.stopVoicePlayback(), { once: true });
+    audio.addEventListener('pause', () => {
+      if (this.voicePlayingMessageId() === messageId && audio.currentTime > 0 && audio.currentTime < (audio.duration || 1e9)) {
+        // pause by user, keep state
+      }
+    });
+    void audio.play().catch(() => {
+      this.stopVoicePlayback();
+    });
+
+    const tick = () => {
+      if (this.voiceAudio !== audio) return;
+      this.voiceTimeMs.set(Math.floor(audio.currentTime * 1000));
+      this.voiceRaf = requestAnimationFrame(tick);
+    };
+    this.voiceRaf = requestAnimationFrame(tick);
+  }
+
+  private stopVoicePlayback(): void {
+    if (this.voiceRaf != null) cancelAnimationFrame(this.voiceRaf);
+    this.voiceRaf = null;
+    const a = this.voiceAudio;
+    this.voiceAudio = null;
+    if (a) {
+      try {
+        a.pause();
+        a.src = '';
+      } catch {
+        // ignore
+      }
+    }
+    this.voicePlayingMessageId.set(null);
+    this.voiceTimeMs.set(0);
   }
 
   triggerAttach(): void {

@@ -6,9 +6,10 @@ import { map } from 'rxjs/operators';
 import type { ConversationListItem } from './chat-api.service';
 
 export interface ChatMessageAttachment {
-  type: 'image' | 'video';
+  type: 'image' | 'video' | 'voice';
   key: string;
   url?: string;
+  durationMs?: number;
 }
 
 export interface ReplyToSnapshot {

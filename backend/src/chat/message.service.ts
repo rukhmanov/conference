@@ -5,7 +5,12 @@ import { Message } from './entities/message.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 import { StorageService } from '../media/storage.service';
 
-export type MessageAttachment = { type: 'image' | 'video'; key: string; url?: string };
+export type MessageAttachment = {
+  type: 'image' | 'video' | 'voice';
+  key: string;
+  url?: string;
+  durationMs?: number;
+};
 
 @Injectable()
 export class MessageService {
@@ -100,7 +105,7 @@ export class MessageService {
     const out: MessageAttachment[] = [];
     for (const a of attachments) {
       const url = await this.storage.getUrl(a.key);
-      out.push({ type: a.type, key: a.key, ...(url ? { url } : {}) });
+      out.push({ type: a.type, key: a.key, durationMs: a.durationMs, ...(url ? { url } : {}) });
     }
     return out;
   }
@@ -233,7 +238,7 @@ export class MessageService {
         senderId: userId,
         content: text || '',
         attachments: hasAttachments
-          ? attachments!.map((a) => ({ type: a.type, key: a.key }))
+          ? attachments!.map((a) => ({ type: a.type, key: a.key, durationMs: a.durationMs }))
           : [],
         replyToId: replyToId || null,
       }),

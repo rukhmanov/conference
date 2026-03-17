@@ -155,6 +155,25 @@
                     @if (att.type === 'video') {
                       <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata" playsinline></video>
                     }
+                    @if (att.type === 'voice') {
+                      <div class="tg-voice-bubble">
+                        <button type="button" class="tg-voice-play" (click)="toggleVoice(att, m)" aria-label="Проиграть">
+                          <ion-icon [name]="isVoicePlaying(m.id) ? 'pause-outline' : 'play-outline'"></ion-icon>
+                        </button>
+                        <div class="tg-voice-wave" (click)="toggleVoice(att, m)">
+                          @for (h of getVoiceBars(m.id); track $index; let i = $index) {
+                            <span
+                              class="tg-voice-bar"
+                              [class.tg-voice-bar-played]="i < voicePlayedBars(m.id, att.durationMs, getVoiceBars(m.id).length)"
+                              [style.height.%]="40 + h * 12"
+                            ></span>
+                          }
+                        </div>
+                        <div class="tg-voice-meta">
+                          {{ formatVoiceTime(m.id, att.durationMs) }}
+                        </div>
+                      </div>
+                    }
                   }
                 </div>
               }
@@ -279,32 +298,61 @@
     </div>
   }
   <footer class="tg-chat-footer">
-    <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение" (click)="triggerAttach()" [disabled]="uploadingAttachment() || editingMessageId()">
-      <ion-icon name="attach-outline"></ion-icon>
-    </ion-button>
-    <ion-button id="chat-emoji-btn" fill="clear" class="tg-footer-btn tg-footer-emoji-btn" aria-label="Эмодзи">
-      <ion-icon name="happy-outline"></ion-icon>
-    </ion-button>
-    <ion-popover #emojiPopover trigger="chat-emoji-btn" triggerAction="click" class="popover-emoji" side="top" alignment="center">
-      <ng-template>
-        <app-emoji-popover (pick)="onEmojiPicked($event)"></app-emoji-popover>
-      </ng-template>
-    </ion-popover>
-    <input
-      type="text"
-      #draftInput
-      class="tg-input"
-      [placeholder]="editingMessageId() ? 'Измените текст...' : 'Сообщение'"
-      [value]="draft()"
-      (input)="draft.set($any($event.target).value); onDraftInput()"
-      (keydown.enter)="$event.preventDefault(); send()"
-    />
-    <ion-button fill="clear" class="tg-footer-btn" aria-label="Голосовое">
-      <ion-icon name="mic-outline"></ion-icon>
-    </ion-button>
-    <ion-button fill="clear" class="tg-send-btn" (click)="send()" [disabled]="!canSend()" [attr.aria-label]="editingMessageId() ? 'Сохранить' : 'Отправить'">
-      <ion-icon [name]="editingMessageId() ? 'checkmark-outline' : 'send-outline'"></ion-icon>
-    </ion-button>
+    @if (voiceRecording()) {
+      <div class="tg-voice-rec">
+        <div class="tg-voice-rec-left">
+          <div class="tg-voice-dot" [style.opacity]="0.55 + voiceLevel() * 0.45"></div>
+          <div class="tg-voice-time">{{ (voiceDurationMs() / 1000) | number:'1.0-0' }}s</div>
+          <div class="tg-voice-hint" [class.tg-voice-hint-cancel]="voiceCancelling()">
+            @if (voiceCancelling()) { Отпустите — отмена } @else { Удерживайте для записи; движение влево — отмена }
+          </div>
+        </div>
+        <div class="tg-voice-rec-actions">
+          <ion-button fill="clear" class="tg-footer-btn" (click)="onVoiceCancelClick()" aria-label="Отменить запись">
+            <ion-icon name="close-circle"></ion-icon>
+          </ion-button>
+        </div>
+      </div>
+    } @else {
+      <ion-button fill="clear" class="tg-footer-btn" aria-label="Вложение" (click)="triggerAttach()" [disabled]="uploadingAttachment() || editingMessageId()">
+        <ion-icon name="attach-outline"></ion-icon>
+      </ion-button>
+      <ion-button id="chat-emoji-btn" fill="clear" class="tg-footer-btn tg-footer-emoji-btn" aria-label="Эмодзи">
+        <ion-icon name="happy-outline"></ion-icon>
+      </ion-button>
+      <ion-popover #emojiPopover trigger="chat-emoji-btn" triggerAction="click" class="popover-emoji" side="top" alignment="center">
+        <ng-template>
+          <app-emoji-popover (pick)="onEmojiPicked($event)"></app-emoji-popover>
+        </ng-template>
+      </ion-popover>
+      <input
+        type="text"
+        #draftInput
+        class="tg-input"
+        [placeholder]="editingMessageId() ? 'Измените текст...' : 'Сообщение'"
+        [value]="draft()"
+        (input)="draft.set($any($event.target).value); onDraftInput()"
+        (keydown.enter)="$event.preventDefault(); send()"
+      />
+      <ion-button
+        fill="clear"
+        class="tg-footer-btn"
+        aria-label="Голосовое"
+        (touchstart)="onVoicePressStart($event)"
+        (touchmove)="onVoicePressMove($event)"
+        (touchend)="onVoicePressEnd()"
+        (touchcancel)="onVoiceCancelClick()"
+        (mousedown)="onVoicePressStart($event)"
+        (mousemove)="onVoicePressMove($event)"
+        (mouseup)="onVoicePressEnd()"
+        (mouseleave)="onVoiceCancelClick()"
+      >
+        <ion-icon name="mic-outline"></ion-icon>
+      </ion-button>
+      <ion-button fill="clear" class="tg-send-btn" (click)="send()" [disabled]="!canSend()" [attr.aria-label]="editingMessageId() ? 'Сохранить' : 'Отправить'">
+        <ion-icon [name]="editingMessageId() ? 'checkmark-outline' : 'send-outline'"></ion-icon>
+      </ion-button>
+    }
   </footer>
   @if (showScrollToBottomButton()) {
     <button
