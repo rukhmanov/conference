@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, effect, inject, signal, ViewChild, ElementRef, OnDestroy, AfterViewInit } from '@angular/core';
+import { Component, computed, effect, inject, signal, ViewChild, ElementRef, OnDestroy, AfterViewInit, HostBinding } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonButton,
@@ -186,6 +186,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   /** Долгое нажатие: id сообщения, для которого открыто контекстное меню (остальной чат затемнён). */
   messageContextMessageId = signal<string | null>(null);
+
+  @HostBinding('class.tg-context-open') get isContextOpen(): boolean {
+    return !!this.messageContextMessageId();
+  }
   /** ID сообщения, которое сейчас редактируется (текст в поле ввода). */
   editingMessageId = signal<string | null>(null);
   /** Сообщение, на которое отвечаем (превью над полем ввода). */

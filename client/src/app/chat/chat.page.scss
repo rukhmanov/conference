@@ -823,12 +823,7 @@
   }
 }
 
-// На мобильных не прячем переполнение, иначе контекстное меню может "уезжать" под фон
 @media (max-width: 900px) {
-  .tg-chat-main-wrap.tg-context-open .tg-chat-main {
-    overflow: visible;
-  }
-
   .tg-chat-main-wrap.tg-context-open
     ~ .tg-upload-progress,
   .tg-chat-main-wrap.tg-context-open
@@ -846,14 +841,25 @@
   }
 }
 
+// При открытом контексте убираем transform у скролл-контейнера Ionic,
+// чтобы position: fixed у оверлея считался относительно viewport и блюр покрывал весь экран.
+:host.tg-context-open {
+  ::ng-deep ion-content [part='scroll'],
+  ::ng-deep ion-content .ion-content-scroll-host,
+  ::ng-deep ion-content .scroll-y {
+    transform: none !important;
+  }
+}
+
 .tg-context-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 1;
   background: rgba(0, 0, 0, 0.25);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   cursor: default;
+  touch-action: none;
 }
 
 // Список действий прямо под зажатым сообщением (матовое стекло)
