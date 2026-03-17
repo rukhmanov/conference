@@ -823,10 +823,27 @@
   }
 }
 
-// На мобильных не прячем переполнение, иначе контекстное меню может "уезжать" под фон
+// На мобильных: не прячем переполнение и убираем нижние панели,
+// чтобы контекстное меню не перекрывалось футером/хинтами
 @media (max-width: 900px) {
   .tg-chat-main-wrap.tg-context-open .tg-chat-main {
     overflow: visible;
+  }
+
+  .tg-chat-main-wrap.tg-context-open
+    ~ .tg-upload-progress,
+  .tg-chat-main-wrap.tg-context-open
+    ~ .tg-pending-attachments,
+  .tg-chat-main-wrap.tg-context-open
+    ~ .tg-edit-hint,
+  .tg-chat-main-wrap.tg-context-open
+    ~ .tg-reply-preview,
+  .tg-chat-main-wrap.tg-context-open
+    ~ .tg-chat-footer,
+  .tg-chat-main-wrap.tg-context-open
+    ~ .tg-typing-bar {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 
