@@ -845,6 +845,18 @@
     opacity: 0;
     pointer-events: none;
   }
+
+  // На телефонах контекстное меню фиксируем поверх всего интерфейса,
+  // чтобы его точно не перекрывали фон/футер/viewport Safari.
+  .tg-context-actions {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 88px; // над футером
+    max-width: calc(100vw - 32px);
+    width: auto;
+    z-index: 9999;
+  }
 }
 
 .tg-context-overlay {
