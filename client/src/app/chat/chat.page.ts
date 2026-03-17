@@ -29,6 +29,7 @@ import {
   videocamOutline,
   searchOutline,
   ellipsisHorizontalOutline,
+  chevronDownOutline,
   attachOutline,
   micOutline,
   happyOutline,
@@ -101,6 +102,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   @ViewChild(IonContent) private content?: IonContent;
   @ViewChild('scrollContainer') private scrollContainerRef?: ElementRef<HTMLElement>;
   @ViewChild('addFriendPopover') private addFriendPopover?: IonPopover;
+  private contentScrollEl: HTMLElement | null = null;
 
   /** Свайп влево для ответа: состояние жеста на контейнере прокрутки (capture phase). */
   private swipeRow: HTMLElement | null = null;
@@ -248,6 +250,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       videocamOutline,
       searchOutline,
       ellipsisHorizontalOutline,
+      chevronDownOutline,
       attachOutline,
       micOutline,
       happyOutline,
@@ -331,6 +334,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     el.addEventListener('touchend', this.swipeBoundTouchEnd, { capture: true });
     el.addEventListener('touchcancel', this.swipeBoundTouchEnd, { capture: true });
 
+    void this.content?.getScrollElement().then((s) => (this.contentScrollEl = s));
+
     // Загружаем после инициализации view, чтобы IonContent уже был доступен.
     this.load();
   }
@@ -383,20 +388,24 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   onScroll(ev: CustomEvent): void {
-    const { scrollTop, scrollHeight, clientHeight } = ev.detail as {
-      scrollTop: number;
-      scrollHeight: number;
-      clientHeight: number;
-    };
+    const fallback = ev.detail as { scrollTop: number; scrollHeight: number; clientHeight: number };
+    const scrollTop = this.contentScrollEl?.scrollTop ?? fallback.scrollTop;
+    const scrollHeight = this.contentScrollEl?.scrollHeight ?? fallback.scrollHeight;
+    const clientHeight = this.contentScrollEl?.clientHeight ?? fallback.clientHeight;
 
     const nearTopThreshold = 150;
     if (scrollTop < nearTopThreshold) {
       this.loadOlderMessages();
     }
 
-    const atBottom = scrollHeight - scrollTop - clientHeight < 120;
+    const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+    const atBottom = distanceFromBottom < 120;
     this.isAtBottom.set(atBottom);
-    this.showScrollToBottomButton.set(!atBottom);
+
+    // Показываем кнопку "вниз" только если пользователь ушёл от низа
+    // дальше чем на ~один экран (условно "выше первой страницы"),
+    // а не при лёгком скролле.
+    this.showScrollToBottomButton.set(!atBottom && distanceFromBottom > Math.max(240, clientHeight * 0.9));
   }
 
   private loadOlderMessages(): void {
@@ -539,12 +548,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!el) return;
     const offsetTop = el.offsetTop;
     const padding = 80;
-    container.scrollTop = Math.max(offsetTop - padding, 0);
+    container.scrollTo({ top: Math.max(offsetTop - padding, 0), behavior: 'smooth' });
   }
 
   private async scrollToBottom(): Promise<void> {
     if (!this.content) return;
-    await this.content.scrollToBottom(0);
+    await this.content.scrollToBottom(220);
   }
 
   ngOnDestroy(): void {
