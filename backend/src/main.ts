@@ -58,7 +58,5 @@ async function bootstrap() {
   });
   const port = process.env.PORT ?? 3000;
   await app.listen(port);
-  console.log(`Chat backend: http://localhost:${port}/api`);
-  console.log(`WebSocket (Socket.IO): http://localhost:${port}`);
 }
 bootstrap();

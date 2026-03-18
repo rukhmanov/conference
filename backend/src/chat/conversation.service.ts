@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  Logger,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -20,7 +22,8 @@ function normalizePair(
 }
 
 @Injectable()
-export class ConversationService {
+export class ConversationService implements OnModuleInit {
+  private readonly logger = new Logger(ConversationService.name);
   constructor(
     @InjectRepository(Conversation)
     private readonly convoRepo: Repository<Conversation>,
@@ -29,7 +32,90 @@ export class ConversationService {
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     @InjectRepository(Group) private readonly groupRepo: Repository<Group>,
     @InjectRepository(Message) private readonly msgRepo: Repository<Message>,
-  ) {}
+  ) {
+    // Отключаем шумные лог-строки backfill/read-receipts и т.п.
+    this.logger.log = () => {};
+    this.logger.debug = () => {};
+    this.logger.verbose = () => {};
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.backfillSeqIfNeeded();
+    await this.backfillLastReadSeqFromLastReadAt();
+  }
+
+  /**
+   * Сначала восстанавливаем `messages.seq` для старых записей.
+   * Иначе unreadCount будет некорректным, т.к. он сравнивает `m.seq`.
+   */
+  private async backfillSeqIfNeeded(): Promise<void> {
+    const rows: Array<{ cnt: string }> = await this.msgRepo.query(
+      'SELECT COUNT(*)::int AS cnt FROM messages WHERE seq IS NULL',
+    );
+    const cnt = rows?.[0] ? Number(rows[0].cnt) : 0;
+    this.logger.log(`[backfill] messages.seq null count=${cnt}`);
+    if (cnt === 0) return;
+
+    await this.msgRepo.query(`
+      UPDATE messages m
+      SET seq = s.rn
+      FROM (
+        SELECT
+          m2.id AS id,
+          m2."conversationId" AS "conversationId",
+          ROW_NUMBER() OVER (
+            PARTITION BY m2."conversationId"
+            ORDER BY m2."createdAt" ASC, m2.id ASC
+          ) AS rn
+        FROM messages m2
+        WHERE seq IS NULL
+      ) s
+      WHERE m.id = s.id
+    `);
+  }
+
+  /**
+   * Совместимость после добавления lastReadSeq:
+   * если lastReadSeq пустой, но lastReadAt заполнен, восстанавливаем read-cursor по старому timestamp.
+   */
+  private async backfillLastReadSeqFromLastReadAt(): Promise<void> {
+    // На старых БД lastReadSeq= NULL, но lastReadAt был заполнен.
+    // Восстанавливаем cursor через порядок сообщений (ROW_NUMBER) без опоры на уже заполненный seq.
+    const partRows: Array<{ cnt: string }> = await this.partRepo.query(
+      'SELECT COUNT(*)::int AS cnt FROM conversation_participants WHERE "lastReadSeq" IS NULL AND "lastReadAt" IS NOT NULL',
+    );
+    const partCnt = partRows?.[0] ? Number(partRows[0].cnt) : 0;
+    this.logger.log(`[backfill] participants lastReadSeq missing count=${partCnt}`);
+
+    await this.msgRepo.query(`
+      WITH ranked AS (
+        SELECT
+          m.id AS "msgId",
+          m."conversationId" AS "conversationId",
+          m."createdAt" AS "createdAt",
+          ROW_NUMBER() OVER (
+            PARTITION BY m."conversationId"
+            ORDER BY m."createdAt" ASC, m.id ASC
+          ) AS "rn"
+        FROM messages m
+      )
+      UPDATE conversation_participants cp
+      SET "lastReadSeq" = COALESCE(sub."maxSeq", 0)
+      FROM (
+        SELECT
+          cp2.id AS "cpId",
+          MAX(r."rn") AS "maxSeq"
+        FROM conversation_participants cp2
+        LEFT JOIN ranked r
+          ON r."conversationId" = cp2."conversationId"
+          AND r."createdAt" <= cp2."lastReadAt"
+        WHERE cp2."lastReadSeq" IS NULL
+          AND cp2."lastReadAt" IS NOT NULL
+        GROUP BY cp2.id
+      ) sub
+      WHERE cp.id = sub."cpId"
+    `);
+  }
 
   async ensureParticipant(
     conversationId: string,
@@ -40,16 +126,22 @@ export class ConversationService {
   }
 
   /** Обновляет lastReadAt текущего участника. Возвращает обновлённый lastReadAt. */
-  async markAsRead(conversationId: string, userId: string): Promise<Date> {
+  async markAsRead(conversationId: string, userId: string, lastReadSeq: number): Promise<number> {
     await this.ensureParticipant(conversationId, userId);
     const part = await this.partRepo.findOne({
       where: { conversationId, userId },
     });
     if (!part) throw new NotFoundException('Participant not found');
+    const prev = part.lastReadSeq;
+    part.lastReadSeq = lastReadSeq;
+    // Для совместимости оставляем lastReadAt (не используем для логики read receipts).
     const now = new Date();
     part.lastReadAt = now;
     await this.partRepo.save(part);
-    return now;
+    this.logger.log(
+      `[read] conversationId=${conversationId} userId=${userId} prevLastReadSeq=${prev ?? 'null'} nowLastReadSeq=${lastReadSeq} nowLastReadAt=${now.toISOString()}`,
+    );
+    return lastReadSeq;
   }
 
   async getOrCreateSelf(userId: string): Promise<Conversation> {
@@ -70,7 +162,8 @@ export class ConversationService {
       this.partRepo.create({
         conversationId: convo.id,
         userId,
-        lastReadAt: null,
+          lastReadSeq: null,
+          lastReadAt: null,
       }),
     );
     return convo;
@@ -105,11 +198,13 @@ export class ConversationService {
       this.partRepo.create({
         conversationId: convo.id,
         userId: currentUserId,
+        lastReadSeq: null,
         lastReadAt: null,
       }),
       this.partRepo.create({
         conversationId: convo.id,
         userId: other,
+        lastReadSeq: null,
         lastReadAt: null,
       }),
     ]);
@@ -142,6 +237,7 @@ export class ConversationService {
       participants: participants.map((p) => ({
         userId: p.userId,
         joinedAt: p.joinedAt,
+        lastReadSeq: p.lastReadSeq,
         lastReadAt: p.lastReadAt,
         user: (() => {
           const u = users.find((x) => x.id === p.userId);
@@ -168,7 +264,7 @@ export class ConversationService {
     // Достаём "последнее сообщение" в лоб: одним запросом по всем, потом выберем максимальное по createdAt.
     const rows = await this.msgRepo.find({
       where: { conversationId: In(conversationIds) },
-      order: { createdAt: 'DESC' },
+      order: { seq: 'DESC' },
       take: 1000,
     });
     const map = new Map<string, Message>();
@@ -186,14 +282,14 @@ export class ConversationService {
       order: { joinedAt: 'DESC' },
       take: 300,
     });
-    const lastReadAtByConversationId = new Map<string, string | null>(
+    const lastReadSeqByConversationId = new Map<string, string | null>(
       parts.map((p) => [
         p.conversationId,
-        p.lastReadAt ? p.lastReadAt.toISOString() : null,
+        p.lastReadSeq != null ? String(p.lastReadSeq) : null,
       ]),
     );
     // Для self-конверсей мы не используем unread, поэтому lastReadAt можно считать null.
-    lastReadAtByConversationId.set(selfConvo.id, null);
+    lastReadSeqByConversationId.set(selfConvo.id, null);
 
     const ids = [
       ...new Set([selfConvo.id, ...parts.map((p) => p.conversationId)]),
@@ -233,7 +329,7 @@ export class ConversationService {
         )
         .where('m.conversationId IN (:...ids)', { ids })
         .andWhere('m.senderId <> :userId', { userId })
-        .andWhere('(cp.lastReadAt IS NULL OR m.createdAt > cp.lastReadAt)')
+      .andWhere('(cp.lastReadSeq IS NULL OR m.seq > cp.lastReadSeq)')
         .select('m.conversationId', 'conversationId')
         .addSelect('COUNT(m.id)', 'unreadCount')
         .groupBy('m.conversationId')
@@ -256,7 +352,7 @@ export class ConversationService {
             type: c.type,
             title: 'Избранное',
             avatarUrl: null,
-            myLastReadAt: null,
+              myLastReadSeq: null,
             lastMessage: (() => {
               const m = lastMsg.get(c.id);
               return m
@@ -286,7 +382,10 @@ export class ConversationService {
             title: u?.displayName ?? 'Диалог',
             avatarUrl: u?.avatarUrl ?? null,
             otherUserId: otherId,
-            myLastReadAt: lastReadAtByConversationId.get(c.id) ?? null,
+            myLastReadSeq:
+              lastReadSeqByConversationId.get(c.id) != null
+                ? Number(lastReadSeqByConversationId.get(c.id))
+                : null,
             unreadCount: unreadCountByConversationId.get(c.id) ?? 0,
             lastMessage: (() => {
               const m = lastMsg.get(c.id);
@@ -309,7 +408,10 @@ export class ConversationService {
           title: g?.name ?? 'Группа',
           avatarUrl: g?.avatarUrl ?? null,
           groupId: c.groupId,
-          myLastReadAt: lastReadAtByConversationId.get(c.id) ?? null,
+          myLastReadSeq:
+            lastReadSeqByConversationId.get(c.id) != null
+              ? Number(lastReadSeqByConversationId.get(c.id))
+              : null,
           unreadCount: unreadCountByConversationId.get(c.id) ?? 0,
           lastMessage: (() => {
             const m = lastMsg.get(c.id);

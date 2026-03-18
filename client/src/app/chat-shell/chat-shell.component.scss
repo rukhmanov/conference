@@ -151,6 +151,7 @@
   --padding-start: 12px;
   --padding-end: 12px;
   --min-height: 72px;
+  position: relative;
 }
 
 .tg-chat-item.tg-selected {
@@ -188,14 +189,21 @@
 
 .tg-unread-badge {
   position: absolute;
-  right: -4px;
-  bottom: -2px;
+  right: 12px;
+  bottom: 8px;
+  z-index: 2;
   font-size: 0.72rem;
   line-height: 1;
-  --padding-start: 6px;
-  --padding-end: 6px;
-  --border-radius: 999px;
-  min-height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+  padding: 0 8px;
+  --padding-start: 0;
+  --padding-end: 0;
+  --border-radius: 9999px;
+  border-radius: 9999px;
+  pointer-events: none; // чтобы не мешал свайпу/кликам по строке
 }
 
 .tg-chat-row {

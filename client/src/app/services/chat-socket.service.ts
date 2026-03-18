@@ -22,6 +22,7 @@ export interface IncomingChatMessage {
   id: string;
   conversationId: string;
   senderId: string;
+  seq: number;
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
@@ -46,7 +47,7 @@ export interface TypingPayload {
 export interface ReadStatusPayload {
   conversationId: string;
   userId: string;
-  lastReadAt: string;
+  lastReadSeq: number;
 }
 
 const SOCKET_LOG = true;
@@ -78,7 +79,7 @@ export class ChatSocketService implements OnDestroy {
   readonly typing$ = this.typingSubject.asObservable();
 
   /** Статус прочтения: userId обновил lastReadAt в диалоге */
-  private readStatusSubject = new Subject<{ conversationId: string; userId: string; lastReadAt: string }>();
+  private readStatusSubject = new Subject<{ conversationId: string; userId: string; lastReadSeq: number }>();
   readonly readStatus$ = this.readStatusSubject.asObservable();
 
   /** Удаление сообщений в диалоге (сервер прислал message:deleted) */
@@ -128,7 +129,7 @@ export class ChatSocketService implements OnDestroy {
     });
     this.socket.on('read-status', (payload: ReadStatusPayload) => {
       logReceived('read-status', payload);
-      this.readStatusSubject.next({ conversationId: payload.conversationId, userId: payload.userId, lastReadAt: payload.lastReadAt });
+      this.readStatusSubject.next({ conversationId: payload.conversationId, userId: payload.userId, lastReadSeq: payload.lastReadSeq });
     });
     this.socket.on('message:deleted', (payload: { conversationId: string; messageIds: string[] }) => {
       logReceived('message:deleted', payload);
@@ -330,8 +331,8 @@ export class ChatSocketService implements OnDestroy {
     ).pipe(map((r) => r.message));
   }
 
-  markAsRead(conversationId: string): Observable<{ lastReadAt: string }> {
-    return this.emitWithAck<{ lastReadAt: string }>('conversation:read', { conversationId });
+  markAsRead(conversationId: string, lastReadSeq: number): Observable<{ lastReadSeq: number }> {
+    return this.emitWithAck<{ lastReadSeq: number }>('conversation:read', { conversationId, lastReadSeq });
   }
 
   deleteMessages(conversationId: string, messageIds: string[]): Observable<{ deletedIds: string[] }> {

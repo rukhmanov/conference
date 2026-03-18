@@ -23,6 +23,14 @@ export class ConversationParticipant {
   @CreateDateColumn({ type: 'timestamp' })
   joinedAt: Date;
 
+  /**
+   * Монотонный read-cursor: до какого `Message.seq` участник дочитал.
+   * Используется вместо timestamp (timezone-safe).
+   */
+  @Column({ type: 'bigint', nullable: true })
+  lastReadSeq: number | null;
+
+  // Старое поле оставляем на случай совместимости отладочных данных.
   @Column({ type: 'timestamp', nullable: true })
   lastReadAt: Date | null;
 }

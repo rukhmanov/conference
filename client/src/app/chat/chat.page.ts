@@ -69,6 +69,7 @@ export interface ReplyToSnapshot {
 export interface ChatMessage {
   id: string;
   senderId: string;
+  seq: number;
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
@@ -78,7 +79,7 @@ export interface ChatMessage {
 
 export interface MessageReader {
   userId: string;
-  lastReadAt: string; // ISO
+  lastReadSeq: number;
   displayName: string;
   username?: string | null;
   avatarUrl?: string | null;
@@ -166,8 +167,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   /** Для группового чата — участники (senderId → displayName, username, avatarUrl). */
   conversationType = signal<'direct' | 'group' | 'self'>('direct');
   participantsMap = signal<Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>>(new Map());
-  /** userId → lastReadAt (ISO string), для определения прочитанности сообщений */
-  participantsWithReadAt = signal<Map<string, string | null>>(new Map());
+  /** userId → lastReadSeq (cursor), для определения прочитанности сообщений */
+  participantsWithReadAt = signal<Map<string, number | null>>(new Map());
   loading = signal(false);
   sending = signal(false);
   draft = signal('');
@@ -339,11 +340,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => {
       if (msg.conversationId !== this.conversationId()) return;
-      const wasNearBottom = this.isNearBottom();
       this.messages.update((list) => [...list, msg]);
+      // Измерение "рядом с низом" лучше делать после добавления сообщения,
+      // т.к. прелоад/рендер могут сместить скролл.
+      const wasNearBottom = this.isNearBottom();
       if (wasNearBottom) {
         setTimeout(() => this.scrollToBottom(), 0);
         this.maybeAutoMarkAsRead(msg.conversationId);
+      } else {
+        // Небольшая защита от кейса, когда при получении сообщения
+        // вычисление "near bottom" вернуло false до фактического сдвига DOM.
+        setTimeout(() => {
+          if (!this.conversationId() || msg.conversationId !== this.conversationId()) return;
+          if (this.isNearBottom()) this.maybeAutoMarkAsRead(msg.conversationId);
+        }, 0);
       }
     });
 
@@ -357,11 +367,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       });
     });
 
-    this.chatSocket.readStatus$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, userId, lastReadAt }) => {
+    this.chatSocket.readStatus$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, userId, lastReadSeq }) => {
       if (conversationId !== this.conversationId()) return;
       this.participantsWithReadAt.update((map) => {
         const next = new Map(map);
-        next.set(userId, lastReadAt);
+        next.set(userId, lastReadSeq);
         return next;
       });
     });
@@ -470,6 +480,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     // дальше чем на ~один экран (условно "выше первой страницы"),
     // а не при лёгком скролле.
     this.showScrollToBottomButton.set(!atBottom && distanceFromBottom > Math.max(240, clientHeight * 0.9));
+
+    // Если пользователь реально оказался внизу (видит последние сообщения),
+    // фиксируем read-cursor. Это закрывает кейс "прочитал и ушёл", когда
+    // событие авто-пометки при входящих не сработало.
+    if (atBottom) {
+      const id = this.conversationId();
+      if (id) this.maybeAutoMarkAsRead(id);
+    }
   }
 
   private loadOlderMessages(): void {
@@ -632,7 +650,16 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       el.removeEventListener('touchcancel', this.swipeBoundTouchEnd, { capture: true });
     }
     const id = this.conversationId();
-    if (id) this.chatSocket.leaveConversation(id);
+    if (id) {
+      // Если пользователь уходил, будучи внизу, то пометим read-cursor заранее,
+      // чтобы после reload этот диалог не остался с непрочитанным сообщением.
+      if (this.isNearBottom() && this.messages().length) {
+        const lastMsg = this.messages()[this.messages().length - 1];
+        const readSeq = Number(lastMsg?.seq ?? 0);
+        if (Number.isFinite(readSeq)) this.chatSocket.markAsRead(id, readSeq).subscribe({ error: () => {} });
+      }
+      this.chatSocket.leaveConversation(id);
+    }
     this.mediaUrlSafeCache.clear();
     this.stopVoicePlayback();
     this.destroy$.next();
@@ -655,11 +682,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.groupId.set(null);
         }
         const map = new Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>();
-        const readAtMap = new Map<string, string | null>();
+        const readAtMap = new Map<string, number | null>();
         for (const p of c?.participants ?? []) {
           const u = p?.user;
           if (p?.userId) {
-            readAtMap.set(p.userId, p?.lastReadAt != null ? new Date(p.lastReadAt).toISOString() : null);
+            const lr = p?.lastReadSeq as unknown;
+            readAtMap.set(p.userId, lr != null ? Number(lr) : null);
             if (u) {
               map.set(p.userId, {
                 displayName: u.displayName ?? p.userId,
@@ -697,7 +725,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         this.loading.set(false);
         setTimeout(() => this.scrollToBottom(), 0);
         setTimeout(() => this.scrollToBottom(), 300);
-        this.chatSocket.markAsRead(id).subscribe({ error: () => {} });
+        const msgs = this.messages();
+        const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
+        const readSeq = Number(lastMsg?.seq ?? 0);
+        if (Number.isFinite(readSeq)) this.chatSocket.markAsRead(id, readSeq).subscribe({ error: () => {} });
       },
     });
   }
@@ -713,23 +744,19 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (type === 'self') return true; // В избранном все сообщения считаются прочитанными
 
     const cur = this.currentUserId();
-    const readAtMap = this.participantsWithReadAt();
-    const msgTime = new Date(m.createdAt).getTime();
+    const readSeqMap = this.participantsWithReadAt();
 
     if (type === 'direct') {
-      const recipient = [...readAtMap.keys()].find((uid) => uid !== cur);
+      const recipient = [...readSeqMap.keys()].find((uid) => uid !== cur);
       if (!recipient) return false;
-      const lastRead = readAtMap.get(recipient);
-      return lastRead != null && new Date(lastRead).getTime() >= msgTime;
+      const lastReadSeq = readSeqMap.get(recipient);
+      return lastReadSeq != null && lastReadSeq >= m.seq;
     }
 
     // group: достаточно, чтобы прочитал хотя бы один участник (в Telegram это показывается как "галочки").
-    const others = [...readAtMap.keys()].filter((uid) => uid !== cur);
+    const others = [...readSeqMap.entries()].filter(([uid]) => uid !== cur);
     if (others.length === 0) return false;
-    return others.some((uid) => {
-      const lastRead = readAtMap.get(uid);
-      return lastRead != null && new Date(lastRead).getTime() >= msgTime;
-    });
+    return others.some(([_, lastReadSeq]) => lastReadSeq != null && lastReadSeq >= m.seq);
   }
 
   private maybeAutoMarkAsRead(conversationId: string): void {
@@ -737,7 +764,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (now - this.lastAutoMarkAsReadAtMs < this.autoMarkAsReadThrottleMs) return;
     this.lastAutoMarkAsReadAtMs = now;
     // При "мы на дне" считаем, что пользователь дочитал новые сообщения.
-    this.chatSocket.markAsRead(conversationId).subscribe({ error: () => {} });
+    const msgs = this.messages();
+    const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
+    const readSeq = Number(lastMsg?.seq ?? 0);
+    if (Number.isFinite(readSeq)) this.chatSocket.markAsRead(conversationId, readSeq).subscribe({ error: () => {} });
   }
 
   /** Имя отправителя для группового чата (displayName и @username). */
@@ -841,15 +871,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const cur = this.currentUserId();
     if (!cur) return [];
 
-    const msgTimeMs = new Date(m.createdAt).getTime();
     const readAtMap = this.participantsWithReadAt();
     const participants = this.participantsMap();
 
-    const mapToEntry = (userId: string, lastReadAt: string): MessageReader => {
+    const mapToEntry = (userId: string, lastReadSeq: number): MessageReader => {
       const p = participants.get(userId);
       return {
         userId,
-        lastReadAt,
+        lastReadSeq,
         displayName: p?.displayName ?? userId,
         username: p?.username ?? null,
         avatarUrl: p?.avatarUrl ?? null,
@@ -859,20 +888,19 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (type === 'direct') {
       const recipient = [...readAtMap.keys()].find((uid) => uid !== cur);
       if (!recipient) return [];
-      const lastReadAt = readAtMap.get(recipient);
-      if (!lastReadAt) return [];
-      if (new Date(lastReadAt).getTime() < msgTimeMs) return [];
-      return [mapToEntry(recipient, lastReadAt)];
+      const lastReadSeq = readAtMap.get(recipient);
+      if (lastReadSeq == null) return [];
+      if (lastReadSeq < m.seq) return [];
+      return [mapToEntry(recipient, lastReadSeq)];
     }
 
     // group: показываем всех участников, которые дочитали до сообщения
-    const others = [...readAtMap.entries()].filter(([uid, lastReadAt]) => uid !== cur && lastReadAt != null);
-    const filtered = others.filter(([_, lastReadAt]) => new Date(lastReadAt!).getTime() >= msgTimeMs);
-    const entries = filtered.map(([uid, lastReadAt]) => mapToEntry(uid, lastReadAt!));
+    const others = [...readAtMap.entries()].filter(([uid, lastReadSeq]) => uid !== cur && lastReadSeq != null && lastReadSeq >= m.seq);
+    const entries = others.map(([uid, lastReadSeq]) => mapToEntry(uid, lastReadSeq!));
 
     // Telegram-смысл: кто прочитал позже — обычно выше. Для стабильности добавим uid как вторичный ключ.
     entries.sort((a, b) => {
-      const dt = new Date(b.lastReadAt).getTime() - new Date(a.lastReadAt).getTime();
+      const dt = b.lastReadSeq - a.lastReadSeq;
       return dt !== 0 ? dt : a.userId.localeCompare(b.userId);
     });
 

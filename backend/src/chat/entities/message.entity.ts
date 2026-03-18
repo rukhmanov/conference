@@ -7,7 +7,7 @@ import {
 } from 'typeorm';
 
 @Entity('messages')
-@Index(['conversationId', 'createdAt'])
+@Index(['conversationId', 'seq'])
 export class Message {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -15,6 +15,14 @@ export class Message {
   @Index()
   @Column('uuid')
   conversationId: string;
+
+  /**
+   * Монотонный порядковый номер сообщения внутри conversation.
+   * Используется для read-cursor вместо timestamps (не зависит от timezone).
+   */
+  @Index()
+  @Column({ type: 'bigint', nullable: true })
+  seq: number;
 
   @Index()
   @Column('varchar', { length: 255 })

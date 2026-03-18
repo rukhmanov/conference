@@ -233,15 +233,15 @@ export class ChatShellComponent implements OnDestroy {
       const isViewing = openedId === msg.conversationId;
       const isFromMe = myId != null && msg.senderId === myId;
 
-      const myReadAt = item.myLastReadAt;
-      const msgAfterMyReadAt = !myReadAt || new Date(msg.createdAt).getTime() > new Date(myReadAt).getTime();
+      const myReadSeq = item.myLastReadSeq;
+      const msgAfterMyReadSeq = myReadSeq == null || msg.seq > myReadSeq;
 
       const nextUnreadCount = (() => {
         if (item.type === 'self') return 0;
         if (isViewing) return 0;
         if (isFromMe) return item.unreadCount;
         if (myId == null) return item.unreadCount; // пока не знаем кто я — не трогаем unread
-        return msgAfterMyReadAt ? item.unreadCount + 1 : item.unreadCount;
+        return msgAfterMyReadSeq ? item.unreadCount + 1 : item.unreadCount;
       })();
 
       const next = list.map((c) => {
@@ -310,9 +310,14 @@ export class ChatShellComponent implements OnDestroy {
     if (!createdAt) return '';
     const d = new Date(createdAt);
     const now = new Date();
-    if (d.toDateString() === now.toDateString()) {
-      return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-    }
+    // Пишем "Сегодня"/"Вчера" вместо времени/даты.
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const startOfThatDay = new Date(d);
+    startOfThatDay.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((startOfThatDay.getTime() - startOfToday.getTime()) / (24 * 60 * 60 * 1000));
+    if (diffDays === 0) return 'Сегодня';
+    if (diffDays === -1) return 'Вчера';
     if (d.getFullYear() === now.getFullYear()) {
       return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
     }

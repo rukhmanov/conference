@@ -131,6 +131,7 @@ export class GroupService {
         this.convoPartRepo.create({
           conversationId: conversation.id,
           userId: uid,
+          lastReadSeq: null,
           lastReadAt: null,
         }),
       ),
@@ -162,6 +163,7 @@ export class GroupService {
         this.convoPartRepo.create({
           conversationId: convo.id,
           userId: uid,
+          lastReadSeq: null,
           lastReadAt: null,
         }),
       );
@@ -230,6 +232,7 @@ export class GroupService {
       this.convoPartRepo.create({
         conversationId: convo.id,
         userId,
+        lastReadSeq: null,
         lastReadAt: null,
       }),
     );

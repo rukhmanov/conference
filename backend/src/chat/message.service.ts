@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
@@ -17,13 +18,49 @@ export type MessageAttachment = {
 };
 
 @Injectable()
-export class MessageService {
+export class MessageService implements OnModuleInit {
   constructor(
     @InjectRepository(Message) private readonly msgRepo: Repository<Message>,
     @InjectRepository(ConversationParticipant)
     private readonly partRepo: Repository<ConversationParticipant>,
     private readonly storage: StorageService,
   ) {}
+
+  private seqBackfilled = false;
+
+  async onModuleInit(): Promise<void> {
+    await this.backfillSeqIfNeeded();
+  }
+
+  private async backfillSeqIfNeeded(): Promise<void> {
+    if (this.seqBackfilled) return;
+    this.seqBackfilled = true;
+
+    const rows: Array<{ cnt: string }> = await this.msgRepo.query(
+      'SELECT COUNT(*)::int AS cnt FROM messages WHERE seq IS NULL',
+    );
+    const cnt = rows?.[0] ? Number(rows[0].cnt) : 0;
+    if (cnt === 0) return;
+
+    // Один раз проставляем seq по createdAt внутри conversationId.
+    // Это важно для read-cursor логики в dev/локалхосте.
+    await this.msgRepo.query(`
+      UPDATE messages m
+      SET seq = s.rn
+      FROM (
+        SELECT
+          m2.id AS id,
+          m2."conversationId" AS "conversationId",
+          ROW_NUMBER() OVER (
+            PARTITION BY m2."conversationId"
+            ORDER BY m2."createdAt" ASC, m2.id ASC
+          ) AS rn
+        FROM messages m2
+        WHERE seq IS NULL
+      ) s
+      WHERE m.id = s.id
+    `);
+  }
 
   private async ensureParticipant(
     conversationId: string,
@@ -46,7 +83,7 @@ export class MessageService {
     const qb = this.msgRepo
       .createQueryBuilder('m')
       .where('m.conversationId = :conversationId', { conversationId })
-      .orderBy('m.createdAt', 'DESC')
+      .orderBy('m.seq', 'DESC')
       .addOrderBy('m.id', 'DESC')
       .take(limit);
 
@@ -57,10 +94,8 @@ export class MessageService {
       if (before) {
         qb.andWhere(
           new Brackets((w) => {
-            w.where('m.createdAt < :beforeCreatedAt', {
-              beforeCreatedAt: before.createdAt,
-            }).orWhere('m.createdAt = :beforeCreatedAt AND m.id < :beforeId', {
-              beforeCreatedAt: before.createdAt,
+            w.where('m.seq < :beforeSeq', { beforeSeq: before.seq }).orWhere('m.seq = :beforeSeq AND m.id < :beforeId', {
+              beforeSeq: before.seq,
               beforeId: before.id,
             });
           }),
@@ -97,6 +132,7 @@ export class MessageService {
       content: string;
       attachments: MessageAttachment[];
       createdAt: Date;
+      seq: number;
       replyToId?: string | null;
       replyTo?: { id: string; content: string; senderId: string };
     }> = [];
@@ -110,6 +146,7 @@ export class MessageService {
         content: m.content,
         attachments,
         createdAt: m.createdAt,
+        seq: m.seq,
         replyToId: m.replyToId ?? undefined,
         replyTo: replyTo ?? undefined,
       });
@@ -146,6 +183,7 @@ export class MessageService {
       senderId: string;
       content: string;
       createdAt: Date;
+      seq: number;
     }[]
   > {
     const { conversationId, userId, query } = params;
@@ -157,7 +195,7 @@ export class MessageService {
       .createQueryBuilder('m')
       .where('m.conversationId = :conversationId', { conversationId })
       .andWhere('m.content ILIKE :q', { q: `%${term}%` })
-      .orderBy('m.createdAt', 'ASC')
+      .orderBy('m.seq', 'ASC')
       .addOrderBy('m.id', 'ASC')
       .take(Math.max(1, Math.min(50, params.limit ?? 20)));
 
@@ -168,6 +206,7 @@ export class MessageService {
       senderId: m.senderId,
       content: m.content,
       createdAt: m.createdAt,
+      seq: m.seq,
     }));
   }
 
@@ -195,13 +234,13 @@ export class MessageService {
       .where('m.conversationId = :conversationId', { conversationId })
       .andWhere(
         new Brackets((w) => {
-          w.where('m.createdAt < :cAt', { cAt: center.createdAt }).orWhere(
-            'm.createdAt = :cAt AND m.id < :cId',
-            { cAt: center.createdAt, cId: center.id },
-          );
+          w.where('m.seq < :cSeq', { cSeq: center.seq }).orWhere('m.seq = :cSeq AND m.id < :cId', {
+            cSeq: center.seq,
+            cId: center.id,
+          });
         }),
       )
-      .orderBy('m.createdAt', 'DESC')
+      .orderBy('m.seq', 'DESC')
       .addOrderBy('m.id', 'DESC')
       .take(Math.max(0, Math.min(100, params.beforeLimit ?? 25)));
 
@@ -210,13 +249,13 @@ export class MessageService {
       .where('m.conversationId = :conversationId', { conversationId })
       .andWhere(
         new Brackets((w) => {
-          w.where('m.createdAt > :cAt', { cAt: center.createdAt }).orWhere(
-            'm.createdAt = :cAt AND m.id > :cId',
-            { cAt: center.createdAt, cId: center.id },
-          );
+          w.where('m.seq > :cSeq', { cSeq: center.seq }).orWhere('m.seq = :cSeq AND m.id > :cId', {
+            cSeq: center.seq,
+            cId: center.id,
+          });
         }),
       )
-      .orderBy('m.createdAt', 'ASC')
+      .orderBy('m.seq', 'ASC')
       .addOrderBy('m.id', 'ASC')
       .take(Math.max(0, Math.min(100, params.afterLimit ?? 25)));
 
@@ -266,11 +305,21 @@ export class MessageService {
       };
     }
 
+    // seq монотонно растёт внутри conversation.
+    const maxRows: Array<{ max: string | null }> = await this.msgRepo.query(
+      'SELECT MAX(seq)::text AS max FROM messages WHERE "conversationId" = $1',
+      [conversationId],
+    );
+    const maxSeqRaw = maxRows?.[0]?.max;
+    const maxSeq = maxSeqRaw != null ? Number(maxSeqRaw) : 0;
+    const nextSeq = maxSeq + 1;
+
     const msg = await this.msgRepo.save(
       this.msgRepo.create({
         conversationId,
         senderId: userId,
         content: text || '',
+        seq: nextSeq,
         attachments: hasAttachments
           ? attachments.map((a) => ({
               type: a.type,
@@ -292,6 +341,7 @@ export class MessageService {
       content: msg.content,
       attachments: resolvedAttachments,
       createdAt: msg.createdAt,
+      seq: msg.seq,
       replyToId: msg.replyToId ?? undefined,
       replyTo: replyTo ?? undefined,
     };
@@ -343,6 +393,7 @@ export class MessageService {
     id: string;
     conversationId: string;
     senderId: string;
+    seq: number;
     content: string;
     attachments: MessageAttachment[];
     createdAt: Date;
@@ -367,6 +418,7 @@ export class MessageService {
       id: msg.id,
       conversationId: msg.conversationId,
       senderId: msg.senderId,
+      seq: msg.seq,
       content: msg.content,
       attachments: resolvedAttachments,
       createdAt: msg.createdAt,

@@ -94,6 +94,11 @@ export class StorageService implements OnModuleInit {
   private readonly publicBaseUrl: string | null;
 
   constructor(private readonly config: ConfigService) {
+    // Отключаем шумные информационные логи (оставляем warn/error).
+    this.logger.log = () => {};
+    this.logger.debug = () => {};
+    this.logger.verbose = () => {};
+
     const endpoint = this.config.get<string>('S3_ENDPOINT');
     const region = this.config.get<string>('S3_REGION') ?? 'us-east-1';
     this.bucket = this.config.get<string>('S3_BUCKET') ?? 'chat-media';

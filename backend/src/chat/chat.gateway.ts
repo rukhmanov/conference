@@ -25,6 +25,7 @@ export interface ChatMessagePayload {
   id: string;
   conversationId: string;
   senderId: string;
+  seq: number;
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
@@ -60,7 +61,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly jwtService: JwtService,
     private readonly messages: MessageService,
     private readonly conversations: ConversationService,
-  ) {}
+  ) {
+    // Отключаем шумные лог-строки (typing/messages/list/get/send и т.п.).
+    // Оставляем warn/error как есть.
+    this.logger.log = () => {};
+    this.logger.debug = () => {};
+    this.logger.verbose = () => {};
+  }
 
   handleConnection(client: AuthenticatedSocket): void {
     const token =
@@ -187,6 +194,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       const conversation = await this.conversations.getConversation(id, userId);
       this.logger.log(`${G} → conversation:get${X} {"conversationId":"${id}"}`);
+      // Debug: покажем lastReadAt участников (важно для отладки read-receipts).
+      const convoAny = conversation as any;
+      const participants: Array<{ userId: string; lastReadAt: string | null }> = Array.isArray(convoAny?.participants)
+        ? convoAny.participants.map((p: any) => ({ userId: p.userId, lastReadAt: p.lastReadAt ? new Date(p.lastReadAt).toISOString() : null }))
+        : [];
+      if (participants.length) {
+        this.logger.log(`[read-debug] conversationId=${id} participantsLastReadAt=${JSON.stringify(participants)}`);
+      }
       return { conversation };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
@@ -280,6 +295,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         id: m.id,
         conversationId: m.conversationId,
         senderId: m.senderId,
+        seq: m.seq,
         content: m.content,
         attachments: [],
         createdAt: toIso(m.createdAt),
@@ -350,6 +366,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         id: m.id,
         conversationId: m.conversationId,
         senderId: m.senderId,
+        seq: m.seq,
         content: m.content,
         attachments: (m.attachments ?? []) as ChatMessageAttachment[],
         createdAt: toIso(m.createdAt as Date),
@@ -417,7 +434,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       };
       this.emitNewMessage(conversationId, payloadOut);
       this.logger.log(
-        `${G} → message:send${X} {"messageId":"${payloadOut.id}"}`,
+        `${G} → message:send${X} {"messageId":"${payloadOut.id}","createdAt":"${payloadOut.createdAt}","conversationId":"${conversationId}","senderId":"${userId}"}`,
       );
       return { message: payloadOut };
     } catch (e: unknown) {
@@ -538,10 +555,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('conversation:read')
   async handleConversationRead(
     client: AuthenticatedSocket,
-    payload: { conversationId?: string },
-  ): Promise<{ lastReadAt: string } | { error: string }> {
+    payload: { conversationId?: string; lastReadSeq?: number },
+  ): Promise<{ lastReadSeq: number } | { error: string }> {
     this.logger.log(
-      `${B} ← conversation:read${X} ${JSON.stringify(payload ?? {})}`,
+      `${B} ← conversation:read${X} ${JSON.stringify({
+        conversationId: payload?.conversationId,
+        userId: client.userId,
+      })}`,
     );
     const userId = client.userId;
     const id = payload?.conversationId;
@@ -557,13 +577,21 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       );
       return { error: 'conversationId is required' };
     }
-    try {
-      const lastReadAt = await this.conversations.markAsRead(id, userId);
-      this.emitReadStatus(id, userId, lastReadAt);
+    const lastReadSeq = payload?.lastReadSeq;
+    const lastReadSeqNum = Number(lastReadSeq);
+    if (lastReadSeq == null || !Number.isFinite(lastReadSeqNum)) {
       this.logger.log(
-        `${G} → conversation:read${X} {"lastReadAt":"${lastReadAt.toISOString()}"}`,
+        `${R} → conversation:read (error)${X} {"error":"lastReadSeq is required"}`,
       );
-      return { lastReadAt: lastReadAt.toISOString() };
+      return { error: 'lastReadSeq is required' };
+    }
+    try {
+      const updatedSeq = await this.conversations.markAsRead(id, userId, lastReadSeqNum);
+      this.emitReadStatus(id, userId, updatedSeq);
+      this.logger.log(
+        `${G} → conversation:read${X} {"lastReadSeq":"${updatedSeq}"}`,
+      );
+      return { lastReadSeq: updatedSeq };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
       this.logger.log(
@@ -611,7 +639,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
    */
   emitNewMessage(conversationId: string, message: ChatMessagePayload): void {
     this.logger.log(
-      `${G} → message${X} ${JSON.stringify({ conversationId, messageId: message.id })}`,
+      `${G} → message${X} ${JSON.stringify({
+        conversationId,
+        messageId: message.id,
+        createdAt: message.createdAt,
+        senderId: message.senderId,
+      })}`,
     );
     const room = `conversation:${conversationId}`;
     this.server.to(room).emit('message', message);
@@ -623,16 +656,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   emitReadStatus(
     conversationId: string,
     userId: string,
-    lastReadAt: Date,
+    lastReadSeq: number,
   ): void {
     this.logger.log(
-      `${G} → read-status${X} ${JSON.stringify({ conversationId, userId, lastReadAt: lastReadAt.toISOString() })}`,
+      `${G} → read-status${X} ${JSON.stringify({ conversationId, userId, lastReadSeq })}`,
     );
     const room = `conversation:${conversationId}`;
     this.server.to(room).emit('read-status', {
       conversationId,
       userId,
-      lastReadAt: lastReadAt.toISOString(),
+      lastReadSeq,
     });
   }
 }

@@ -56,7 +56,12 @@ export class MediaController {
     private readonly media: MediaService,
     private readonly jwtService: JwtService,
     private readonly chunkedStore: ChunkedUploadStore,
-  ) {}
+  ) {
+    // Отключаем шумные информационные логи (оставляем warn/error).
+    this.logger.log = () => {};
+    this.logger.debug = () => {};
+    this.logger.verbose = () => {};
+  }
 
   @Post('upload')
   @UseGuards(JwtAuthGuard)
