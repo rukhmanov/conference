@@ -10,7 +10,10 @@ import {
 export type ConversationType = 'direct' | 'group' | 'self';
 
 @Entity('conversations')
-@Index(['type', 'userAId', 'userBId'], { unique: true, where: `"type" = 'direct'` })
+@Index(['type', 'userAId', 'userBId'], {
+  unique: true,
+  where: `"type" = 'direct'`,
+})
 @Index(['type', 'groupId'], { unique: true, where: `"type" = 'group'` })
 @Index(['type', 'userAId'], { unique: true, where: `"type" = 'self'` })
 export class Conversation {
@@ -37,4 +40,3 @@ export class Conversation {
   @UpdateDateColumn({ type: 'timestamp' })
   updatedAt: Date;
 }
-

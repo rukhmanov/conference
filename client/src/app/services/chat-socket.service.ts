@@ -38,11 +38,13 @@ export interface SearchResult {
 }
 
 export interface TypingPayload {
+  conversationId: string;
   userId: string;
   isTyping: boolean;
 }
 
 export interface ReadStatusPayload {
+  conversationId: string;
   userId: string;
   lastReadAt: string;
 }
@@ -122,13 +124,11 @@ export class ChatSocketService implements OnDestroy {
     });
     this.socket.on('typing', (payload: TypingPayload) => {
       logReceived('typing', payload);
-      const room = this.currentConversationId;
-      if (room) this.typingSubject.next({ conversationId: room, userId: payload.userId, isTyping: payload.isTyping });
+      this.typingSubject.next({ conversationId: payload.conversationId, userId: payload.userId, isTyping: payload.isTyping });
     });
     this.socket.on('read-status', (payload: ReadStatusPayload) => {
       logReceived('read-status', payload);
-      const room = this.currentConversationId;
-      if (room) this.readStatusSubject.next({ conversationId: room, userId: payload.userId, lastReadAt: payload.lastReadAt });
+      this.readStatusSubject.next({ conversationId: payload.conversationId, userId: payload.userId, lastReadAt: payload.lastReadAt });
     });
     this.socket.on('message:deleted', (payload: { conversationId: string; messageIds: string[] }) => {
       logReceived('message:deleted', payload);
@@ -141,20 +141,34 @@ export class ChatSocketService implements OnDestroy {
   }
 
   private currentConversationId: string | null = null;
+  /** Счётчик ссылок на join: один и тот же сокет может быть подписан на комнату из разных компонентов. */
+  private joinedConversationCounts = new Map<string, number>();
 
   /** Подписаться на диалог: входить в комнату и слушать сообщения. */
   joinConversation(conversationId: string): void {
     if (!this.socket?.connected) return;
-    this.currentConversationId = conversationId;
-    logSent('conversation:join', { conversationId });
-    this.socket.emit('conversation:join', { conversationId });
+    const prev = this.joinedConversationCounts.get(conversationId) ?? 0;
+    this.joinedConversationCounts.set(conversationId, prev + 1);
+    if (prev === 0) {
+      this.currentConversationId = conversationId;
+      logSent('conversation:join', { conversationId });
+      this.socket.emit('conversation:join', { conversationId });
+    }
   }
 
   /** Отписаться от диалога. */
   leaveConversation(conversationId: string): void {
-    logSent('conversation:leave', { conversationId });
-    this.socket?.emit('conversation:leave', { conversationId });
-    if (this.currentConversationId === conversationId) this.currentConversationId = null;
+    if (!this.socket?.connected) return;
+    const prev = this.joinedConversationCounts.get(conversationId) ?? 0;
+    if (prev === 0) return;
+    if (prev <= 1) {
+      this.joinedConversationCounts.delete(conversationId);
+      logSent('conversation:leave', { conversationId });
+      this.socket.emit('conversation:leave', { conversationId });
+      if (this.currentConversationId === conversationId) this.currentConversationId = null;
+      return;
+    }
+    this.joinedConversationCounts.set(conversationId, prev - 1);
   }
 
   /** Отправить typing indicator. */
@@ -349,6 +363,7 @@ export class ChatSocketService implements OnDestroy {
     this.token = null;
     this.connecting = false;
     this.currentConversationId = null;
+    this.joinedConversationCounts.clear();
   }
 
   get isConnected(): boolean {

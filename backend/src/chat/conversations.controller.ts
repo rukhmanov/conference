@@ -9,8 +9,13 @@ export class ConversationsController {
   constructor(private readonly roomLinks: RoomLinkService) {}
 
   @Post(':id/room')
-  async room(@Req() req: Request & { user: JwtPayload }, @Param('id') id: string) {
-    return this.roomLinks.createOrGetJoinLink({ conversationId: id, userId: req.user.sub });
+  async room(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('id') id: string,
+  ) {
+    return this.roomLinks.createOrGetJoinLink({
+      conversationId: id,
+      userId: req.user.sub,
+    });
   }
 }
-

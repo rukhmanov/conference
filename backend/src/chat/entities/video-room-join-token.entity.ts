@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Index,
+} from 'typeorm';
 
 @Entity('video_room_join_tokens')
 @Index(['token'], { unique: true })
@@ -23,4 +29,3 @@ export class VideoRoomJoinToken {
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 }
-

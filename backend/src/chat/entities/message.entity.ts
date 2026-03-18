@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, Index } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  Index,
+} from 'typeorm';
 
 @Entity('messages')
 @Index(['conversationId', 'createdAt'])
@@ -19,7 +25,12 @@ export class Message {
 
   /** Медиа-вложения: [{ type: 'image'|'video'|'voice', key: string, url?: string, durationMs?: number }] */
   @Column('jsonb', { default: () => "'[]'", nullable: true })
-  attachments: Array<{ type: 'image' | 'video' | 'voice'; key: string; url?: string; durationMs?: number }>;
+  attachments: Array<{
+    type: 'image' | 'video' | 'voice';
+    key: string;
+    url?: string;
+    durationMs?: number;
+  }>;
 
   /** ID сообщения, на которое отвечают (если есть). */
   @Column('uuid', { nullable: true })
@@ -28,4 +39,3 @@ export class Message {
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 }
-

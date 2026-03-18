@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
@@ -21,7 +25,10 @@ export class MessageService {
     private readonly storage: StorageService,
   ) {}
 
-  private async ensureParticipant(conversationId: string, userId: string): Promise<void> {
+  private async ensureParticipant(
+    conversationId: string,
+    userId: string,
+  ): Promise<void> {
     const ok = await this.partRepo.exist({ where: { conversationId, userId } });
     if (!ok) throw new NotFoundException('Conversation not found');
   }
@@ -44,30 +51,42 @@ export class MessageService {
       .take(limit);
 
     if (params.beforeId) {
-      const before = await this.msgRepo.findOne({ where: { id: params.beforeId } });
+      const before = await this.msgRepo.findOne({
+        where: { id: params.beforeId },
+      });
       if (before) {
         qb.andWhere(
           new Brackets((w) => {
-            w.where('m.createdAt < :beforeCreatedAt', { beforeCreatedAt: before.createdAt })
-              .orWhere('m.createdAt = :beforeCreatedAt AND m.id < :beforeId', {
-                beforeCreatedAt: before.createdAt,
-                beforeId: before.id,
-              });
+            w.where('m.createdAt < :beforeCreatedAt', {
+              beforeCreatedAt: before.createdAt,
+            }).orWhere('m.createdAt = :beforeCreatedAt AND m.id < :beforeId', {
+              beforeCreatedAt: before.createdAt,
+              beforeId: before.id,
+            });
           }),
         );
       }
     }
 
     const rows = await qb.getMany();
-    const replyToIds = [...new Set(rows.map((m) => m.replyToId).filter(Boolean))] as string[];
-    const replyMap = new Map<string, { id: string; content: string; senderId: string }>();
+    const replyToIds = [
+      ...new Set(rows.map((m) => m.replyToId).filter(Boolean)),
+    ] as string[];
+    const replyMap = new Map<
+      string,
+      { id: string; content: string; senderId: string }
+    >();
     if (replyToIds.length > 0) {
       const replyMsgs = await this.msgRepo.find({
         where: replyToIds.map((id) => ({ id })),
         select: ['id', 'content', 'senderId'],
       });
       for (const r of replyMsgs) {
-        replyMap.set(r.id, { id: r.id, content: r.content, senderId: r.senderId });
+        replyMap.set(r.id, {
+          id: r.id,
+          content: r.content,
+          senderId: r.senderId,
+        });
       }
     }
 
@@ -105,7 +124,12 @@ export class MessageService {
     const out: MessageAttachment[] = [];
     for (const a of attachments) {
       const url = await this.storage.getUrl(a.key);
-      out.push({ type: a.type, key: a.key, durationMs: a.durationMs, ...(url ? { url } : {}) });
+      out.push({
+        type: a.type,
+        key: a.key,
+        durationMs: a.durationMs,
+        ...(url ? { url } : {}),
+      });
     }
     return out;
   }
@@ -161,7 +185,9 @@ export class MessageService {
     const { conversationId, userId, messageId } = params;
     await this.ensureParticipant(conversationId, userId);
 
-    const center = await this.msgRepo.findOne({ where: { id: messageId, conversationId } });
+    const center = await this.msgRepo.findOne({
+      where: { id: messageId, conversationId },
+    });
     if (!center) throw new NotFoundException('Message not found');
 
     const beforeQb = this.msgRepo
@@ -194,7 +220,10 @@ export class MessageService {
       .addOrderBy('m.id', 'ASC')
       .take(Math.max(0, Math.min(100, params.afterLimit ?? 25)));
 
-    const [beforeRowsDesc, afterRows] = await Promise.all([beforeQb.getMany(), afterQb.getMany()]);
+    const [beforeRowsDesc, afterRows] = await Promise.all([
+      beforeQb.getMany(),
+      afterQb.getMany(),
+    ]);
     const beforeRows = beforeRowsDesc.slice().reverse();
 
     return {
@@ -218,7 +247,7 @@ export class MessageService {
       throw new BadRequestException('content or attachments required');
     }
     if (text.length > 5000) throw new BadRequestException('content too long');
-    if (hasAttachments && attachments!.length > 10) {
+    if (hasAttachments && attachments.length > 10) {
       throw new BadRequestException('max 10 attachments per message');
     }
 
@@ -228,8 +257,13 @@ export class MessageService {
         where: { id: replyToId, conversationId },
         select: ['id', 'content', 'senderId'],
       });
-      if (!replyMsg) throw new BadRequestException('replyToId: message not found');
-      replyTo = { id: replyMsg.id, content: replyMsg.content, senderId: replyMsg.senderId };
+      if (!replyMsg)
+        throw new BadRequestException('replyToId: message not found');
+      replyTo = {
+        id: replyMsg.id,
+        content: replyMsg.content,
+        senderId: replyMsg.senderId,
+      };
     }
 
     const msg = await this.msgRepo.save(
@@ -238,7 +272,11 @@ export class MessageService {
         senderId: userId,
         content: text || '',
         attachments: hasAttachments
-          ? attachments!.map((a) => ({ type: a.type, key: a.key, durationMs: a.durationMs }))
+          ? attachments.map((a) => ({
+              type: a.type,
+              key: a.key,
+              durationMs: a.durationMs,
+            }))
           : [],
         replyToId: replyToId || null,
       }),
@@ -322,7 +360,9 @@ export class MessageService {
     msg.content = text;
     await this.msgRepo.save(msg);
 
-    const resolvedAttachments = await this.resolveAttachmentUrls(msg.attachments ?? []);
+    const resolvedAttachments = await this.resolveAttachmentUrls(
+      msg.attachments ?? [],
+    );
     return {
       id: msg.id,
       conversationId: msg.conversationId,
@@ -333,4 +373,3 @@ export class MessageService {
     };
   }
 }
-

@@ -1,4 +1,13 @@
-import { Body, Controller, Get, Headers, Post, Query, Res, UnauthorizedException } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Post,
+  Query,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
@@ -24,7 +33,9 @@ export class AuthController {
   ) {}
 
   @Post('google/token')
-  async googleToken(@Body() dto: TokenDto): Promise<{ access_token: string; refresh_token?: string }> {
+  async googleToken(
+    @Body() dto: TokenDto,
+  ): Promise<{ access_token: string; refresh_token?: string }> {
     const code = dto?.code?.trim();
     const redirectUri = dto?.redirectUri?.trim();
     if (!code || !redirectUri) {
@@ -38,9 +49,7 @@ export class AuthController {
   }
 
   @Post('google/userinfo')
-  async googleUserInfo(
-    @Body() dto: UserInfoDto,
-  ): Promise<{
+  async googleUserInfo(@Body() dto: UserInfoDto): Promise<{
     jwtToken: string;
     id: string;
     email: string;
@@ -87,12 +96,18 @@ export class AuthController {
     @Query('state') state: string,
     @Res() res: Response,
   ): Promise<void> {
-    const appScheme = this.config.get<string>('APP_REDIRECT_SCHEME') ?? 'parsifal://google-callback';
-    const backendUrl = this.config.get<string>('BACKEND_URL') ?? `http://localhost:${this.config.get('PORT') ?? 3000}`;
+    const appScheme =
+      this.config.get<string>('APP_REDIRECT_SCHEME') ??
+      'parsifal://google-callback';
+    const backendUrl =
+      this.config.get<string>('BACKEND_URL') ??
+      `http://localhost:${this.config.get('PORT') ?? 3000}`;
     const redirectUri = `${backendUrl.replace(/\/$/, '')}/api/auth/google/mobile-callback`;
     try {
       if (!code) {
-        return res.redirect(`${appScheme}?error=${encodeURIComponent('Authorization code is missing')}`);
+        return res.redirect(
+          `${appScheme}?error=${encodeURIComponent('Authorization code is missing')}`,
+        );
       }
       const tokens = await this.auth.exchangeCodeForToken(code, redirectUri);
       const user = await this.auth.getGoogleUserInfo(tokens.access_token);
@@ -103,15 +118,20 @@ export class AuthController {
         name: user.name,
         picture: user.picture,
       });
-      res.redirect(`${appScheme}?token=${encodeURIComponent(jwtToken)}&code=${encodeURIComponent(code)}&state=${encodeURIComponent(state || '')}`);
+      res.redirect(
+        `${appScheme}?token=${encodeURIComponent(jwtToken)}&code=${encodeURIComponent(code)}&state=${encodeURIComponent(state || '')}`,
+      );
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'authentication_failed';
+      const message =
+        err instanceof Error ? err.message : 'authentication_failed';
       res.redirect(`${appScheme}?error=${encodeURIComponent(message)}`);
     }
   }
 
   @Post('google/refresh')
-  async googleRefresh(@Body() dto: RefreshDto): Promise<{ access_token: string; refresh_token?: string }> {
+  async googleRefresh(
+    @Body() dto: RefreshDto,
+  ): Promise<{ access_token: string; refresh_token?: string }> {
     const refreshToken = dto?.refreshToken?.trim();
     if (!refreshToken) {
       throw new UnauthorizedException('refreshToken is required');
@@ -120,13 +140,18 @@ export class AuthController {
   }
 
   @Post('yandex/token')
-  async yandexToken(@Body() dto: TokenDto): Promise<{ access_token: string; refresh_token?: string }> {
+  async yandexToken(
+    @Body() dto: TokenDto,
+  ): Promise<{ access_token: string; refresh_token?: string }> {
     const code = dto?.code?.trim();
     const redirectUri = dto?.redirectUri?.trim();
     if (!code || !redirectUri) {
       throw new UnauthorizedException('code and redirectUri are required');
     }
-    const tokens = await this.auth.exchangeYandexCodeForToken(code, redirectUri);
+    const tokens = await this.auth.exchangeYandexCodeForToken(
+      code,
+      redirectUri,
+    );
     return {
       access_token: tokens.access_token,
       refresh_token: tokens.refresh_token,
@@ -134,9 +159,7 @@ export class AuthController {
   }
 
   @Post('yandex/userinfo')
-  async yandexUserInfo(
-    @Body() dto: UserInfoDto,
-  ): Promise<{
+  async yandexUserInfo(@Body() dto: UserInfoDto): Promise<{
     jwtToken: string;
     id: string;
     default_email: string;
@@ -161,7 +184,11 @@ export class AuthController {
       user.default_avatar_id && !user.is_avatar_empty
         ? AuthService.yandexAvatarUrl(user.default_avatar_id)
         : undefined;
-    const displayName = user.display_name || user.real_name || [user.first_name, user.last_name].filter(Boolean).join(' ') || user.login;
+    const displayName =
+      user.display_name ||
+      user.real_name ||
+      [user.first_name, user.last_name].filter(Boolean).join(' ') ||
+      user.login;
     const jwtToken = this.auth.issueJwt({
       sub: user.id,
       email: user.default_email,
@@ -187,7 +214,9 @@ export class AuthController {
   }
 
   @Post('yandex/refresh')
-  async yandexRefresh(@Body() dto: RefreshDto): Promise<{ access_token: string; refresh_token?: string }> {
+  async yandexRefresh(
+    @Body() dto: RefreshDto,
+  ): Promise<{ access_token: string; refresh_token?: string }> {
     const refreshToken = dto?.refreshToken?.trim();
     if (!refreshToken) {
       throw new UnauthorizedException('refreshToken is required');
@@ -196,15 +225,30 @@ export class AuthController {
   }
 
   @Get('me')
-  async me(
-    @Headers('authorization') authorization?: string,
-  ): Promise<{ id: string; email: string; authProvider: string; displayName?: string; firstName?: string; lastName?: string; avatar?: string; isActive?: boolean; photos?: string[]; roleId?: string; role?: { id: string; name: string } }> {
-    const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
+  async me(@Headers('authorization') authorization?: string): Promise<{
+    id: string;
+    email: string;
+    authProvider: string;
+    displayName?: string;
+    firstName?: string;
+    lastName?: string;
+    avatar?: string;
+    isActive?: boolean;
+    photos?: string[];
+    roleId?: string;
+    role?: { id: string; name: string };
+  }> {
+    const bearer = authorization?.startsWith('Bearer ')
+      ? authorization.slice(7)
+      : null;
     if (!bearer) {
       throw new UnauthorizedException('Authorization header required');
     }
     const payload = this.auth.verifyJwt(bearer);
-    if (payload.authProvider !== 'google' && payload.authProvider !== 'yandex') {
+    if (
+      payload.authProvider !== 'google' &&
+      payload.authProvider !== 'yandex'
+    ) {
       throw new UnauthorizedException('Invalid token');
     }
     const nameParts = payload.name?.trim().split(/\s+/) ?? [];

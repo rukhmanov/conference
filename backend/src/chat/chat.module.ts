@@ -39,7 +39,12 @@ import { ChatGateway } from './chat.gateway';
     ]),
     AuthModule,
   ],
-  controllers: [UsersController, FriendsController, GroupsController, ConversationsController],
+  controllers: [
+    UsersController,
+    FriendsController,
+    GroupsController,
+    ConversationsController,
+  ],
   providers: [
     ChatGateway,
     UserService,

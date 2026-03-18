@@ -17,9 +17,11 @@ import { generateInviteToken } from './entities/group.entity';
 export class GroupService {
   constructor(
     @InjectRepository(Group) private readonly groupRepo: Repository<Group>,
-    @InjectRepository(GroupMember) private readonly memberRepo: Repository<GroupMember>,
+    @InjectRepository(GroupMember)
+    private readonly memberRepo: Repository<GroupMember>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
-    @InjectRepository(Conversation) private readonly convoRepo: Repository<Conversation>,
+    @InjectRepository(Conversation)
+    private readonly convoRepo: Repository<Conversation>,
     @InjectRepository(ConversationParticipant)
     private readonly convoPartRepo: Repository<ConversationParticipant>,
   ) {}
@@ -35,7 +37,10 @@ export class GroupService {
     return this.groupRepo.findBy({ id: In(ids) });
   }
 
-  private async ensureMember(groupId: string, userId: string): Promise<GroupMember> {
+  private async ensureMember(
+    groupId: string,
+    userId: string,
+  ): Promise<GroupMember> {
     const m = await this.memberRepo.findOne({ where: { groupId, userId } });
     if (!m) throw new ForbiddenException('Not a member');
     return m;
@@ -49,14 +54,23 @@ export class GroupService {
   async getGroup(
     groupId: string,
     userId: string,
-  ): Promise<{ group: Group; members: GroupMember[]; users: User[]; conversationId: string | null }> {
+  ): Promise<{
+    group: Group;
+    members: GroupMember[];
+    users: User[];
+    conversationId: string | null;
+  }> {
     await this.ensureMember(groupId, userId);
     const group = await this.groupRepo.findOne({ where: { id: groupId } });
     if (!group) throw new NotFoundException('Group not found');
     const members = await this.memberRepo.find({ where: { groupId } });
     const userIds = members.map((m) => m.userId);
-    const users = userIds.length ? await this.userRepo.findBy({ id: In(userIds) }) : [];
-    const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId } });
+    const users = userIds.length
+      ? await this.userRepo.findBy({ id: In(userIds) })
+      : [];
+    const convo = await this.convoRepo.findOne({
+      where: { type: 'group', groupId },
+    });
     return { group, members, users, conversationId: convo?.id ?? null };
   }
 
@@ -69,12 +83,19 @@ export class GroupService {
     if (!title) throw new BadRequestException('name is required');
 
     const uniqueMemberIds = Array.from(
-      new Set([createdById, ...(memberIds ?? []).map((x) => x.trim()).filter(Boolean)]),
+      new Set([
+        createdById,
+        ...(memberIds ?? []).map((x) => x.trim()).filter(Boolean),
+      ]),
     );
 
-    const usersCount = await this.userRepo.count({ where: { id: In(uniqueMemberIds) } });
+    const usersCount = await this.userRepo.count({
+      where: { id: In(uniqueMemberIds) },
+    });
     if (usersCount !== uniqueMemberIds.length) {
-      throw new BadRequestException('Some users do not exist (sync users first)');
+      throw new BadRequestException(
+        'Some users do not exist (sync users first)',
+      );
     }
 
     const group = await this.groupRepo.save(
@@ -118,7 +139,11 @@ export class GroupService {
     return { group, conversation };
   }
 
-  async addMember(groupId: string, currentUserId: string, newUserId: string): Promise<void> {
+  async addMember(
+    groupId: string,
+    currentUserId: string,
+    newUserId: string,
+  ): Promise<void> {
     await this.ensureAdmin(groupId, currentUserId);
     const uid = newUserId?.trim();
     if (!uid) throw new BadRequestException('userId is required');
@@ -129,15 +154,25 @@ export class GroupService {
       this.memberRepo.create({ groupId, userId: uid, role: 'member' }),
     );
 
-    const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId } });
+    const convo = await this.convoRepo.findOne({
+      where: { type: 'group', groupId },
+    });
     if (convo) {
       await this.convoPartRepo.save(
-        this.convoPartRepo.create({ conversationId: convo.id, userId: uid, lastReadAt: null }),
+        this.convoPartRepo.create({
+          conversationId: convo.id,
+          userId: uid,
+          lastReadAt: null,
+        }),
       );
     }
   }
 
-  async removeMember(groupId: string, currentUserId: string, targetUserId: string): Promise<void> {
+  async removeMember(
+    groupId: string,
+    currentUserId: string,
+    targetUserId: string,
+  ): Promise<void> {
     const target = targetUserId?.trim();
     if (!target) throw new BadRequestException('userId is required');
 
@@ -148,23 +183,37 @@ export class GroupService {
     }
 
     await this.memberRepo.delete({ groupId, userId: target });
-    const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId } });
+    const convo = await this.convoRepo.findOne({
+      where: { type: 'group', groupId },
+    });
     if (convo) {
-      await this.convoPartRepo.delete({ conversationId: convo.id, userId: target });
+      await this.convoPartRepo.delete({
+        conversationId: convo.id,
+        userId: target,
+      });
     }
   }
 
   /** Вступить в группу по ссылке-приглашению (токен). */
-  async joinByInviteToken(userId: string, inviteToken: string): Promise<{ groupId: string; conversationId: string }> {
+  async joinByInviteToken(
+    userId: string,
+    inviteToken: string,
+  ): Promise<{ groupId: string; conversationId: string }> {
     const token = inviteToken?.trim();
     if (!token) throw new BadRequestException('inviteToken is required');
 
-    const group = await this.groupRepo.findOne({ where: { inviteToken: token } });
+    const group = await this.groupRepo.findOne({
+      where: { inviteToken: token },
+    });
     if (!group) throw new NotFoundException('Invite link invalid or expired');
 
-    const existing = await this.memberRepo.findOne({ where: { groupId: group.id, userId } });
+    const existing = await this.memberRepo.findOne({
+      where: { groupId: group.id, userId },
+    });
     if (existing) {
-      const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId: group.id } });
+      const convo = await this.convoRepo.findOne({
+        where: { type: 'group', groupId: group.id },
+      });
       return { groupId: group.id, conversationId: convo!.id };
     }
 
@@ -172,18 +221,28 @@ export class GroupService {
       this.memberRepo.create({ groupId: group.id, userId, role: 'member' }),
     );
 
-    const convo = await this.convoRepo.findOne({ where: { type: 'group', groupId: group.id } });
+    const convo = await this.convoRepo.findOne({
+      where: { type: 'group', groupId: group.id },
+    });
     if (!convo) throw new NotFoundException('Conversation not found');
 
     await this.convoPartRepo.save(
-      this.convoPartRepo.create({ conversationId: convo.id, userId, lastReadAt: null }),
+      this.convoPartRepo.create({
+        conversationId: convo.id,
+        userId,
+        lastReadAt: null,
+      }),
     );
 
     return { groupId: group.id, conversationId: convo.id };
   }
 
   /** Переименовать группу. Только админ. */
-  async updateName(groupId: string, userId: string, name: string): Promise<void> {
+  async updateName(
+    groupId: string,
+    userId: string,
+    name: string,
+  ): Promise<void> {
     await this.ensureAdmin(groupId, userId);
     const title = name?.trim();
     if (!title) throw new BadRequestException('name is required');
@@ -191,7 +250,10 @@ export class GroupService {
   }
 
   /** Обновить ссылку-приглашение (старая перестаёт работать). Только админ. */
-  async regenerateInviteToken(groupId: string, userId: string): Promise<string> {
+  async regenerateInviteToken(
+    groupId: string,
+    userId: string,
+  ): Promise<string> {
     await this.ensureAdmin(groupId, userId);
     const group = await this.groupRepo.findOne({ where: { id: groupId } });
     if (!group) throw new NotFoundException('Group not found');
@@ -201,4 +263,3 @@ export class GroupService {
     return newToken;
   }
 }
-

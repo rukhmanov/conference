@@ -1,9 +1,29 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, NotFoundException, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  NotFoundException,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { UserService } from './user.service';
 
-function toMeResponse(user: { id: string; email: string | null; displayName: string | null; avatarUrl: string | null; username: string | null; createdAt: Date; updatedAt: Date }) {
+function toMeResponse(user: {
+  id: string;
+  email: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  username: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
   return {
     id: user.id,
     email: user.email,

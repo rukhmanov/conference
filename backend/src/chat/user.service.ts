@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User, USERNAME_REGEX } from './entities/user.entity';
@@ -64,7 +68,9 @@ export class UserService {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new BadRequestException('Пользователь не найден');
     if (user.username) {
-      throw new BadRequestException('Никнейм уже задан и не может быть изменён');
+      throw new BadRequestException(
+        'Никнейм уже задан и не может быть изменён',
+      );
     }
     const existing = await this.userRepo.findOne({ where: { username: raw } });
     if (existing) throw new ConflictException('Этот никнейм уже занят');
@@ -73,7 +79,8 @@ export class UserService {
   }
 
   async createOrUpdateFromPayload(payload: JwtPayload): Promise<User> {
-    const displayName = payload.name?.trim() || payload.email?.split('@')[0] || payload.sub;
+    const displayName =
+      payload.name?.trim() || payload.email?.split('@')[0] || payload.sub;
     let user = await this.userRepo.findOne({ where: { id: payload.sub } });
     if (user) {
       user.email = payload.email;
@@ -111,7 +118,9 @@ export class UserService {
     await this.joinTokenRepo.delete({ userId });
     await this.msgRepo.delete({ senderId: userId });
     await this.partRepo.delete({ userId });
-    const myRooms = await this.videoRoomRepo.find({ where: { createdById: userId } });
+    const myRooms = await this.videoRoomRepo.find({
+      where: { createdById: userId },
+    });
     for (const room of myRooms) {
       await this.joinTokenRepo.delete({ roomName: room.livekitRoomName });
     }

@@ -9,7 +9,8 @@ import { ConversationParticipant } from './entities/conversation-participant.ent
 @Injectable()
 export class RoomLinkService {
   constructor(
-    @InjectRepository(VideoRoom) private readonly videoRoomRepo: Repository<VideoRoom>,
+    @InjectRepository(VideoRoom)
+    private readonly videoRoomRepo: Repository<VideoRoom>,
     @InjectRepository(VideoRoomJoinToken)
     private readonly joinRepo: Repository<VideoRoomJoinToken>,
     @InjectRepository(ConversationParticipant)
@@ -17,15 +18,23 @@ export class RoomLinkService {
   ) {}
 
   private conferenceBaseUrl(): string {
-    return (process.env.CONFERENCE_BASE_URL || 'https://parsefal.ru/conference').replace(/\/$/, '');
+    return (
+      process.env.CONFERENCE_BASE_URL || 'https://parsefal.ru/conference'
+    ).replace(/\/$/, '');
   }
 
-  private async ensureParticipant(conversationId: string, userId: string): Promise<void> {
+  private async ensureParticipant(
+    conversationId: string,
+    userId: string,
+  ): Promise<void> {
     const ok = await this.partRepo.exist({ where: { conversationId, userId } });
     if (!ok) throw new NotFoundException('Conversation not found');
   }
 
-  async createOrGetJoinLink(params: { conversationId: string; userId: string }) {
+  async createOrGetJoinLink(params: {
+    conversationId: string;
+    userId: string;
+  }) {
     const { conversationId, userId } = params;
     await this.ensureParticipant(conversationId, userId);
 
@@ -55,4 +64,3 @@ export class RoomLinkService {
     return { roomName: room.livekitRoomName, joinUrl, expiresAt };
   }
 }
-

@@ -82,12 +82,15 @@ export class LivekitController {
     };
 
     try {
-      const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : null;
+      const bearer = authorization?.startsWith('Bearer ')
+        ? authorization.slice(7)
+        : null;
       const roomName = dto.roomName?.trim();
       if (!roomName) {
         throw new BadRequestException('Укажите название комнаты');
       }
-      const anonymousIdentity = dto.participantIdentity?.trim() || `anon_${randomUUID()}`;
+      const anonymousIdentity =
+        dto.participantIdentity?.trim() || `anon_${randomUUID()}`;
       const anonymousName = dto.participantName?.trim() || 'Аноним';
 
       if (!bearer) {
@@ -126,7 +129,10 @@ export class LivekitController {
       return { token, serverUrl: resolveServerUrl() };
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
-      this.logger.error('LiveKit token error', err instanceof Error ? err.stack : String(err));
+      this.logger.error(
+        'LiveKit token error',
+        err instanceof Error ? err.stack : String(err),
+      );
       throw new InternalServerErrorException(
         'Не удалось выдать токен для комнаты. Проверьте настройки сервера.',
       );
@@ -175,7 +181,9 @@ export class LivekitController {
       const joinToken = dto?.joinToken?.trim();
       if (!joinToken) throw new BadRequestException('joinToken is required');
 
-      const record = await this.joinRepo.findOne({ where: { token: joinToken } });
+      const record = await this.joinRepo.findOne({
+        where: { token: joinToken },
+      });
       if (!record) throw new BadRequestException('joinToken is invalid');
       if (record.expiresAt.getTime() <= Date.now()) {
         await this.joinRepo.delete({ id: record.id });
@@ -185,8 +193,11 @@ export class LivekitController {
       // одноразовый: инвалидируем сразу
       await this.joinRepo.delete({ id: record.id });
 
-      const user = await this.userRepo.findOne({ where: { id: record.userId } });
-      const name = user?.displayName || user?.email?.split('@')[0] || record.userId;
+      const user = await this.userRepo.findOne({
+        where: { id: record.userId },
+      });
+      const name =
+        user?.displayName || user?.email?.split('@')[0] || record.userId;
       const token = await this.livekit.createToken({
         roomName: record.roomName,
         participantIdentity: record.userId,
@@ -195,7 +206,10 @@ export class LivekitController {
       return { token, serverUrl: resolveServerUrl() };
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
-      this.logger.error('LiveKit token-by-join error', err instanceof Error ? err.stack : String(err));
+      this.logger.error(
+        'LiveKit token-by-join error',
+        err instanceof Error ? err.stack : String(err),
+      );
       throw new InternalServerErrorException(
         'Не удалось выдать токен для комнаты. Проверьте настройки сервера.',
       );

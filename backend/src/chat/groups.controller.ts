@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { GroupService } from './group.service';
@@ -51,8 +61,12 @@ export class GroupsController {
   }
 
   @Get(':id')
-  async get(@Req() req: Request & { user: JwtPayload }, @Param('id') id: string) {
-    const { group, members, users, conversationId } = await this.groups.getGroup(id, req.user.sub);
+  async get(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('id') id: string,
+  ) {
+    const { group, members, users, conversationId } =
+      await this.groups.getGroup(id, req.user.sub);
     const userById = new Map(users.map((u) => [u.id, u]));
     return {
       id: group.id,
@@ -68,7 +82,13 @@ export class GroupsController {
         user: (() => {
           const u = userById.get(m.userId);
           return u
-            ? { id: u.id, email: u.email, displayName: u.displayName, avatarUrl: u.avatarUrl, username: u.username }
+            ? {
+                id: u.id,
+                email: u.email,
+                displayName: u.displayName,
+                avatarUrl: u.avatarUrl,
+                username: u.username,
+              }
             : null;
         })(),
       })),
@@ -106,9 +126,14 @@ export class GroupsController {
   }
 
   @Post(':id/regenerate-invite')
-  async regenerateInvite(@Req() req: Request & { user: JwtPayload }, @Param('id') id: string) {
-    const inviteToken = await this.groups.regenerateInviteToken(id, req.user.sub);
+  async regenerateInvite(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('id') id: string,
+  ) {
+    const inviteToken = await this.groups.regenerateInviteToken(
+      id,
+      req.user.sub,
+    );
     return { inviteToken };
   }
 }
-

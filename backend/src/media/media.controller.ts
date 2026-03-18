@@ -24,7 +24,11 @@ import * as os from 'os';
 import * as multer from 'multer';
 import type { JwtPayload } from '../auth/jwt-auth.guard';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { StorageService, StorageUnavailableError, CHUNK_SIZE } from './storage.service';
+import {
+  StorageService,
+  StorageUnavailableError,
+  CHUNK_SIZE,
+} from './storage.service';
 import { MediaService } from './media.service';
 import { ChunkedUploadStore } from './chunked-upload.store';
 
@@ -84,7 +88,9 @@ export class MediaController {
       );
     }
     const ext = MIME_TO_EXT[mime] ?? 'bin';
-    const prefix = conversationId ? `media/${conversationId}` : `media/${req.user.sub}`;
+    const prefix = conversationId
+      ? `media/${conversationId}`
+      : `media/${req.user.sub}`;
     const key = `${prefix}/${randomUUID()}.${ext}`;
 
     try {
@@ -101,7 +107,11 @@ export class MediaController {
     }
 
     const url = await this.storage.getUrl(key);
-    const type = StorageService.isImage(mime) ? 'image' : StorageService.isVideo(mime) ? 'video' : 'voice';
+    const type = StorageService.isImage(mime)
+      ? 'image'
+      : StorageService.isVideo(mime)
+        ? 'video'
+        : 'voice';
     return { key, url, type };
   }
 
@@ -115,7 +125,9 @@ export class MediaController {
     @Body('totalSize') totalSize: number,
     @Body('conversationId') conversationId?: string,
   ): Promise<{ uploadId: string; key: string; chunkSize: number }> {
-    this.logger.log(`upload-init: filename=${filename}, totalSize=${totalSize}, user=${req.user.sub}`);
+    this.logger.log(
+      `upload-init: filename=${filename}, totalSize=${totalSize}, user=${req.user.sub}`,
+    );
     const mime = (mimeType || '').toLowerCase();
     const allowed = StorageService.getAllowedMimeTypes();
     if (!allowed.has(mime)) {
@@ -124,11 +136,19 @@ export class MediaController {
       );
     }
     const maxSize = StorageService.getMaxSize(mime);
-    if (typeof totalSize !== 'number' || totalSize <= 0 || totalSize > maxSize) {
-      throw new BadRequestException(`Invalid totalSize. Max ${maxSize / 1024 / 1024} MB for this type`);
+    if (
+      typeof totalSize !== 'number' ||
+      totalSize <= 0 ||
+      totalSize > maxSize
+    ) {
+      throw new BadRequestException(
+        `Invalid totalSize. Max ${maxSize / 1024 / 1024} MB for this type`,
+      );
     }
     const ext = MIME_TO_EXT[mime] ?? 'bin';
-    const prefix = conversationId ? `media/${conversationId}` : `media/${req.user.sub}`;
+    const prefix = conversationId
+      ? `media/${conversationId}`
+      : `media/${req.user.sub}`;
     const key = `${prefix}/${randomUUID()}.${ext}`;
     const uploadId = randomUUID();
     const tempDirPath = path.join(os.tmpdir(), `upload-${uploadId}`);
@@ -140,7 +160,9 @@ export class MediaController {
       tempDirPath,
       receivedPartIndices: [],
     });
-    this.logger.log(`upload-init: uploadId=${uploadId}, key=${key}, chunkSize=${CHUNK_SIZE}`);
+    this.logger.log(
+      `upload-init: uploadId=${uploadId}, key=${key}, chunkSize=${CHUNK_SIZE}`,
+    );
     return { uploadId, key, chunkSize: CHUNK_SIZE };
   }
 
@@ -171,14 +193,20 @@ export class MediaController {
       throw new BadRequestException('Invalid partIndex');
     }
     if (session.receivedPartIndices.includes(partIndex)) {
-      const uploadedParts = [...session.receivedPartIndices].sort((a, b) => a - b);
+      const uploadedParts = [...session.receivedPartIndices].sort(
+        (a, b) => a - b,
+      );
       return { uploadedParts, progress: uploadedParts.length };
     }
     const chunkPath = path.join(session.tempDirPath, `${partIndex}.chunk`);
     await fs.writeFile(chunkPath, chunk.buffer);
     this.chunkedStore.addPartIndex(uploadId, partIndex);
-    const uploadedParts = [...this.chunkedStore.get(uploadId)!.receivedPartIndices].sort((a, b) => a - b);
-    this.logger.debug(`upload-chunk: uploadId=${uploadId}, partIndex=${partIndex}, totalReceived=${uploadedParts.length}`);
+    const uploadedParts = [
+      ...this.chunkedStore.get(uploadId)!.receivedPartIndices,
+    ].sort((a, b) => a - b);
+    this.logger.debug(
+      `upload-chunk: uploadId=${uploadId}, partIndex=${partIndex}, totalReceived=${uploadedParts.length}`,
+    );
     return { uploadedParts, progress: uploadedParts.length };
   }
 
@@ -196,7 +224,9 @@ export class MediaController {
     if (!session || session.userId !== req.user.sub) {
       return { error: 'Invalid or expired upload session' };
     }
-    const uploadedPartIndices = [...session.receivedPartIndices].sort((a, b) => a - b);
+    const uploadedPartIndices = [...session.receivedPartIndices].sort(
+      (a, b) => a - b,
+    );
     return { uploadedPartIndices };
   }
 
@@ -207,7 +237,9 @@ export class MediaController {
     @Req() req: { user: JwtPayload },
     @Body('uploadId') uploadId: string,
   ): Promise<{ key: string; url: string; type: 'image' | 'video' | 'voice' }> {
-    this.logger.log(`upload-complete: uploadId=${uploadId}, user=${req.user.sub}`);
+    this.logger.log(
+      `upload-complete: uploadId=${uploadId}, user=${req.user.sub}`,
+    );
     if (!uploadId) {
       throw new BadRequestException('uploadId is required');
     }
@@ -218,7 +250,9 @@ export class MediaController {
     if (session.receivedPartIndices.length === 0) {
       throw new BadRequestException('No parts uploaded');
     }
-    const sortedIndices = [...session.receivedPartIndices].sort((a, b) => a - b);
+    const sortedIndices = [...session.receivedPartIndices].sort(
+      (a, b) => a - b,
+    );
     const buffers: Buffer[] = [];
     for (const partIndex of sortedIndices) {
       const chunkPath = path.join(session.tempDirPath, `${partIndex}.chunk`);
@@ -241,7 +275,9 @@ export class MediaController {
       try {
         await fs.rm(session.tempDirPath, { recursive: true });
       } catch (rmErr) {
-        this.logger.warn(`Failed to remove temp dir ${session.tempDirPath}: ${rmErr}`);
+        this.logger.warn(
+          `Failed to remove temp dir ${session.tempDirPath}: ${rmErr}`,
+        );
       }
       this.chunkedStore.delete(uploadId);
     }
@@ -263,7 +299,9 @@ export class MediaController {
     @Query('token') tokenFromQuery?: string,
   ): Promise<void> {
     try {
-      const keyRaw = Array.isArray(keyParam) ? keyParam.join('/') : (keyParam ?? '');
+      const keyRaw = Array.isArray(keyParam)
+        ? keyParam.join('/')
+        : (keyParam ?? '');
       let key = String(keyRaw).replace(/^\/+/, '');
       try {
         key = decodeURIComponent(key);
@@ -273,7 +311,7 @@ export class MediaController {
       const authHeader = req.headers?.authorization;
       const token = authHeader?.startsWith('Bearer ')
         ? authHeader.slice(7)
-        : tokenFromQuery ?? null;
+        : (tokenFromQuery ?? null);
       if (!token) {
         res.status(401).end();
         return;
@@ -318,9 +356,14 @@ export class MediaController {
       }
       stream.body.pipe(res);
     } catch (err) {
-      this.logger.error(`Media serve error: ${err instanceof Error ? err.message : String(err)}`, err instanceof Error ? err.stack : undefined);
+      this.logger.error(
+        `Media serve error: ${err instanceof Error ? err.message : String(err)}`,
+        err instanceof Error ? err.stack : undefined,
+      );
       if (!res.headersSent) {
-        res.status(500).json({ statusCode: 500, message: 'Internal server error' });
+        res
+          .status(500)
+          .json({ statusCode: 500, message: 'Internal server error' });
       }
     }
   }

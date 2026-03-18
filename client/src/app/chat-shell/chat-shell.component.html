@@ -41,6 +41,12 @@
               } @else {
               <ion-icon name="person-circle-outline"></ion-icon>
               }
+
+              @if (c.type !== 'self' && c.unreadCount > 0) {
+                <ion-badge class="tg-unread-badge" color="danger">
+                  {{ formatUnreadCount(c.unreadCount) }}
+                </ion-badge>
+              }
             </ion-avatar>
             <ion-label class="tg-chat-label">
               <div class="tg-chat-row">

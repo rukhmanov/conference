@@ -29,7 +29,10 @@ export class LivekitService {
    * поэтому отдаём только origin (без /rtc), иначе получится /rtc/rtc.
    */
   get clientServerUrl(): string {
-    let url = process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL || 'ws://localhost:7880';
+    let url =
+      process.env.LIVEKIT_PUBLIC_URL ||
+      process.env.LIVEKIT_URL ||
+      'ws://localhost:7880';
     if (process.env.NODE_ENV === 'production') {
       if (url.startsWith('ws://')) {
         this.logger.warn(

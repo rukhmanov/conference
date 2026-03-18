@@ -44,4 +44,3 @@ export class Friendship {
   @UpdateDateColumn({ type: 'timestamp' })
   updatedAt: Date;
 }
-

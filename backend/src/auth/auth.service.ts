@@ -1,4 +1,9 @@
-import { Injectable, UnauthorizedException, BadRequestException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  BadRequestException,
+  Logger,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
@@ -84,7 +89,10 @@ export class AuthService {
     }
   }
 
-  async exchangeCodeForToken(code: string, redirectUri: string): Promise<GoogleTokenResponse> {
+  async exchangeCodeForToken(
+    code: string,
+    redirectUri: string,
+  ): Promise<GoogleTokenResponse> {
     this.ensureGoogleConfig();
     const body = new URLSearchParams({
       code,
@@ -123,7 +131,9 @@ export class AuthService {
     return res.json();
   }
 
-  async refreshGoogleToken(refreshToken: string): Promise<{ access_token: string; refresh_token?: string }> {
+  async refreshGoogleToken(
+    refreshToken: string,
+  ): Promise<{ access_token: string; refresh_token?: string }> {
     this.ensureGoogleConfig();
     const body = new URLSearchParams({
       client_id: this.clientId,
@@ -149,7 +159,10 @@ export class AuthService {
 
   private readonly logger = new Logger(AuthService.name);
 
-  async exchangeYandexCodeForToken(code: string, redirectUri: string): Promise<YandexTokenResponse> {
+  async exchangeYandexCodeForToken(
+    code: string,
+    redirectUri: string,
+  ): Promise<YandexTokenResponse> {
     this.ensureYandexConfig();
     const body = new URLSearchParams({
       grant_type: 'authorization_code',
@@ -184,7 +197,9 @@ export class AuthService {
     return res.json();
   }
 
-  async refreshYandexToken(refreshToken: string): Promise<{ access_token: string; refresh_token?: string }> {
+  async refreshYandexToken(
+    refreshToken: string,
+  ): Promise<{ access_token: string; refresh_token?: string }> {
     this.ensureYandexConfig();
     const body = new URLSearchParams({
       grant_type: 'refresh_token',
@@ -213,11 +228,23 @@ export class AuthService {
     return `https://avatars.yandex.net/get-yapic/${avatarId}/islands-200`;
   }
 
-  issueJwt(payload: { sub: string; email: string; authProvider: string; name?: string; picture?: string }): string {
+  issueJwt(payload: {
+    sub: string;
+    email: string;
+    authProvider: string;
+    name?: string;
+    picture?: string;
+  }): string {
     return this.jwt.sign(payload, { expiresIn: '7d' });
   }
 
-  verifyJwt(token: string): { sub: string; email: string; authProvider: string; name?: string; picture?: string } {
+  verifyJwt(token: string): {
+    sub: string;
+    email: string;
+    authProvider: string;
+    name?: string;
+    picture?: string;
+  } {
     return this.jwt.verify(token);
   }
 }

@@ -40,4 +40,3 @@ export class Group {
   @UpdateDateColumn({ type: 'timestamp' })
   updatedAt: Date;
 }
-

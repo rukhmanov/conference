@@ -9,7 +9,10 @@ import { In, Repository } from 'typeorm';
 import { Friendship } from './entities/friendship.entity';
 import { User } from './entities/user.entity';
 
-function normalizePair(a: string, b: string): { userAId: string; userBId: string } {
+function normalizePair(
+  a: string,
+  b: string,
+): { userAId: string; userBId: string } {
   return a < b ? { userAId: a, userBId: b } : { userAId: b, userBId: a };
 }
 
@@ -36,14 +39,18 @@ export class FriendshipService {
       order: { updatedAt: 'DESC' },
       take: 200,
     });
-    const friendIds = rows.map((f) => (f.userAId === currentUserId ? f.userBId : f.userAId));
+    const friendIds = rows.map((f) =>
+      f.userAId === currentUserId ? f.userBId : f.userAId,
+    );
     if (!friendIds.length) return [];
     return this.userRepo.find({
       where: { id: In(friendIds) },
     });
   }
 
-  async listIncomingRequests(currentUserId: string): Promise<{ friendshipId: string; from: User }[]> {
+  async listIncomingRequests(
+    currentUserId: string,
+  ): Promise<{ friendshipId: string; from: User }[]> {
     const rows = await this.friendshipRepo.find({
       where: [
         { userAId: currentUserId, status: 'pending' },
@@ -65,7 +72,8 @@ export class FriendshipService {
   async request(currentUserId: string, friendId: string): Promise<Friendship> {
     const otherId = friendId?.trim();
     if (!otherId) throw new BadRequestException('friendId is required');
-    if (otherId === currentUserId) throw new BadRequestException('Cannot add yourself');
+    if (otherId === currentUserId)
+      throw new BadRequestException('Cannot add yourself');
     await this.ensureUserExists(otherId);
 
     const pair = normalizePair(currentUserId, otherId);
@@ -92,11 +100,13 @@ export class FriendshipService {
   async accept(currentUserId: string, friendId: string): Promise<Friendship> {
     const otherId = friendId?.trim();
     if (!otherId) throw new BadRequestException('friendId is required');
-    if (otherId === currentUserId) throw new BadRequestException('Invalid friendId');
+    if (otherId === currentUserId)
+      throw new BadRequestException('Invalid friendId');
     const pair = normalizePair(currentUserId, otherId);
     const row = await this.friendshipRepo.findOne({ where: pair });
     if (!row) throw new NotFoundException('Friend request not found');
-    if (row.status === 'blocked') throw new ForbiddenException('Friendship blocked');
+    if (row.status === 'blocked')
+      throw new ForbiddenException('Friendship blocked');
     if (row.status === 'accepted') return row;
     if (row.requesterId === currentUserId) {
       throw new ForbiddenException('Cannot accept your own request');
@@ -109,7 +119,8 @@ export class FriendshipService {
   async remove(currentUserId: string, friendId: string): Promise<void> {
     const otherId = friendId?.trim();
     if (!otherId) throw new BadRequestException('friendId is required');
-    if (otherId === currentUserId) throw new BadRequestException('Invalid friendId');
+    if (otherId === currentUserId)
+      throw new BadRequestException('Invalid friendId');
     const pair = normalizePair(currentUserId, otherId);
     const row = await this.friendshipRepo.findOne({ where: pair });
     if (!row) throw new NotFoundException('Friendship not found');
@@ -117,4 +128,3 @@ export class FriendshipService {
     await this.friendshipRepo.remove(row);
   }
 }
-

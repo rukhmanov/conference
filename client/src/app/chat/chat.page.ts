@@ -130,6 +130,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
   private destroy$ = new Subject<void>();
+  /** Троттлинг авто-пометки прочитанным при потоке входящих сообщений. */
+  private lastAutoMarkAsReadAtMs = 0;
+  private autoMarkAsReadThrottleMs = 4000;
 
   /** Ключи вложений, у которых не загрузилась картинка */
   readonly brokenImageKeys = signal<Set<string>>(new Set());
@@ -315,6 +318,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.messages.update((list) => [...list, msg]);
       if (wasNearBottom) {
         setTimeout(() => this.scrollToBottom(), 0);
+        this.maybeAutoMarkAsRead(msg.conversationId);
       }
     });
 
@@ -677,7 +681,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return m.senderId === this.currentUserId();
   }
 
-  /** Сообщение прочитано, если все получатели дочитали до него (lastReadAt >= createdAt). */
+  /** Сообщение прочитано, если хотя бы один получатель дочитал до него (lastReadAt >= createdAt). */
   isMessageRead(m: ChatMessage): boolean {
     if (!this.isMyMessage(m)) return false;
     const type = this.conversationType();
@@ -694,13 +698,21 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       return lastRead != null && new Date(lastRead).getTime() >= msgTime;
     }
 
-    // group: все участники кроме меня должны прочитать
+    // group: достаточно, чтобы прочитал хотя бы один участник (в Telegram это показывается как "галочки").
     const others = [...readAtMap.keys()].filter((uid) => uid !== cur);
     if (others.length === 0) return false;
-    return others.every((uid) => {
+    return others.some((uid) => {
       const lastRead = readAtMap.get(uid);
       return lastRead != null && new Date(lastRead).getTime() >= msgTime;
     });
+  }
+
+  private maybeAutoMarkAsRead(conversationId: string): void {
+    const now = Date.now();
+    if (now - this.lastAutoMarkAsReadAtMs < this.autoMarkAsReadThrottleMs) return;
+    this.lastAutoMarkAsReadAtMs = now;
+    // При "мы на дне" считаем, что пользователь дочитал новые сообщения.
+    this.chatSocket.markAsRead(conversationId).subscribe({ error: () => {} });
   }
 
   /** Имя отправителя для группового чата (displayName и @username). */

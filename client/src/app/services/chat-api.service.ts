@@ -24,6 +24,10 @@ export interface ConversationListItem {
   avatarUrl: string | null;
   otherUserId?: string | null;
   groupId?: string | null;
+  /** UTC ISO: когда текущий пользователь последний раз пометил чат как прочитанный. */
+  myLastReadAt: string | null;
+  /** Количество непрочитанных сообщений именно для текущего пользователя. */
+  unreadCount: number;
   lastMessage?: { id: string; content: string; createdAt: string; senderId: string } | null;
   updatedAt: string;
 }

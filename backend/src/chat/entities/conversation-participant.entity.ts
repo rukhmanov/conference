@@ -26,4 +26,3 @@ export class ConversationParticipant {
   @Column({ type: 'timestamp', nullable: true })
   lastReadAt: Date | null;
 }
-

@@ -18,7 +18,10 @@ const TTL_MS = 24 * 60 * 60 * 1000; // 24 часа
 export class ChunkedUploadStore {
   private readonly sessions = new Map<string, ChunkedUploadSession>();
 
-  set(sessionId: string, data: Omit<ChunkedUploadSession, 'uploadId' | 'createdAt'>): void {
+  set(
+    sessionId: string,
+    data: Omit<ChunkedUploadSession, 'uploadId' | 'createdAt'>,
+  ): void {
     this.sessions.set(sessionId, {
       ...data,
       uploadId: sessionId,

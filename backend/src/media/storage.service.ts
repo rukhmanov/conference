@@ -44,16 +44,29 @@ const MAX_AUDIO_SIZE = 25 * 1024 * 1024; // 25 MB
 /** Размер чанка для чанковой загрузки (накопление в temp-файлы, затем PutObject). 512 KB — укладывается в строгие лимиты прокси/Cloudflare. */
 export const CHUNK_SIZE = 512 * 1024; // 512 KB
 
-const RETRYABLE_NETWORK_CODES = new Set(['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'EPIPE', 'ENOTFOUND']);
+const RETRYABLE_NETWORK_CODES = new Set([
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ECONNREFUSED',
+  'EPIPE',
+  'ENOTFOUND',
+]);
 const S3_RETRY_ATTEMPTS = 3;
 const S3_RETRY_DELAY_MS = 500;
 
 function isRetryableNetworkError(e: unknown): boolean {
-  const code = e && typeof e === 'object' && 'code' in e ? (e as NodeJS.ErrnoException).code : null;
+  const code =
+    e && typeof e === 'object' && 'code' in e
+      ? (e as NodeJS.ErrnoException).code
+      : null;
   return typeof code === 'string' && RETRYABLE_NETWORK_CODES.has(code);
 }
 
-async function withRetry<T>(fn: () => Promise<T>, logger: Logger, label: string): Promise<T> {
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  logger: Logger,
+  label: string,
+): Promise<T> {
   let lastError: unknown;
   for (let attempt = 1; attempt <= S3_RETRY_ATTEMPTS; attempt++) {
     try {
@@ -61,7 +74,9 @@ async function withRetry<T>(fn: () => Promise<T>, logger: Logger, label: string)
     } catch (e) {
       lastError = e;
       if (attempt < S3_RETRY_ATTEMPTS && isRetryableNetworkError(e)) {
-        logger.warn(`${label} attempt ${attempt}/${S3_RETRY_ATTEMPTS} failed (${(e as Error).message}), retrying...`);
+        logger.warn(
+          `${label} attempt ${attempt}/${S3_RETRY_ATTEMPTS} failed (${(e as Error).message}), retrying...`,
+        );
         await new Promise((r) => setTimeout(r, S3_RETRY_DELAY_MS));
       } else {
         throw e;
@@ -89,7 +104,7 @@ export class StorageService implements OnModuleInit {
     if (!endpoint || !accessKey || !secretKey) {
       this.logger.warn(
         'S3/MinIO not configured (S3_ENDPOINT, S3_ACCESS_KEY, S3_SECRET_KEY). Media upload will fail with 503.',
-        );
+      );
     }
 
     this.client = new S3Client({
@@ -106,7 +121,9 @@ export class StorageService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     const endpoint = this.config.get<string>('S3_ENDPOINT');
     if (endpoint) {
-      this.logger.log(`S3/MinIO endpoint: ${endpoint} (bucket: ${this.bucket})`);
+      this.logger.log(
+        `S3/MinIO endpoint: ${endpoint} (bucket: ${this.bucket})`,
+      );
     }
     try {
       await withRetry(
@@ -117,7 +134,8 @@ export class StorageService implements OnModuleInit {
     } catch {
       try {
         await withRetry(
-          () => this.client.send(new CreateBucketCommand({ Bucket: this.bucket })),
+          () =>
+            this.client.send(new CreateBucketCommand({ Bucket: this.bucket })),
           this.logger,
           'CreateBucket',
         );
@@ -131,7 +149,11 @@ export class StorageService implements OnModuleInit {
   }
 
   static getAllowedMimeTypes(): Set<string> {
-    return new Set([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES, ...ALLOWED_AUDIO_TYPES]);
+    return new Set([
+      ...ALLOWED_IMAGE_TYPES,
+      ...ALLOWED_VIDEO_TYPES,
+      ...ALLOWED_AUDIO_TYPES,
+    ]);
   }
 
   static isImage(mime: string): boolean {
@@ -178,7 +200,9 @@ export class StorageService implements OnModuleInit {
       );
       return { key: params.key };
     } catch (e) {
-      this.logger.error(`S3 upload failed: ${e instanceof Error ? e.message : e}`);
+      this.logger.error(
+        `S3 upload failed: ${e instanceof Error ? e.message : e}`,
+      );
       throw new StorageUnavailableError(
         'Media storage unavailable. Check S3/MinIO configuration and that the service is running.',
       );
@@ -197,7 +221,10 @@ export class StorageService implements OnModuleInit {
   }
 
   /** Начать multipart-загрузку в S3. */
-  async createMultipartUpload(key: string, contentType: string): Promise<{ uploadId: string }> {
+  async createMultipartUpload(
+    key: string,
+    contentType: string,
+  ): Promise<{ uploadId: string }> {
     this.ensureStorage();
     try {
       const out = await withRetry(
@@ -215,7 +242,9 @@ export class StorageService implements OnModuleInit {
       if (!out.UploadId) throw new Error('No UploadId returned');
       return { uploadId: out.UploadId };
     } catch (e) {
-      this.logger.error(`S3 createMultipartUpload failed: ${e instanceof Error ? e.message : e}`);
+      this.logger.error(
+        `S3 createMultipartUpload failed: ${e instanceof Error ? e.message : e}`,
+      );
       throw new StorageUnavailableError(
         'MinIO/S3 unavailable. Ensure MinIO is running (npm run dev:minio) and S3_ENDPOINT is http://localhost:9000.',
       );
@@ -249,7 +278,9 @@ export class StorageService implements OnModuleInit {
       if (!etag) throw new Error('No ETag returned');
       return { etag };
     } catch (e) {
-      this.logger.error(`S3 uploadPart failed: ${e instanceof Error ? e.message : e}`);
+      this.logger.error(
+        `S3 uploadPart failed: ${e instanceof Error ? e.message : e}`,
+      );
       throw new StorageUnavailableError('S3 uploadPart failed.');
     }
   }
@@ -280,7 +311,9 @@ export class StorageService implements OnModuleInit {
       );
       return { key: params.key };
     } catch (e) {
-      this.logger.error(`S3 completeMultipartUpload failed: ${e instanceof Error ? e.message : e}`);
+      this.logger.error(
+        `S3 completeMultipartUpload failed: ${e instanceof Error ? e.message : e}`,
+      );
       throw new StorageUnavailableError('S3 completeMultipartUpload failed.');
     }
   }
@@ -297,7 +330,9 @@ export class StorageService implements OnModuleInit {
         }),
       );
     } catch (e) {
-      this.logger.warn(`S3 abortMultipartUpload failed: ${e instanceof Error ? e.message : e}`);
+      this.logger.warn(
+        `S3 abortMultipartUpload failed: ${e instanceof Error ? e.message : e}`,
+      );
     }
   }
 
@@ -348,7 +383,9 @@ export class StorageService implements OnModuleInit {
         new DeleteObjectCommand({ Bucket: this.bucket, Key: key }),
       );
     } catch (e) {
-      this.logger.warn(`S3 delete failed for key ${key}: ${e instanceof Error ? e.message : e}`);
+      this.logger.warn(
+        `S3 delete failed for key ${key}: ${e instanceof Error ? e.message : e}`,
+      );
     }
   }
 }

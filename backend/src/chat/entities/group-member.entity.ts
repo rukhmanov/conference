@@ -28,4 +28,3 @@ export class GroupMember {
   @CreateDateColumn({ type: 'timestamp' })
   joinedAt: Date;
 }
-
