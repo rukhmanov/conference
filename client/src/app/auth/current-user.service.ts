@@ -1,8 +1,10 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, combineLatest } from 'rxjs';
+import { Observable, map, combineLatest, defer, of, shareReplay } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { AuthService, AuthUser } from './auth.service';
 import { LocalAuthService, User as LocalUser } from './local-auth.service';
 import { Router } from '@angular/router';
+import { ChatApiService } from '../services/chat-api.service';
 
 export interface CurrentUserInfo {
   displayName: string;
@@ -14,13 +16,33 @@ export class CurrentUserService {
   private authService = inject(AuthService);
   private localAuth = inject(LocalAuthService);
   private router = inject(Router);
+  private api = inject(ChatApiService);
+
+  /**
+   * Источник "истины" для имени/аватара из БД.
+   * Это нужно, потому что локальный/оoauth кэш может содержать устаревшее имя.
+   */
+  private me$ = defer(() => this.api.getMe()).pipe(
+    map((me) => (me ? { displayName: me.displayName, avatarUrl: me.avatarUrl } : null)),
+    catchError(() => of(null)),
+    shareReplay({ bufferSize: 1, refCount: true }),
+  );
 
   /** Текущий пользователь для отображения в хедере (имя + аватар). */
   currentUser$: Observable<CurrentUserInfo | null> = combineLatest([
     this.authService.user$,
     this.localAuth.currentUser$,
+    this.me$,
   ]).pipe(
-    map(([oauthUser, localUser]) => this.toCurrentUserInfo(oauthUser, localUser))
+    map(([oauthUser, localUser, me]) => {
+      const fromProviders = this.toCurrentUserInfo(oauthUser, localUser);
+      if (!me) return fromProviders;
+
+      return {
+        displayName: (me.displayName ?? fromProviders?.displayName ?? '').trim() || fromProviders?.displayName || 'Пользователь',
+        avatarUrl: me.avatarUrl ?? fromProviders?.avatarUrl ?? null,
+      };
+    }),
   );
 
   /** Способ входа: «Яндекс», «Google» или «Email и пароль». Сначала проверяем OAuth. */

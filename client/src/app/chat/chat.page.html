@@ -222,6 +222,28 @@
                     <span>Выбрать</span>
                   </button>
                 </li>
+                @if (isMyMessage(ctxMsg) && readersPreviewForContext().length > 0) {
+                  <li>
+                    <button
+                      type="button"
+                      class="tg-context-action tg-context-seen"
+                      (click)="openReadersModal(ctxMsg)"
+                      [attr.aria-label]="'Прочитали: ' + readersPreviewForContext().length"
+                    >
+                      <span class="tg-readers-preview" aria-hidden="true">
+                        @for (r of readersPreviewForContext(); track r.userId) {
+                          <ion-avatar class="tg-reader-avatar">
+                            @if (r.avatarUrl) {
+                              <img [src]="r.avatarUrl" [alt]="r.displayName" referrerpolicy="no-referrer" />
+                            } @else {
+                              <ion-icon name="person-circle-outline"></ion-icon>
+                            }
+                          </ion-avatar>
+                        }
+                      </span>
+                    </button>
+                  </li>
+                }
               </ul>
             }
           </div>
@@ -417,6 +439,47 @@
           </ion-item>
         }
       </ion-list>
+    </ion-content>
+  </ng-template>
+</ion-modal>
+
+<!-- Модалка: кто прочитал сообщение -->
+<ion-modal [isOpen]="readersModalOpen()" (didDismiss)="closeReadersModal()" [initialBreakpoint]="0.6">
+  <ng-template>
+    <ion-header>
+      <ion-toolbar>
+        <ion-title>Прочитали</ion-title>
+        <ion-buttons slot="end">
+          <ion-button (click)="closeReadersModal()">Готово</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content>
+      @if (readersAllForModal().length === 0) {
+        <ion-list lines="none">
+          <ion-item lines="none">
+            <ion-label class="ion-text-center ion-text-secondary">Никто не прочитал</ion-label>
+          </ion-item>
+        </ion-list>
+      } @else {
+        <ion-list lines="full">
+          @for (r of readersAllForModal(); track r.userId) {
+            <ion-item>
+              <ion-avatar slot="start" class="tg-reader-modal-avatar">
+                @if (r.avatarUrl) {
+                  <img [src]="r.avatarUrl" [alt]="r.displayName" referrerpolicy="no-referrer" />
+                } @else {
+                  <ion-icon name="person-circle-outline"></ion-icon>
+                }
+              </ion-avatar>
+              <ion-label>
+                <strong>{{ r.displayName }}</strong>
+                <div class="tg-readers-modal-time">{{ formatTime(r.lastReadAt) }}</div>
+              </ion-label>
+            </ion-item>
+          }
+        </ion-list>
+      }
     </ion-content>
   </ng-template>
 </ion-modal>

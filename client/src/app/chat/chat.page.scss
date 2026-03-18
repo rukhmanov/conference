@@ -972,6 +972,56 @@
   }
 }
 
+// ——— Контекст: "прочитали" (Telegram-style avatars preview) ———
+.tg-context-seen {
+  gap: 10px;
+}
+
+.tg-readers-preview {
+  display: flex;
+  align-items: center;
+}
+
+.tg-reader-avatar {
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+
+.tg-reader-avatar:not(:first-child) {
+  margin-left: -8px;
+}
+
+.tg-reader-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+// ——— Модалка: список читателей ———
+.tg-reader-modal-avatar {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border-radius: 50%;
+}
+
+.tg-reader-modal-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tg-readers-modal-time {
+  margin-top: 2px;
+  font-size: 0.82rem;
+  color: var(--tg-text-secondary);
+}
+
 // ——— Режим выбора сообщений ———
 .tg-msg-row.tg-msg-selected {
   margin-top: 2px;

@@ -76,6 +76,14 @@ export interface ChatMessage {
   replyTo?: ReplyToSnapshot;
 }
 
+export interface MessageReader {
+  userId: string;
+  lastReadAt: string; // ISO
+  displayName: string;
+  username?: string | null;
+  avatarUrl?: string | null;
+}
+
 @Component({
   selector: 'app-chat',
   standalone: true,
@@ -190,9 +198,23 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   /** Долгое нажатие: id сообщения, для которого открыто контекстное меню (остальной чат затемнён). */
   messageContextMessageId = signal<string | null>(null);
 
+  /** Модалка: кто прочитал сообщение. */
+  readersModalOpen = signal(false);
+  readersModalMessageId = signal<string | null>(null);
+
   @HostBinding('class.tg-context-open') get isContextOpen(): boolean {
     return !!this.messageContextMessageId();
   }
+
+  /** Сообщение, для которого открыта модалка. */
+  private readersModalMessage = computed<ChatMessage | undefined>(() => {
+    const id = this.readersModalMessageId();
+    if (!id) return undefined;
+    return this.messages().find((msg) => msg.id === id);
+  });
+
+  /** Все читатели для модалки (по message id). */
+  readersAllForModal = computed(() => this.getMessageReaders(this.readersModalMessage() ?? undefined));
   /** ID сообщения, которое сейчас редактируется (текст в поле ввода). */
   editingMessageId = signal<string | null>(null);
   /** Сообщение, на которое отвечаем (превью над полем ввода). */
@@ -267,6 +289,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const id = this.messageContextMessageId();
     return id ? this.messages().find((msg) => msg.id === id) ?? null : null;
   });
+
+  /** Первые 5 аватаров в контекстном меню (на основе текущего ctxMsg). */
+  readersPreviewForContext = computed(() => this.getMessageReaders(this.contextMessage() ?? undefined).slice(0, 5));
 
   /** Заголовок чата: для группы — имя группы, для диалога — имя собеседника, для избранного — Избранное. */
   title = computed(() => {
@@ -793,6 +818,65 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     document.removeEventListener('click', this.contextCloseOnDocumentClick, true);
     this.messageContextMessageId.set(null);
     this.contextMenuOpenUp.set(false);
+  }
+
+  closeReadersModal(): void {
+    this.readersModalOpen.set(false);
+    this.readersModalMessageId.set(null);
+  }
+
+  openReadersModal(m: ChatMessage): void {
+    this.readersModalMessageId.set(m.id);
+    this.readersModalOpen.set(true);
+    this.closeMessageContext();
+  }
+
+  private getMessageReaders(m: ChatMessage | undefined): MessageReader[] {
+    if (!m) return [];
+    if (!this.isMyMessage(m)) return [];
+    const type = this.conversationType();
+    // В избранном считаем сообщение "прочитанным", но список читателей как в Telegram не имеет смысла.
+    if (type === 'self') return [];
+
+    const cur = this.currentUserId();
+    if (!cur) return [];
+
+    const msgTimeMs = new Date(m.createdAt).getTime();
+    const readAtMap = this.participantsWithReadAt();
+    const participants = this.participantsMap();
+
+    const mapToEntry = (userId: string, lastReadAt: string): MessageReader => {
+      const p = participants.get(userId);
+      return {
+        userId,
+        lastReadAt,
+        displayName: p?.displayName ?? userId,
+        username: p?.username ?? null,
+        avatarUrl: p?.avatarUrl ?? null,
+      };
+    };
+
+    if (type === 'direct') {
+      const recipient = [...readAtMap.keys()].find((uid) => uid !== cur);
+      if (!recipient) return [];
+      const lastReadAt = readAtMap.get(recipient);
+      if (!lastReadAt) return [];
+      if (new Date(lastReadAt).getTime() < msgTimeMs) return [];
+      return [mapToEntry(recipient, lastReadAt)];
+    }
+
+    // group: показываем всех участников, которые дочитали до сообщения
+    const others = [...readAtMap.entries()].filter(([uid, lastReadAt]) => uid !== cur && lastReadAt != null);
+    const filtered = others.filter(([_, lastReadAt]) => new Date(lastReadAt!).getTime() >= msgTimeMs);
+    const entries = filtered.map(([uid, lastReadAt]) => mapToEntry(uid, lastReadAt!));
+
+    // Telegram-смысл: кто прочитал позже — обычно выше. Для стабильности добавим uid как вторичный ключ.
+    entries.sort((a, b) => {
+      const dt = new Date(b.lastReadAt).getTime() - new Date(a.lastReadAt).getTime();
+      return dt !== 0 ? dt : a.userId.localeCompare(b.userId);
+    });
+
+    return entries;
   }
 
   /** Закрыть контекстное меню при клике вне самого меню (в т.ч. под сообщением, в футере). */

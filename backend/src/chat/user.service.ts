@@ -84,7 +84,12 @@ export class UserService {
     let user = await this.userRepo.findOne({ where: { id: payload.sub } });
     if (user) {
       user.email = payload.email;
-      user.displayName = displayName;
+      // `sync` вызывается при каждом заходе/перезагрузке клиента.
+      // Чтобы не "откатывать" имя, которое уже вручную/пользовательски задано в БД,
+      // не перезаписываем `displayName`, если он уже существует.
+      if (!user.displayName?.trim()) {
+        user.displayName = displayName;
+      }
       user.avatarUrl = payload.picture ?? null;
       return this.userRepo.save(user);
     }

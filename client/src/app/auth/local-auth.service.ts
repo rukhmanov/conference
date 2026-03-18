@@ -42,9 +42,18 @@ export interface User {
   role?: { id: string; name: string };
 }
 
+interface UsersMeResponse {
+  id: string;
+  email: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
+  username: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class LocalAuthService {
   private readonly apiUrl = environment.authApiUrl + '/auth';
+  private readonly chatApiUrl = environment.apiUrl;
   private currentUserSubject = new BehaviorSubject<User | null>(null);
   public currentUser$ = this.currentUserSubject.asObservable();
 
@@ -153,9 +162,42 @@ export class LocalAuthService {
           return;
         }
         this.currentUserSubject.next(parsed);
+        // `current_user` в localStorage обновляется только при логине.
+        // Поэтому после изменения имени в БД/перезагрузки нужна синхронизация из /users/me.
+        void this.refreshFromUsersMe(parsed).catch(() => {});
       } catch {
         this.logout();
       }
+    }
+  }
+
+  private async refreshFromUsersMe(fallback: User & { authProvider?: string }): Promise<void> {
+    try {
+      const me = await firstValueFrom(
+        this.http.get<UsersMeResponse>(`${this.chatApiUrl}/users/me`),
+      );
+      if (!me) return;
+
+      const name = (me.displayName ?? '').trim();
+      const parts = name ? name.split(/\s+/) : [];
+      const firstName = (parts[0] ?? fallback.firstName ?? '').toString();
+      const lastName = (parts.slice(1).join(' ') ?? fallback.lastName ?? '').toString();
+
+      const updated: User & { authProvider?: string } = {
+        ...fallback,
+        id: me.id ?? fallback.id,
+        email: me.email ?? fallback.email,
+        firstName,
+        lastName,
+        displayName: name || fallback.displayName,
+        avatar: me.avatarUrl ?? fallback.avatar,
+      };
+
+      this.currentUserSubject.next(updated as User);
+      localStorage.setItem('current_user', JSON.stringify(updated));
+    } catch {
+      // Игнорируем: если токен невалидный или эндпоинт недоступен,
+      // показываем то, что лежит в localStorage.
     }
   }
 }
