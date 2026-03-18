@@ -11,8 +11,19 @@
     <ion-searchbar placeholder="Поиск" [value]="searchQuery()" (ionInput)="onSearch($event)" class="tg-search"
       debounce="200"></ion-searchbar>
     <div class="tg-archive-row">
-      <ion-button fill="clear" size="small" class="tg-archive-btn">
-        <ion-icon name="archive-outline"></ion-icon>
+      <ion-button
+        fill="clear"
+        size="small"
+        class="tg-archive-btn"
+        (click)="toggleArchiveView()"
+        [class.tg-archive-btn-active]="archiveMode() === 'archived'"
+        [attr.aria-pressed]="archiveMode() === 'archived'"
+      >
+        @if (archiveMode() === 'archived') {
+          <ion-icon name="chevron-down-outline" class="tg-archive-back-icon"></ion-icon>
+        } @else {
+          <ion-icon name="archive-outline"></ion-icon>
+        }
         <span>Архив</span>
       </ion-button>
     </div>
@@ -66,7 +77,7 @@
             </ion-item-option>
             <ion-item-option (click)="archiveChat(c, sliding)">
               <ion-icon name="archive-outline"></ion-icon>
-              В архив
+              {{ c.myArchivedAt != null ? 'Убрать из архива' : 'В архив' }}
             </ion-item-option>
           </ion-item-options>
           }

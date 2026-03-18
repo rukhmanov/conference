@@ -38,6 +38,7 @@ import {
   volumeMuteOutline,
   trashOutline,
   bookmarkOutline,
+  chevronDownOutline,
 } from 'ionicons/icons';
 import { ChatSocketService } from '../services/chat-socket.service';
 import { ChatApiService, type ConversationListItem, type ApiUser } from '../services/chat-api.service';
@@ -101,6 +102,8 @@ export class ChatShellComponent implements OnDestroy {
   createGroupSelectedIds = signal<Set<string>>(new Set());
   createGroupCreating = signal(false);
   searchQuery = signal('');
+  /** 'active' — обычные чаты; 'archived' — показываем только заархивированные. */
+  archiveMode = signal<'active' | 'archived'>('active');
   loading = signal(false);
 
   // On mobile, when we have conversationId we show only chat panel
@@ -123,6 +126,7 @@ export class ChatShellComponent implements OnDestroy {
       volumeMuteOutline,
       trashOutline,
       bookmarkOutline,
+      chevronDownOutline,
     });
 
     // Title indicator for "new messages" in background tab.
@@ -206,9 +210,10 @@ export class ChatShellComponent implements OnDestroy {
 
   refresh(ev?: CustomEvent) {
     this.loading.set(true);
-    this.chatSocket.listConversations().subscribe({
+    const archived = this.archiveMode() === 'archived';
+    this.chatSocket.listConversations({ archived }).subscribe({
       next: (rows) => {
-        const list = rows ?? [];
+        const list = this.sortConversations(rows ?? []);
         this.conversations.set(list);
         this.syncBrowserTabIndicator();
         this.syncJoinedConversationRooms(list);
@@ -248,9 +253,14 @@ export class ChatShellComponent implements OnDestroy {
 
   private sortConversations(list: ConversationListItem[]): ConversationListItem[] {
     return list.slice().sort((a, b) => {
-      if (a.type === 'self') return -1;
-      if (b.type === 'self') return 1;
-      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      // "Избранное" всегда в начале списка.
+      const aIsFav = a.type === 'self';
+      const bIsFav = b.type === 'self';
+      if (aIsFav !== bIsFav) return aIsFav ? -1 : 1;
+
+      const aTime = a.lastMessage?.createdAt ?? a.updatedAt;
+      const bTime = b.lastMessage?.createdAt ?? b.updatedAt;
+      return new Date(bTime).getTime() - new Date(aTime).getTime();
     });
   }
 
@@ -389,7 +399,7 @@ export class ChatShellComponent implements OnDestroy {
         this.showToast(c.title, 'Звук уведомлений (в разработке)');
         break;
       case 'archive':
-        this.showToast(c.title, 'В архив (в разработке)');
+        void this.archiveChat(c);
         break;
       case 'delete':
         this.showToast(c.title, 'Удаление (в разработке)');
@@ -397,9 +407,26 @@ export class ChatShellComponent implements OnDestroy {
     }
   }
 
+  toggleArchiveView(): void {
+    this.archiveMode.update((m) => (m === 'active' ? 'archived' : 'active'));
+    this.refresh();
+  }
+
   async archiveChat(c: ConversationListItem, sliding?: IonItemSliding) {
     sliding?.closeOpened();
-    this.showToast(c.title, 'В архив (в разработке)');
+    const nextArchived = c.myArchivedAt == null;
+    this.chatSocket.setConversationArchived(c.id, nextArchived).subscribe({
+      next: () => {
+        const message = nextArchived ? 'Перемещено в архив' : 'Убрано из архива';
+        void this.showToast(c.title, message);
+        this.refresh();
+      },
+      error: async (e) => {
+        const msg = (e as Error)?.message ?? 'Не удалось обновить архив';
+        const t = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
+        await t.present();
+      },
+    });
   }
 
   async deleteChat(c: ConversationListItem, sliding?: IonItemSliding) {

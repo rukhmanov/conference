@@ -26,6 +26,8 @@ export interface ConversationListItem {
   groupId?: string | null;
   /** Монотонный cursor чтения: до какого `Message.seq` дочитал текущий пользователь. */
   myLastReadSeq: number | null;
+  /** Если != null, диалог заархивирован для текущего пользователя. */
+  myArchivedAt: string | null;
   /** Количество непрочитанных сообщений именно для текущего пользователя. */
   unreadCount: number;
   lastMessage?: { id: string; content: string; createdAt: string; senderId: string } | null;

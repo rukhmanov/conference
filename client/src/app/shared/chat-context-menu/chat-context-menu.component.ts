@@ -30,7 +30,11 @@ export type ChatContextAction = 'mute' | 'archive' | 'delete';
       </ion-item>
       <ion-item button (click)="action('archive')" detail="false">
         <ion-icon name="archive-outline" slot="start"></ion-icon>
-        <ion-label>В архив</ion-label>
+        @if (archivedForUser()) {
+          <ion-label>Убрать из архива</ion-label>
+        } @else {
+          <ion-label>В архив</ion-label>
+        }
       </ion-item>
       <ion-item button (click)="action('delete')" detail="false" class="ion-color-danger">
         <ion-icon name="trash-outline" slot="start" color="danger"></ion-icon>
@@ -61,6 +65,24 @@ export class ChatContextMenuComponent {
   conversation = input.required<ConversationListItem>();
   /** Локальное состояние «выключен звук» (пока без API). */
   muted = false;
+
+  private conversationValue(): ConversationListItem | undefined {
+    const c: unknown = this.conversation;
+    if (typeof c === 'function') {
+      // На некоторых сборках/рендерах input может быть callable-сигналом.
+      try {
+        return (c as () => ConversationListItem | undefined)();
+      } catch {
+        return undefined;
+      }
+    }
+    return c as ConversationListItem | undefined;
+  }
+
+  archivedForUser(): boolean {
+    const c = this.conversationValue();
+    return c?.myArchivedAt != null;
+  }
 
   constructor() {
     addIcons({ volumeMuteOutline, volumeHighOutline, archiveOutline, trashOutline });

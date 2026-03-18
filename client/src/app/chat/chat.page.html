@@ -1,11 +1,26 @@
 <div class="tg-chat-page">
   <header class="tg-chat-header">
     <ion-buttons slot="start">
-      <ion-button fill="clear" class="tg-back-btn" (click)="back()" aria-label="Назад">
+      <ion-button fill="clear" class="tg-back-btn" (click)="searchOpen() ? toggleSearch() : back()" aria-label="Назад">
         <ion-icon name="chevron-down-outline" class="tg-back-icon"></ion-icon>
       </ion-button>
     </ion-buttons>
-    <h1 class="tg-chat-title">{{ title() }}</h1>
+    @if (!searchOpen()) {
+      <h1 class="tg-chat-title">{{ title() }}</h1>
+    } @else {
+      <div class="tg-search-in-header">
+        <input
+          type="text"
+          class="tg-search-input tg-search-input-header"
+          placeholder="Поиск по сообщениям"
+          [value]="searchQuery()"
+          (input)="onSearchInput($any($event.target).value)"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+        />
+      </div>
+    }
     <ion-buttons slot="end">
       <ion-button fill="clear" (click)="startVideo()" aria-label="Видеоконференция">
         <ion-icon name="videocam-outline"></ion-icon>
@@ -55,15 +70,8 @@
     </ion-buttons>
   </header>
 
-  @if (searchOpen()) {
+  @if (searchOpen() && (searchLoading() || searchResults().length)) {
     <div class="tg-search-panel">
-      <input
-        type="text"
-        class="tg-search-input"
-        placeholder="Поиск по сообщениям"
-        [value]="searchQuery()"
-        (input)="onSearchInput($any($event.target).value)"
-      />
       @if (searchLoading()) {
         <ion-spinner class="tg-search-spinner"></ion-spinner>
       }

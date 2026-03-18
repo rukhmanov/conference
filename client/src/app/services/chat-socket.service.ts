@@ -198,14 +198,18 @@ export class ChatSocketService implements OnDestroy {
     });
   }
 
-  listConversations(): Observable<ConversationListItem[]> {
+  listConversations(opts?: { archived?: boolean }): Observable<ConversationListItem[]> {
     return new Observable((subscriber) => {
       if (!this.socket?.connected) {
         subscriber.error(new Error('Нет соединения'));
         return;
       }
-      logSent('conversation:list', {});
-      this.socket.emit('conversation:list', {}, (ack: { error?: string; conversations?: ConversationListItem[] }) => {
+      const payload = opts ?? {};
+      logSent('conversation:list', payload);
+      this.socket.emit(
+        'conversation:list',
+        payload,
+        (ack: { error?: string; conversations?: ConversationListItem[] }) => {
         if (ack?.error) {
           logReceivedError('conversation:list', ack);
           subscriber.error(new Error(ack.error));
@@ -214,7 +218,8 @@ export class ChatSocketService implements OnDestroy {
           subscriber.next(ack.conversations ?? []);
         }
         subscriber.complete();
-      });
+        },
+      );
     });
   }
 
@@ -333,6 +338,10 @@ export class ChatSocketService implements OnDestroy {
 
   markAsRead(conversationId: string, lastReadSeq: number): Observable<{ lastReadSeq: number }> {
     return this.emitWithAck<{ lastReadSeq: number }>('conversation:read', { conversationId, lastReadSeq });
+  }
+
+  setConversationArchived(conversationId: string, archived: boolean): Observable<{ archivedAt: string | null }> {
+    return this.emitWithAck<{ archivedAt: string | null }>('conversation:archive', { conversationId, archived });
   }
 
   deleteMessages(conversationId: string, messageIds: string[]): Observable<{ deletedIds: string[] }> {

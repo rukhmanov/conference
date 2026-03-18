@@ -94,10 +94,13 @@ export class MessageService implements OnModuleInit {
       if (before) {
         qb.andWhere(
           new Brackets((w) => {
-            w.where('m.seq < :beforeSeq', { beforeSeq: before.seq }).orWhere('m.seq = :beforeSeq AND m.id < :beforeId', {
-              beforeSeq: before.seq,
-              beforeId: before.id,
-            });
+            w.where('m.seq < :beforeSeq', { beforeSeq: before.seq }).orWhere(
+              'm.seq = :beforeSeq AND m.id < :beforeId',
+              {
+                beforeSeq: before.seq,
+                beforeId: before.id,
+              },
+            );
           }),
         );
       }
@@ -234,10 +237,13 @@ export class MessageService implements OnModuleInit {
       .where('m.conversationId = :conversationId', { conversationId })
       .andWhere(
         new Brackets((w) => {
-          w.where('m.seq < :cSeq', { cSeq: center.seq }).orWhere('m.seq = :cSeq AND m.id < :cId', {
-            cSeq: center.seq,
-            cId: center.id,
-          });
+          w.where('m.seq < :cSeq', { cSeq: center.seq }).orWhere(
+            'm.seq = :cSeq AND m.id < :cId',
+            {
+              cSeq: center.seq,
+              cId: center.id,
+            },
+          );
         }),
       )
       .orderBy('m.seq', 'DESC')
@@ -249,10 +255,13 @@ export class MessageService implements OnModuleInit {
       .where('m.conversationId = :conversationId', { conversationId })
       .andWhere(
         new Brackets((w) => {
-          w.where('m.seq > :cSeq', { cSeq: center.seq }).orWhere('m.seq = :cSeq AND m.id > :cId', {
-            cSeq: center.seq,
-            cId: center.id,
-          });
+          w.where('m.seq > :cSeq', { cSeq: center.seq }).orWhere(
+            'm.seq = :cSeq AND m.id > :cId',
+            {
+              cSeq: center.seq,
+              cId: center.id,
+            },
+          );
         }),
       )
       .orderBy('m.seq', 'ASC')

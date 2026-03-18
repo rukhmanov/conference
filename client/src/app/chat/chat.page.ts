@@ -554,6 +554,13 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   toggleSearch(): void {
     const next = !this.searchOpen();
     this.searchOpen.set(next);
+    if (next) {
+      // Дадим Angular отрендерить панель поиска, затем сфокусируем input.
+      setTimeout(() => {
+        const el = document.querySelector<HTMLInputElement>('.tg-search-input');
+        el?.focus();
+      }, 0);
+    }
     if (!next) {
       this.searchQuery.set('');
       this.searchResults.set([]);
@@ -611,7 +618,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.hasMoreHistory.set(true);
           this.highlightedMessageId.set(res.anchor.id);
           setTimeout(() => {
-            this.scrollToMessage(res.anchor.id);
+            this.scrollToMessageCentered(res.anchor.id);
             setTimeout(() => {
               if (this.highlightedMessageId() === res.anchor.id) {
                 this.highlightedMessageId.set(null);
@@ -634,6 +641,24 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const paddingFromViewport = openUp ? 240 : 80;
     const padding = Math.max(paddingFromViewport - containerRect.top, 40);
     container.scrollTo({ top: Math.max(offsetTop - padding, 0), behavior: 'smooth' });
+  }
+
+  /** Прокрутка так, чтобы выбранное сообщение было по центру видимой области. */
+  private scrollToMessageCentered(messageId: string): void {
+    const container = this.scrollContainerRef?.nativeElement;
+    if (!container) return;
+    const el = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
+    if (!el) return;
+
+    // Центрируем по геометрии относительно контейнера (не offsetTop),
+    // чтобы корректно работать с разной высотой сообщений.
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const containerCenterY = containerRect.top + containerRect.height / 2;
+    const elCenterY = elRect.top + elRect.height / 2;
+    const deltaY = elCenterY - containerCenterY;
+
+    container.scrollTo({ top: Math.max(container.scrollTop + deltaY, 0), behavior: 'smooth' });
   }
 
   private async scrollToBottom(): Promise<void> {

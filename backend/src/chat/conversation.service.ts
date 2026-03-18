@@ -7,7 +7,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, Not, IsNull, Repository } from 'typeorm';
 import { Conversation } from './entities/conversation.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 import { Group } from './entities/group.entity';
@@ -85,7 +85,9 @@ export class ConversationService implements OnModuleInit {
       'SELECT COUNT(*)::int AS cnt FROM conversation_participants WHERE "lastReadSeq" IS NULL AND "lastReadAt" IS NOT NULL',
     );
     const partCnt = partRows?.[0] ? Number(partRows[0].cnt) : 0;
-    this.logger.log(`[backfill] participants lastReadSeq missing count=${partCnt}`);
+    this.logger.log(
+      `[backfill] participants lastReadSeq missing count=${partCnt}`,
+    );
 
     await this.msgRepo.query(`
       WITH ranked AS (
@@ -126,22 +128,57 @@ export class ConversationService implements OnModuleInit {
   }
 
   /** Обновляет lastReadAt текущего участника. Возвращает обновлённый lastReadAt. */
-  async markAsRead(conversationId: string, userId: string, lastReadSeq: number): Promise<number> {
+  async markAsRead(
+    conversationId: string,
+    userId: string,
+    lastReadSeq: number,
+  ): Promise<number> {
     await this.ensureParticipant(conversationId, userId);
     const part = await this.partRepo.findOne({
       where: { conversationId, userId },
     });
     if (!part) throw new NotFoundException('Participant not found');
     const prev = part.lastReadSeq;
-    part.lastReadSeq = lastReadSeq;
+    // Read-cursor должен быть монотонным: не уменьшаем lastReadSeq.
+    // Иначе при навигации/поиске к старым сообщениям можно "откатить" статусы и
+    // визуально сделать ранее прочитанные сообщения непрочитанными.
+    const next = prev != null && lastReadSeq < prev ? prev : lastReadSeq;
+    part.lastReadSeq = next;
     // Для совместимости оставляем lastReadAt (не используем для логики read receipts).
     const now = new Date();
     part.lastReadAt = now;
     await this.partRepo.save(part);
     this.logger.log(
-      `[read] conversationId=${conversationId} userId=${userId} prevLastReadSeq=${prev ?? 'null'} nowLastReadSeq=${lastReadSeq} nowLastReadAt=${now.toISOString()}`,
+      `[read] conversationId=${conversationId} userId=${userId} prevLastReadSeq=${prev ?? 'null'} nowLastReadSeq=${next} nowLastReadAt=${now.toISOString()}`,
     );
-    return lastReadSeq;
+    return next;
+  }
+
+  /**
+   * Установить/снять архив для конкретного диалога и конкретного пользователя.
+   * Архив — это скрытие диалога из основного списка, сами сообщения не удаляются.
+   */
+  async setConversationArchived(
+    conversationId: string,
+    userId: string,
+    archived: boolean,
+  ): Promise<Date | null> {
+    const convo = await this.convoRepo.findOne({
+      where: { id: conversationId },
+    });
+    if (!convo) throw new NotFoundException('Conversation not found');
+    if (convo.type === 'self')
+      throw new ForbiddenException('Favorites cannot be archived');
+
+    await this.ensureParticipant(conversationId, userId);
+    const part = await this.partRepo.findOne({
+      where: { conversationId, userId },
+    });
+    if (!part) throw new NotFoundException('Participant not found');
+
+    part.archivedAt = archived ? new Date() : null;
+    await this.partRepo.save(part);
+    return part.archivedAt;
   }
 
   async getOrCreateSelf(userId: string): Promise<Conversation> {
@@ -162,8 +199,8 @@ export class ConversationService implements OnModuleInit {
       this.partRepo.create({
         conversationId: convo.id,
         userId,
-          lastReadSeq: null,
-          lastReadAt: null,
+        lastReadSeq: null,
+        lastReadAt: null,
       }),
     );
     return convo;
@@ -274,14 +311,21 @@ export class ConversationService implements OnModuleInit {
     return map;
   }
 
-  async listConversations(userId: string) {
+  async listConversations(userId: string, opts?: { archived?: boolean }) {
+    const archivedOnly = opts?.archived === true;
     const selfConvo = await this.getOrCreateSelf(userId);
 
     const parts = await this.partRepo.find({
-      where: { userId },
+      where: archivedOnly
+        ? { userId, archivedAt: Not(IsNull()) }
+        : { userId, archivedAt: IsNull() },
       order: { joinedAt: 'DESC' },
       take: 300,
     });
+
+    const archivedAtByConversationId = new Map<string, Date | null>(
+      parts.map((p) => [p.conversationId, p.archivedAt ?? null]),
+    );
     const lastReadSeqByConversationId = new Map<string, string | null>(
       parts.map((p) => [
         p.conversationId,
@@ -291,9 +335,15 @@ export class ConversationService implements OnModuleInit {
     // Для self-конверсей мы не используем unread, поэтому lastReadAt можно считать null.
     lastReadSeqByConversationId.set(selfConvo.id, null);
 
-    const ids = [
-      ...new Set([selfConvo.id, ...parts.map((p) => p.conversationId)]),
-    ];
+    const ids = archivedOnly
+      ? [
+          ...new Set(
+            parts
+              .map((p) => p.conversationId)
+              .filter((id) => id !== selfConvo.id),
+          ),
+        ]
+      : [...new Set([selfConvo.id, ...parts.map((p) => p.conversationId)])];
 
     const convos = await this.convoRepo.findBy({ id: In(ids) });
     const directOtherIds = convos
@@ -329,7 +379,7 @@ export class ConversationService implements OnModuleInit {
         )
         .where('m.conversationId IN (:...ids)', { ids })
         .andWhere('m.senderId <> :userId', { userId })
-      .andWhere('(cp.lastReadSeq IS NULL OR m.seq > cp.lastReadSeq)')
+        .andWhere('(cp.lastReadSeq IS NULL OR m.seq > cp.lastReadSeq)')
         .select('m.conversationId', 'conversationId')
         .addSelect('COUNT(m.id)', 'unreadCount')
         .groupBy('m.conversationId')
@@ -346,28 +396,31 @@ export class ConversationService implements OnModuleInit {
 
     return convos
       .map((c) => {
+        const m = lastMsg.get(c.id);
+        const derivedUpdatedAt = m?.createdAt ?? c.updatedAt;
+
         if (c.type === 'self') {
           return {
             id: c.id,
             type: c.type,
             title: 'Избранное',
             avatarUrl: null,
-              myLastReadSeq: null,
-            lastMessage: (() => {
-              const m = lastMsg.get(c.id);
-              return m
-                ? {
-                    id: m.id,
-                    content: m.content,
-                    createdAt: m.createdAt,
-                    senderId: m.senderId,
-                  }
-                : null;
-            })(),
+            myLastReadSeq: null,
+            myArchivedAt: null,
+            lastMessage: m
+              ? {
+                  id: m.id,
+                  content: m.content,
+                  createdAt: m.createdAt,
+                  senderId: m.senderId,
+                }
+              : null,
             unreadCount: 0,
-            updatedAt: c.updatedAt,
+            // Важно: сортируем список диалогов по времени последнего сообщения.
+            updatedAt: derivedUpdatedAt,
           };
         }
+
         if (c.type === 'direct') {
           const otherId =
             c.userAId === userId
@@ -386,21 +439,22 @@ export class ConversationService implements OnModuleInit {
               lastReadSeqByConversationId.get(c.id) != null
                 ? Number(lastReadSeqByConversationId.get(c.id))
                 : null,
+            myArchivedAt: archivedAtByConversationId.get(c.id) ?? null,
             unreadCount: unreadCountByConversationId.get(c.id) ?? 0,
-            lastMessage: (() => {
-              const m = lastMsg.get(c.id);
-              return m
-                ? {
-                    id: m.id,
-                    content: m.content,
-                    createdAt: m.createdAt,
-                    senderId: m.senderId,
-                  }
-                : null;
-            })(),
-            updatedAt: c.updatedAt,
+            lastMessage: m
+              ? {
+                  id: m.id,
+                  content: m.content,
+                  createdAt: m.createdAt,
+                  senderId: m.senderId,
+                }
+              : null,
+            // Важно: сортируем список диалогов по времени последнего сообщения.
+            updatedAt: derivedUpdatedAt,
           };
         }
+
+        // group
         const g = c.groupId ? groupById.get(c.groupId) : null;
         return {
           id: c.id,
@@ -412,27 +466,23 @@ export class ConversationService implements OnModuleInit {
             lastReadSeqByConversationId.get(c.id) != null
               ? Number(lastReadSeqByConversationId.get(c.id))
               : null,
+          myArchivedAt: archivedAtByConversationId.get(c.id) ?? null,
           unreadCount: unreadCountByConversationId.get(c.id) ?? 0,
-          lastMessage: (() => {
-            const m = lastMsg.get(c.id);
-            return m
-              ? {
-                  id: m.id,
-                  content: m.content,
-                  createdAt: m.createdAt,
-                  senderId: m.senderId,
-                }
-              : null;
-          })(),
-          updatedAt: c.updatedAt,
+          lastMessage: m
+            ? {
+                id: m.id,
+                content: m.content,
+                createdAt: m.createdAt,
+                senderId: m.senderId,
+              }
+            : null,
+          // Важно: сортируем список диалогов по времени последнего сообщения.
+          updatedAt: derivedUpdatedAt,
         };
       })
-      .sort((a, b) => {
-        if (a.type === 'self') return -1;
-        if (b.type === 'self') return 1;
-        return (
-          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-        );
-      });
+      .sort(
+        (a, b) =>
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      );
   }
 }

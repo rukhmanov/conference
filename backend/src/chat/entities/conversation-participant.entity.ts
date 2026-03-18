@@ -30,6 +30,13 @@ export class ConversationParticipant {
   @Column({ type: 'bigint', nullable: true })
   lastReadSeq: number | null;
 
+  /**
+   * Архив для конкретного пользователя.
+   * Если значение != null, этот пользователь не видит диалог в основном списке.
+   */
+  @Column({ type: 'timestamp', nullable: true })
+  archivedAt: Date | null;
+
   // Старое поле оставляем на случай совместимости отладочных данных.
   @Column({ type: 'timestamp', nullable: true })
   lastReadAt: Date | null;

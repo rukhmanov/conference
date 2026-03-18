@@ -145,8 +145,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('conversation:list')
   async handleConversationList(
     client: AuthenticatedSocket,
+    payload: { archived?: boolean },
   ): Promise<{ conversations: unknown[] } | { error: string }> {
-    this.logger.log(`${B} ← conversation:list${X} {}`);
+    this.logger.log(
+      `${B} ← conversation:list${X} ${JSON.stringify(payload ?? {})}`,
+    );
     const userId = client.userId;
     if (!userId) {
       this.logger.log(
@@ -154,8 +157,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       );
       return { error: 'Unauthorized' };
     }
+    if (payload?.archived != null && typeof payload.archived !== 'boolean') {
+      return { error: 'archived must be boolean' };
+    }
     try {
-      const conversations = await this.conversations.listConversations(userId);
+      const conversations = await this.conversations.listConversations(userId, {
+        archived: payload?.archived ?? false,
+      });
       this.logger.log(
         `${G} → conversation:list${X} {"conversations":${conversations.length}}`,
       );
@@ -196,16 +204,66 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.logger.log(`${G} → conversation:get${X} {"conversationId":"${id}"}`);
       // Debug: покажем lastReadAt участников (важно для отладки read-receipts).
       const convoAny = conversation as any;
-      const participants: Array<{ userId: string; lastReadAt: string | null }> = Array.isArray(convoAny?.participants)
-        ? convoAny.participants.map((p: any) => ({ userId: p.userId, lastReadAt: p.lastReadAt ? new Date(p.lastReadAt).toISOString() : null }))
-        : [];
+      const participants: Array<{ userId: string; lastReadAt: string | null }> =
+        Array.isArray(convoAny?.participants)
+          ? convoAny.participants.map((p: any) => ({
+              userId: p.userId,
+              lastReadAt: p.lastReadAt
+                ? new Date(p.lastReadAt).toISOString()
+                : null,
+            }))
+          : [];
       if (participants.length) {
-        this.logger.log(`[read-debug] conversationId=${id} participantsLastReadAt=${JSON.stringify(participants)}`);
+        this.logger.log(
+          `[read-debug] conversationId=${id} participantsLastReadAt=${JSON.stringify(participants)}`,
+        );
       }
       return { conversation };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
       this.logger.log(`${R} → conversation:get (error)${X} {"error":"${msg}"}`);
+      return { error: msg };
+    }
+  }
+
+  @SubscribeMessage('conversation:archive')
+  async handleConversationArchive(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; archived?: boolean },
+  ): Promise<{ archivedAt: Date | null } | { error: string }> {
+    this.logger.log(
+      `${B} ← conversation:archive${X} ${JSON.stringify(payload ?? {})}`,
+    );
+    const userId = client.userId;
+    if (!userId) {
+      this.logger.log(
+        `${R} → conversation:archive (error)${X} {"error":"Unauthorized"}`,
+      );
+      return { error: 'Unauthorized' };
+    }
+
+    const conversationId = payload?.conversationId;
+    if (!conversationId || typeof conversationId !== 'string') {
+      return { error: 'conversationId is required' };
+    }
+
+    const archived = payload?.archived;
+    if (typeof archived !== 'boolean') {
+      return { error: 'archived is required' };
+    }
+
+    try {
+      const archivedAt = await this.conversations.setConversationArchived(
+        conversationId,
+        userId,
+        archived,
+      );
+      return { archivedAt };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(
+        `${R} → conversation:archive (error)${X} {"error":"${msg}"}`,
+      );
       return { error: msg };
     }
   }
@@ -586,7 +644,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return { error: 'lastReadSeq is required' };
     }
     try {
-      const updatedSeq = await this.conversations.markAsRead(id, userId, lastReadSeqNum);
+      const updatedSeq = await this.conversations.markAsRead(
+        id,
+        userId,
+        lastReadSeqNum,
+      );
       this.emitReadStatus(id, userId, updatedSeq);
       this.logger.log(
         `${G} → conversation:read${X} {"lastReadSeq":"${updatedSeq}"}`,

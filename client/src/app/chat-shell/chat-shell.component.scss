@@ -122,9 +122,18 @@
   font-size: 0.875rem;
 }
 
+.tg-archive-btn.tg-archive-btn-active {
+  font-weight: 700;
+  opacity: 1;
+}
+
 .tg-archive-btn ion-icon {
   margin-inline-end: 6px;
   vertical-align: middle;
+}
+
+.tg-archive-back-icon {
+  transform: rotate(90deg);
 }
 
 .tg-list-scroll {
