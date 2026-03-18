@@ -88,6 +88,10 @@ export class ChatShellComponent implements OnDestroy {
 
   private currentUserId: string | null = null;
   private joinedConversationIds = new Set<string>();
+  private refreshUnreadDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private baseDocumentTitle = '';
+  private readonly onVisibilityChange = () => this.syncBrowserTabIndicator();
 
   conversations = signal<ConversationListItem[]>([]);
 
@@ -120,6 +124,13 @@ export class ChatShellComponent implements OnDestroy {
       trashOutline,
       bookmarkOutline,
     });
+
+    // Title indicator for "new messages" in background tab.
+    if (typeof document !== 'undefined') {
+      this.baseDocumentTitle = document.title || '';
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
+
     this.refresh();
 
     // Чтобы корректно считать "не прочитано мной" для входящих сообщений.
@@ -135,6 +146,20 @@ export class ChatShellComponent implements OnDestroy {
     this.chatSocket.messageDeleted$
       .pipe(takeUntil(this.destroy$))
       .subscribe(({ conversationId, messageIds }) => this.onMessageDeleted({ conversationId, messageIds }));
+    this.chatSocket.readStatus$
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(({ conversationId, userId }) => {
+        // Когда текущий пользователь пометил сообщения прочитанными,
+        // обновляем unreadCount на вкладке списка.
+        if (!this.currentUserId) return;
+        if (userId !== this.currentUserId) return;
+        if (!conversationId) return;
+
+        if (this.refreshUnreadDebounceTimer) clearTimeout(this.refreshUnreadDebounceTimer);
+        this.refreshUnreadDebounceTimer = setTimeout(() => {
+          this.refresh();
+        }, 400);
+      });
 
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
@@ -145,22 +170,38 @@ export class ChatShellComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    if (this.refreshUnreadDebounceTimer) {
+      clearTimeout(this.refreshUnreadDebounceTimer);
+      this.refreshUnreadDebounceTimer = null;
+    }
     // Освобождаем комнаты, на которые подписывался chat-shell.
     for (const id of this.joinedConversationIds) this.chatSocket.leaveConversation(id);
     this.joinedConversationIds.clear();
+
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+      if (this.baseDocumentTitle) document.title = this.baseDocumentTitle;
+    }
+  }
+
+  private getTotalUnreadCount(list = this.conversations()): number {
+    return list.reduce((acc, c) => (c.type === 'self' ? acc : acc + (c.unreadCount || 0)), 0);
+  }
+
+  private syncBrowserTabIndicator(): void {
+    const totalUnread = this.getTotalUnreadCount();
+    if (!this.baseDocumentTitle) return;
+    if (totalUnread <= 0) {
+      document.title = this.baseDocumentTitle;
+      return;
+    }
+
+    document.title = `(${totalUnread}) ${this.baseDocumentTitle}`;
   }
 
   private updateConversationId() {
     const id = this.route.snapshot.firstChild?.paramMap.get('conversationId') ?? null;
     this.conversationId.set(id);
-    if (id) {
-      this.conversations.update((list) =>
-        list.map((c) => {
-          if (c.id !== id) return c;
-          return c.unreadCount === 0 ? c : { ...c, unreadCount: 0 };
-        }),
-      );
-    }
   }
 
   refresh(ev?: CustomEvent) {
@@ -169,15 +210,7 @@ export class ChatShellComponent implements OnDestroy {
       next: (rows) => {
         const list = rows ?? [];
         this.conversations.set(list);
-        const id = this.conversationId();
-        if (id) {
-          this.conversations.update((list) =>
-            list.map((c) => {
-              if (c.id !== id) return c;
-              return c.unreadCount === 0 ? c : { ...c, unreadCount: 0 };
-            }),
-          );
-        }
+        this.syncBrowserTabIndicator();
         this.syncJoinedConversationRooms(list);
       },
       error: () => {
@@ -259,8 +292,21 @@ export class ChatShellComponent implements OnDestroy {
         };
       });
 
-      return this.sortConversations(next);
+      const sorted = this.sortConversations(next);
+      // Update tab title when messages arrive in a background/hidden tab.
+      this.syncBrowserTabIndicatorWithList(sorted);
+      return sorted;
     });
+  }
+
+  private syncBrowserTabIndicatorWithList(list: ConversationListItem[]): void {
+    const totalUnread = this.getTotalUnreadCount(list);
+    if (!this.baseDocumentTitle) return;
+    if (totalUnread <= 0) {
+      document.title = this.baseDocumentTitle;
+      return;
+    }
+    document.title = `(${totalUnread}) ${this.baseDocumentTitle}`;
   }
 
   private onMessageUpdated(payload: { conversationId: string; message: IncomingChatMessage }): void {
