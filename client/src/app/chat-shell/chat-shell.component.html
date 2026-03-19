@@ -59,7 +59,18 @@
                 <span class="tg-chat-name">{{ c.title }}</span>
                 <ion-note class="tg-chat-time">{{ formatTime(c.lastMessage?.createdAt ?? c.updatedAt) }}</ion-note>
               </div>
-              <ion-note class="tg-chat-preview">{{ c.lastMessage?.content ?? 'Нет сообщений' }}</ion-note>
+              <ion-note class="tg-chat-preview">
+                <span class="tg-chat-preview-inner">
+                  @if (listPreviewIcon(c.lastMessage)) {
+                    <ion-icon
+                      class="tg-chat-preview-icon"
+                      [name]="listPreviewIcon(c.lastMessage)!"
+                      aria-hidden="true"
+                    ></ion-icon>
+                  }
+                  <span class="tg-chat-preview-text">{{ listPreviewText(c.lastMessage) }}</span>
+                </span>
+              </ion-note>
             </ion-label>
             @if (c.type !== 'self' && c.unreadCount > 0 && c.id !== conversationId()) {
               <ion-badge class="tg-unread-badge" color="medium">{{ formatUnreadCount(c.unreadCount) }}</ion-badge>

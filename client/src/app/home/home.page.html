@@ -30,7 +30,16 @@
           <strong>{{ c.title }}</strong>
           <ion-note>{{ c.lastMessage?.createdAt ? (c.lastMessage!.createdAt | date:'shortTime') : '' }}</ion-note>
         </div>
-        <ion-note>{{ c.lastMessage?.content ?? '' }}</ion-note>
+        <ion-note class="home-chat-preview">
+          @if (listPreviewIcon(c.lastMessage)) {
+            <ion-icon
+              class="home-chat-preview-icon"
+              [name]="listPreviewIcon(c.lastMessage)!"
+              aria-hidden="true"
+            ></ion-icon>
+          }
+          {{ listPreviewText(c.lastMessage) }}
+        </ion-note>
       </ion-label>
     </ion-item>
     }

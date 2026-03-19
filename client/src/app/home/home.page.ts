@@ -19,9 +19,19 @@ import {
 import { HeaderUserMenuComponent } from '../shared/header-user-menu/header-user-menu.component';
 import { Router, RouterLink } from '@angular/router';
 import { addIcons } from 'ionicons';
-import { peopleOutline, chatbubblesOutline, personCircleOutline, refreshOutline } from 'ionicons/icons';
+import {
+  attachOutline,
+  chatbubblesOutline,
+  imageOutline,
+  micOutline,
+  peopleOutline,
+  personCircleOutline,
+  refreshOutline,
+  videocamOutline,
+} from 'ionicons/icons';
 import { ChatSocketService } from '../services/chat-socket.service';
 import type { ConversationListItem } from '../services/chat-api.service';
+import { conversationListPreviewIcon, conversationListPreviewText } from '../shared/conversation-preview';
 
 @Component({
   selector: 'app-home',
@@ -55,7 +65,16 @@ export class HomePage {
   conversations = signal<ConversationListItem[]>([]);
 
   constructor() {
-    addIcons({ peopleOutline, chatbubblesOutline, personCircleOutline, refreshOutline });
+    addIcons({
+      attachOutline,
+      chatbubblesOutline,
+      imageOutline,
+      micOutline,
+      peopleOutline,
+      personCircleOutline,
+      refreshOutline,
+      videocamOutline,
+    });
     this.refresh();
   }
 
@@ -73,5 +92,13 @@ export class HomePage {
 
   openChat(id: string) {
     this.router.navigate(['/chat/tabs/chats', id]);
+  }
+
+  listPreviewText(last: ConversationListItem['lastMessage']) {
+    return conversationListPreviewText(last, '');
+  }
+
+  listPreviewIcon(last: ConversationListItem['lastMessage']): string | null {
+    return conversationListPreviewIcon(last);
   }
 }

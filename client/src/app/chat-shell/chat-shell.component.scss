@@ -242,6 +242,24 @@
 .tg-chat-preview {
   font-size: 0.875rem;
   color: var(--tg-text-secondary);
+}
+
+.tg-chat-preview-inner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tg-chat-preview-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: var(--tg-text-secondary);
+}
+
+.tg-chat-preview-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

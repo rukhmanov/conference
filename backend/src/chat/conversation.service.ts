@@ -413,6 +413,9 @@ export class ConversationService implements OnModuleInit {
                   content: m.content,
                   createdAt: m.createdAt,
                   senderId: m.senderId,
+                  ...(m.attachments?.length
+                    ? { attachments: m.attachments }
+                    : {}),
                 }
               : null,
             unreadCount: 0,
@@ -447,6 +450,9 @@ export class ConversationService implements OnModuleInit {
                   content: m.content,
                   createdAt: m.createdAt,
                   senderId: m.senderId,
+                  ...(m.attachments?.length
+                    ? { attachments: m.attachments }
+                    : {}),
                 }
               : null,
             // Важно: сортируем список диалогов по времени последнего сообщения.
@@ -474,6 +480,7 @@ export class ConversationService implements OnModuleInit {
                 content: m.content,
                 createdAt: m.createdAt,
                 senderId: m.senderId,
+                ...(m.attachments?.length ? { attachments: m.attachments } : {}),
               }
             : null,
           // Важно: сортируем список диалогов по времени последнего сообщения.

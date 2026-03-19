@@ -31,19 +31,29 @@ import {
 import { PopoverController, ToastController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
+  attachOutline,
   archiveOutline,
-  personCircleOutline,
-  peopleOutline,
-  refreshOutline,
-  volumeMuteOutline,
-  trashOutline,
   bookmarkOutline,
   chevronDownOutline,
+  imageOutline,
+  micOutline,
+  peopleOutline,
+  personCircleOutline,
+  refreshOutline,
+  trashOutline,
+  videocamOutline,
+  volumeMuteOutline,
 } from 'ionicons/icons';
-import { ChatSocketService } from '../services/chat-socket.service';
+import {
+  ChatSocketService,
+  type IncomingChatMessage,
+} from '../services/chat-socket.service';
 import { ChatApiService, type ConversationListItem, type ApiUser } from '../services/chat-api.service';
 import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat-context-menu/chat-context-menu.component';
-import type { IncomingChatMessage } from '../services/chat-socket.service';
+import {
+  conversationListPreviewIcon,
+  conversationListPreviewText,
+} from '../shared/conversation-preview';
 
 @Component({
   selector: 'app-chat-shell',
@@ -119,6 +129,7 @@ export class ChatShellComponent implements OnDestroy {
 
   constructor() {
     addIcons({
+      attachOutline,
       peopleOutline,
       archiveOutline,
       personCircleOutline,
@@ -127,6 +138,9 @@ export class ChatShellComponent implements OnDestroy {
       trashOutline,
       bookmarkOutline,
       chevronDownOutline,
+      imageOutline,
+      micOutline,
+      videocamOutline,
     });
 
     // Title indicator for "new messages" in background tab.
@@ -296,6 +310,7 @@ export class ChatShellComponent implements OnDestroy {
             content: msg.content,
             createdAt: msg.createdAt,
             senderId: msg.senderId,
+            ...(msg.attachments?.length ? { attachments: msg.attachments } : {}),
           },
           updatedAt: msg.createdAt,
           unreadCount: nextUnreadCount,
@@ -336,6 +351,7 @@ export class ChatShellComponent implements OnDestroy {
                 content: message.content,
                 createdAt: message.createdAt,
                 senderId: message.senderId,
+                ...(message.attachments?.length ? { attachments: message.attachments } : {}),
               },
             }
           : c,
@@ -360,6 +376,14 @@ export class ChatShellComponent implements OnDestroy {
 
   onSearch(ev: Event) {
     this.searchQuery.set((ev as CustomEvent).detail?.value ?? '');
+  }
+
+  listPreviewText(last: ConversationListItem['lastMessage']) {
+    return conversationListPreviewText(last, 'Нет сообщений');
+  }
+
+  listPreviewIcon(last: ConversationListItem['lastMessage']): string | null {
+    return conversationListPreviewIcon(last);
   }
 
   formatTime(createdAt: string | undefined) {

@@ -30,7 +30,13 @@ export interface ConversationListItem {
   myArchivedAt: string | null;
   /** Количество непрочитанных сообщений именно для текущего пользователя. */
   unreadCount: number;
-  lastMessage?: { id: string; content: string; createdAt: string; senderId: string } | null;
+  lastMessage?: {
+    id: string;
+    content: string;
+    createdAt: string;
+    senderId: string;
+    attachments?: { type: 'image' | 'video' | 'voice'; key: string; url?: string; durationMs?: number }[];
+  } | null;
   updatedAt: string;
 }
 

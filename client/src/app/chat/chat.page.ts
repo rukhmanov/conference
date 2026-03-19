@@ -56,6 +56,7 @@ import { environment } from '../../environments/environment';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { EmojiPopoverComponent } from './emoji/emoji-popover.component';
+import { conversationListPreviewText } from '../shared/conversation-preview';
 
 const SWIPE_REPLY_THRESHOLD = 55;
 const SWIPE_HORIZONTAL_MIN = 18;
@@ -1099,16 +1100,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   /** Текст для превью ответа: контент сообщения или подпись для медиа/голосового. */
   getReplyPreviewContent(rep: ChatMessage | null): string {
-    if (!rep) return 'Сообщение';
-    if (rep.content != null && String(rep.content).trim()) return rep.content.trim();
-    const atts = rep.attachments;
-    if (atts?.length) {
-      if (atts.some((a) => a.type === 'voice')) return 'Голосовое сообщение';
-      if (atts.some((a) => a.type === 'image')) return 'Фото';
-      if (atts.some((a) => a.type === 'video')) return 'Видео';
-      return 'Медиа';
-    }
-    return 'Сообщение';
+    return conversationListPreviewText(rep, 'Сообщение');
   }
 
   private focusInput(): void {

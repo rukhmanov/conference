@@ -1,5 +1,16 @@
 /* Ionic components handle layout; keep styles minimal */
 
+.home-chat-preview {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.home-chat-preview-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+}
+
 .toolbar-logo-large {
   height: 40px;
   width: auto;
