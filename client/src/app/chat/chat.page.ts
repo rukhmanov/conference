@@ -35,6 +35,7 @@ import {
   checkmarkDoneOutline,
   personCircleOutline,
   peopleOutline,
+  bookmarkOutline,
   closeCircle,
   imageOutline,
   personAddOutline,
@@ -205,6 +206,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   groupName = signal<string | null>(null);
   /** ID группы (только для group). Для навигации на страницу группы. */
   groupId = signal<string | null>(null);
+  /** Аватар группы (как в списке чатов слева). */
+  groupAvatarUrl = signal<string | null>(null);
   /** Для группового чата — участники (senderId → профиль). */
   conversationType = signal<'direct' | 'group' | 'self'>('direct');
   participantsMap = signal<Map<string, ChatParticipantInfo>>(new Map());
@@ -371,6 +374,22 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return 'не в сети';
   });
 
+  /** URL аватара в шапке (как в боковом списке: direct → собеседник, group → группа). */
+  headerAvatarUrl = computed((): string | null => {
+    const type = this.conversationType();
+    if (type === 'self') return null;
+    if (type === 'group') return this.groupAvatarUrl();
+    const partnerId = this.chatPartnerId();
+    return partnerId ? this.participantsMap().get(partnerId)?.avatarUrl ?? null : null;
+  });
+
+  /** Зелёная точка «в сети» у аватара (только личный чат, по сокету). */
+  headerPeerOnline = computed(() => {
+    if (this.conversationType() !== 'direct') return false;
+    const partnerId = this.chatPartnerId();
+    return partnerId ? this.chatSocket.onlineUserIds().has(partnerId) : false;
+  });
+
   constructor() {
     addIcons({
       sendOutline,
@@ -384,6 +403,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       checkmarkDoneOutline,
       personCircleOutline,
       peopleOutline,
+      bookmarkOutline,
       closeCircle,
       imageOutline,
       personAddOutline,
@@ -833,9 +853,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         if (c?.type === 'group') {
           this.groupName.set(c?.group?.name ?? null);
           this.groupId.set(c?.group?.id ?? null);
+          this.groupAvatarUrl.set(c?.group?.avatarUrl ?? null);
         } else {
           this.groupName.set(null);
           this.groupId.set(null);
+          this.groupAvatarUrl.set(null);
         }
         const map = new Map<string, ChatParticipantInfo>();
         const readAtMap = new Map<string, number | null>();

@@ -6,11 +6,29 @@
       </ion-button>
     </ion-buttons>
     @if (!searchOpen()) {
-      <div class="tg-chat-title-block">
-        <h1 class="tg-chat-title">{{ title() }}</h1>
-        @if (directChatSubtitle(); as sub) {
-        <p class="tg-chat-subtitle">{{ sub }}</p>
-        }
+      <div class="tg-chat-header-main">
+        <div class="tg-avatar-wrap tg-header-avatar-wrap">
+          <ion-avatar class="tg-avatar tg-header-avatar" aria-hidden="true">
+            @if (conversationType() === 'self') {
+            <ion-icon name="bookmark-outline"></ion-icon>
+            } @else if (conversationType() === 'group' && !headerAvatarUrl()) {
+            <ion-icon name="people-outline"></ion-icon>
+            } @else if (headerAvatarUrl(); as av) {
+            <img [src]="av" [alt]="title()" referrerpolicy="no-referrer" />
+            } @else {
+            <ion-icon name="person-circle-outline"></ion-icon>
+            }
+          </ion-avatar>
+          @if (headerPeerOnline()) {
+          <span class="tg-online-dot" aria-label="В сети"></span>
+          }
+        </div>
+        <div class="tg-chat-title-block">
+          <h1 class="tg-chat-title">{{ title() }}</h1>
+          @if (directChatSubtitle(); as sub) {
+          <p class="tg-chat-subtitle">{{ sub }}</p>
+          }
+        </div>
       </div>
     } @else {
       <div class="tg-search-in-header">
