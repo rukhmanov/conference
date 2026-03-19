@@ -12,6 +12,7 @@ import type { Socket } from 'socket.io';
 import type { JwtPayload } from '../auth/jwt-auth.guard';
 import { MessageService } from './message.service';
 import { ConversationService } from './conversation.service';
+import { UserService } from './user.service';
 
 export interface ChatMessageAttachment {
   type: 'image' | 'video' | 'voice';
@@ -57,10 +58,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly logger = new Logger(ChatGateway.name);
 
+  /** Сколько активных сокетов на пользователя (несколько вкладок). */
+  private readonly onlineSocketCountByUserId = new Map<string, number>();
+
   constructor(
     private readonly jwtService: JwtService,
     private readonly messages: MessageService,
     private readonly conversations: ConversationService,
+    private readonly users: UserService,
   ) {
     // Отключаем шумные лог-строки (typing/messages/list/get/send и т.п.).
     // Оставляем warn/error как есть.
@@ -69,7 +74,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.logger.verbose = () => {};
   }
 
-  handleConnection(client: AuthenticatedSocket): void {
+  async handleConnection(client: AuthenticatedSocket): Promise<void> {
     const token =
       client.handshake.auth?.token ??
       client.handshake.headers?.authorization?.replace(/^Bearer\s+/i, '') ??
@@ -87,11 +92,50 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.userId = payload.sub;
     } catch {
       client.disconnect();
+      return;
     }
+
+    const userId = client.userId;
+    const snapshotUserIds = [...this.onlineSocketCountByUserId.keys()].filter(
+      (id) => id !== userId,
+    );
+    client.emit('presence:snapshot', { userIds: snapshotUserIds });
+    await client.join('presence');
+    this.markUserOnline(client);
   }
 
   handleDisconnect(client: AuthenticatedSocket): void {
-    // при выходе комнаты не храним — клиент сам leave
+    this.markUserOffline(client.userId);
+  }
+
+  /** Первое подключение пользователя → уведомляем остальных в `presence`. */
+  private markUserOnline(client: AuthenticatedSocket): void {
+    const userId = client.userId;
+    if (!userId) return;
+    const next = (this.onlineSocketCountByUserId.get(userId) ?? 0) + 1;
+    this.onlineSocketCountByUserId.set(userId, next);
+    if (next === 1) {
+      client.broadcast.to('presence').emit('user:online', { userId });
+    }
+  }
+
+  /** Последнее отключение → БД lastSeenAt + событие offline в `presence`. */
+  private markUserOffline(userId: string | undefined): void {
+    if (!userId) return;
+    const prev = this.onlineSocketCountByUserId.get(userId) ?? 0;
+    if (prev <= 1) {
+      this.onlineSocketCountByUserId.delete(userId);
+      void this.users
+        .recordLastSeenAt(userId)
+        .then((lastSeenAt) => {
+          this.server.to('presence').emit('user:offline', { userId, lastSeenAt });
+        })
+        .catch(() => {
+          this.server.to('presence').emit('user:offline', { userId });
+        });
+      return;
+    }
+    this.onlineSocketCountByUserId.set(userId, prev - 1);
   }
 
   /**

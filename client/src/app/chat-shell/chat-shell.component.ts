@@ -127,6 +127,12 @@ export class ChatShellComponent implements OnDestroy {
     return list.filter((c) => c.title.toLowerCase().includes(q));
   });
 
+  /** Онлайн по сокету (личные чаты): собеседник с активным подключением к чату. */
+  isDirectPeerOnline(c: ConversationListItem): boolean {
+    if (c.type !== 'direct' || !c.otherUserId) return false;
+    return this.chatSocket.onlineUserIds().has(c.otherUserId);
+  }
+
   constructor() {
     addIcons({
       attachOutline,

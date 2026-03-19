@@ -285,6 +285,9 @@ export class ConversationService implements OnModuleInit {
                 displayName: u.displayName,
                 avatarUrl: u.avatarUrl,
                 username: u.username ?? null,
+                lastSeenAt: u.lastSeenAt
+                  ? new Date(u.lastSeenAt as string | Date).toISOString()
+                  : null,
               }
             : null;
         })(),

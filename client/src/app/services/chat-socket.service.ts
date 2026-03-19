@@ -1,4 +1,4 @@
-import { Injectable, OnDestroy } from '@angular/core';
+import { Injectable, OnDestroy, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
 import { Observable, Subject } from 'rxjs';
@@ -90,6 +90,19 @@ export class ChatSocketService implements OnDestroy {
   private messageUpdatedSubject = new Subject<{ conversationId: string; message: IncomingChatMessage }>();
   readonly messageUpdated$ = this.messageUpdatedSubject.asObservable();
 
+  /** userId пользователей с хотя бы одним активным сокетом (вкладка открыта и чат подключён). */
+  private onlineUserIdsState = signal<ReadonlySet<string>>(new Set());
+  readonly onlineUserIds = this.onlineUserIdsState.asReadonly();
+
+  /** ISO lastSeenAt с сервера (обновляется по `user:offline`). */
+  private lastSeenAtByUserIdState = signal<ReadonlyMap<string, string>>(new Map());
+  readonly lastSeenAtByUserId = this.lastSeenAtByUserIdState.asReadonly();
+
+  /** Последний известный lastSeenAt для пользователя (событие offline или дольше — из загрузки диалога). */
+  lastSeenAtForUser(userId: string): string | null {
+    return this.lastSeenAtByUserIdState().get(userId) ?? null;
+  }
+
   ngOnDestroy(): void {
     this.disconnect();
   }
@@ -138,6 +151,36 @@ export class ChatSocketService implements OnDestroy {
     this.socket.on('message:updated', (payload: { conversationId: string; message: IncomingChatMessage }) => {
       logReceived('message:updated', payload);
       this.messageUpdatedSubject.next(payload);
+    });
+    this.socket.on('presence:snapshot', (payload: { userIds?: string[] }) => {
+      logReceived('presence:snapshot', payload);
+      const ids = (payload?.userIds ?? []).filter((x): x is string => typeof x === 'string' && !!x);
+      this.onlineUserIdsState.set(new Set(ids));
+    });
+    this.socket.on('user:online', (payload: { userId?: string }) => {
+      logReceived('user:online', payload);
+      const userId = payload?.userId;
+      if (typeof userId !== 'string' || !userId) return;
+      const next = new Set(this.onlineUserIdsState());
+      next.add(userId);
+      this.onlineUserIdsState.set(next);
+      const nextSeen = new Map(this.lastSeenAtByUserIdState());
+      nextSeen.delete(userId);
+      this.lastSeenAtByUserIdState.set(nextSeen);
+    });
+    this.socket.on('user:offline', (payload: { userId?: string; lastSeenAt?: string }) => {
+      logReceived('user:offline', payload);
+      const userId = payload?.userId;
+      if (typeof userId !== 'string' || !userId) return;
+      const next = new Set(this.onlineUserIdsState());
+      next.delete(userId);
+      this.onlineUserIdsState.set(next);
+      const lastSeenAt = payload?.lastSeenAt;
+      if (typeof lastSeenAt === 'string' && lastSeenAt) {
+        const nextSeen = new Map(this.lastSeenAtByUserIdState());
+        nextSeen.set(userId, lastSeenAt);
+        this.lastSeenAtByUserIdState.set(nextSeen);
+      }
     });
   }
 
@@ -402,6 +445,8 @@ export class ChatSocketService implements OnDestroy {
     this.connecting = false;
     this.currentConversationId = null;
     this.joinedConversationCounts.clear();
+    this.onlineUserIdsState.set(new Set());
+    this.lastSeenAtByUserIdState.set(new Map());
   }
 
   get isConnected(): boolean {

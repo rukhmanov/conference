@@ -24,7 +24,7 @@
   display: flex;
   align-items: center;
   min-height: 56px;
-  padding: 0 8px 0 0;
+  padding: 6px 8px 6px 0;
   margin: 8px 8px 0;
   border-bottom: 1px solid var(--tg-divider);
   background: var(--tg-list-bg);
@@ -32,7 +32,9 @@
   position: relative;
   z-index: 10;
   border-radius: 22px;
-  overflow: hidden;
+  /* только по горизонтали — иначе вторая строка (последний онлайн) обрезается */
+  overflow-x: hidden;
+  overflow-y: visible;
 }
 
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
@@ -61,16 +63,37 @@
   }
 }
 
-.tg-chat-title {
+.tg-chat-title-block {
   flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+
+.tg-chat-title {
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
+  line-height: 1.25;
   color: var(--tg-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 8px;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.tg-chat-subtitle {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--tg-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tg-search-in-header {

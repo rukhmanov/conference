@@ -61,6 +61,37 @@ import { conversationListPreviewText } from '../shared/conversation-preview';
 const SWIPE_REPLY_THRESHOLD = 55;
 const SWIPE_HORIZONTAL_MIN = 18;
 
+function formatChatLastSeen(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const diffMs = now.getTime() - d.getTime();
+  if (diffMs < 45_000) return 'только что';
+  if (diffMs < 3600_000) {
+    const m = Math.max(1, Math.floor(diffMs / 60_000));
+    return `${m} мин. назад`;
+  }
+  if (diffMs < 24 * 3600_000) {
+    const h = Math.max(1, Math.floor(diffMs / 3600_000));
+    return `${h} ч. назад`;
+  }
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfD = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  if (startOfD.getTime() === startOfToday.getTime()) {
+    return `сегодня в ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+  const yesterday = new Date(startOfToday);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (startOfD.getTime() === yesterday.getTime()) {
+    return `вчера в ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+  }
+  return d.toLocaleString('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export interface ReplyToSnapshot {
   id: string;
   content: string;
@@ -85,6 +116,15 @@ export interface MessageReader {
   username?: string | null;
   avatarUrl?: string | null;
 }
+
+/** Участник чата в `participantsMap`. */
+export type ChatParticipantInfo = {
+  displayName: string;
+  username?: string | null;
+  avatarUrl?: string | null;
+  /** ISO из API (`conversation:get`), если пользователь уже бывал офлайн. */
+  lastSeenAt?: string | null;
+};
 
 @Component({
   selector: 'app-chat',
@@ -165,9 +205,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   groupName = signal<string | null>(null);
   /** ID группы (только для group). Для навигации на страницу группы. */
   groupId = signal<string | null>(null);
-  /** Для группового чата — участники (senderId → displayName, username, avatarUrl). */
+  /** Для группового чата — участники (senderId → профиль). */
   conversationType = signal<'direct' | 'group' | 'self'>('direct');
-  participantsMap = signal<Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>>(new Map());
+  participantsMap = signal<Map<string, ChatParticipantInfo>>(new Map());
   /** userId → lastReadSeq (cursor), для определения прочитанности сообщений */
   participantsWithReadAt = signal<Map<string, number | null>>(new Map());
   loading = signal(false);
@@ -310,6 +350,25 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const map = this.participantsMap();
     const other = [...map.entries()].find(([userId]) => userId !== cur);
     return other?.[1]?.displayName ?? 'Чат';
+  });
+
+  /**
+   * Подзаголовок шапки только для личного чата: «в сети», «был(а) в сети …» или «не в сети».
+   * Для group/self не используется.
+   */
+  directChatSubtitle = computed(() => {
+    if (this.conversationType() !== 'direct') return null;
+    if (!this.currentUserId()) return null;
+    const partnerId = this.chatPartnerId();
+    if (!partnerId) return null;
+    if (this.chatSocket.onlineUserIds().has(partnerId)) return 'в сети';
+    const iso =
+      this.chatSocket.lastSeenAtForUser(partnerId) ?? this.participantsMap().get(partnerId)?.lastSeenAt ?? null;
+    if (iso) {
+      const formatted = formatChatLastSeen(iso);
+      if (formatted) return `был(а) в сети ${formatted}`;
+    }
+    return 'не в сети';
   });
 
   constructor() {
@@ -778,7 +837,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.groupName.set(null);
           this.groupId.set(null);
         }
-        const map = new Map<string, { displayName: string; username?: string | null; avatarUrl?: string | null }>();
+        const map = new Map<string, ChatParticipantInfo>();
         const readAtMap = new Map<string, number | null>();
         for (const p of c?.participants ?? []) {
           const u = p?.user;
@@ -786,10 +845,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
             const lr = p?.lastReadSeq as unknown;
             readAtMap.set(p.userId, lr != null ? Number(lr) : null);
             if (u) {
+              const ls = (u as { lastSeenAt?: string | null }).lastSeenAt;
               map.set(p.userId, {
                 displayName: u.displayName ?? p.userId,
                 username: u.username ?? null,
                 avatarUrl: u.avatarUrl ?? null,
+                lastSeenAt: typeof ls === 'string' ? ls : null,
               });
             }
           }

@@ -6,7 +6,12 @@
       </ion-button>
     </ion-buttons>
     @if (!searchOpen()) {
-      <h1 class="tg-chat-title">{{ title() }}</h1>
+      <div class="tg-chat-title-block">
+        <h1 class="tg-chat-title">{{ title() }}</h1>
+        @if (directChatSubtitle(); as sub) {
+        <p class="tg-chat-subtitle">{{ sub }}</p>
+        }
+      </div>
     } @else {
       <div class="tg-search-in-header">
         <input

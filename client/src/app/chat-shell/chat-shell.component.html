@@ -42,18 +42,22 @@
             detail="false"
             class="tg-chat-item"
           >
-            <ion-avatar slot="start" class="tg-avatar">
-              @if (c.type === 'self') {
-              <ion-icon name="bookmark-outline"></ion-icon>
-              } @else if (c.type === 'group' && !c.avatarUrl) {
-              <ion-icon name="people-outline"></ion-icon>
-              } @else if (c.avatarUrl) {
-              <img [src]="c.avatarUrl" [alt]="c.title" referrerpolicy="no-referrer" />
-              } @else {
-              <ion-icon name="person-circle-outline"></ion-icon>
+            <div class="tg-avatar-wrap" slot="start">
+              <ion-avatar class="tg-avatar">
+                @if (c.type === 'self') {
+                <ion-icon name="bookmark-outline"></ion-icon>
+                } @else if (c.type === 'group' && !c.avatarUrl) {
+                <ion-icon name="people-outline"></ion-icon>
+                } @else if (c.avatarUrl) {
+                <img [src]="c.avatarUrl" [alt]="c.title" referrerpolicy="no-referrer" />
+                } @else {
+                <ion-icon name="person-circle-outline"></ion-icon>
+                }
+              </ion-avatar>
+              @if (isDirectPeerOnline(c)) {
+              <span class="tg-online-dot" aria-label="В сети"></span>
               }
-
-            </ion-avatar>
+            </div>
             <ion-label class="tg-chat-label">
               <div class="tg-chat-row">
                 <span class="tg-chat-name">{{ c.title }}</span>

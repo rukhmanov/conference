@@ -34,4 +34,8 @@ export class User {
 
   @UpdateDateColumn({ type: 'timestamp' })
   updatedAt: Date;
+
+  /** Время ухода из сети (когда закрыты все сокеты чата); обновляется на disconnect. */
+  @Column({ type: 'timestamp', nullable: true })
+  lastSeenAt: Date | null;
 }

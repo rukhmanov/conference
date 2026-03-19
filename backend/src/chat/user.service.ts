@@ -40,6 +40,16 @@ export class UserService {
     return this.userRepo.findOne({ where: { id } });
   }
 
+  /**
+   * Зафиксировать «был в сети» при полном отключении от чата (нет активных сокетов).
+   * Возвращает ISO-время записи.
+   */
+  async recordLastSeenAt(userId: string): Promise<string> {
+    const at = new Date();
+    await this.userRepo.update({ id: userId }, { lastSeenAt: at });
+    return at.toISOString();
+  }
+
   async findByUsername(username: string): Promise<User | null> {
     const normalized = username.trim().toLowerCase();
     if (!normalized) return null;
