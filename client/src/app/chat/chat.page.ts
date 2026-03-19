@@ -50,6 +50,7 @@ import {
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatSocketService, type SearchResult } from '../services/chat-socket.service';
+import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
 import { MediaService } from '../services/media.service';
 import type { ChatMessageAttachment } from '../services/chat-socket.service';
 import { VoiceRecorderService } from '../services/voice-recorder.service';
@@ -59,40 +60,10 @@ import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { EmojiPopoverComponent } from './emoji/emoji-popover.component';
 import { conversationListPreviewText } from '../shared/conversation-preview';
+import { formatChatLastSeen } from '../shared/format-last-seen';
 
 const SWIPE_REPLY_THRESHOLD = 55;
 const SWIPE_HORIZONTAL_MIN = 18;
-
-function formatChatLastSeen(iso: string, now = new Date()): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const diffMs = now.getTime() - d.getTime();
-  if (diffMs < 45_000) return 'только что';
-  if (diffMs < 3600_000) {
-    const m = Math.max(1, Math.floor(diffMs / 60_000));
-    return `${m} мин. назад`;
-  }
-  if (diffMs < 24 * 3600_000) {
-    const h = Math.max(1, Math.floor(diffMs / 3600_000));
-    return `${h} ч. назад`;
-  }
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const startOfD = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  if (startOfD.getTime() === startOfToday.getTime()) {
-    return `сегодня в ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
-  }
-  const yesterday = new Date(startOfToday);
-  yesterday.setDate(yesterday.getDate() - 1);
-  if (startOfD.getTime() === yesterday.getTime()) {
-    return `вчера в ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
-  }
-  return d.toLocaleString('ru-RU', {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
 
 export interface ReplyToSnapshot {
   id: string;
@@ -178,6 +149,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private toastCtrl = inject(ToastController);
   private modalCtrl = inject(ModalController);
   private chatSocket = inject(ChatSocketService);
+  private profileReturn = inject(ProfileReturnConversationService);
   private mediaService = inject(MediaService);
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
@@ -314,6 +286,13 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const map = this.participantsMap();
     const other = [...map.keys()].find((uid) => uid !== cur);
     return other ?? null;
+  });
+
+  /** Никнейм собеседника в личном чате — для экрана «Информация». */
+  directPartnerUsername = computed(() => {
+    const id = this.chatPartnerId();
+    if (!id) return null;
+    return this.participantsMap().get(id)?.username ?? null;
   });
 
   /** ID друзей (для отображения «Удалить из друзей» вместо «Добавить»). */
@@ -1936,6 +1915,54 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   back() {
     this.router.navigate(['/chat/tabs/chats']);
+  }
+
+  private async toastProfileNeedsUsername(): Promise<void> {
+    const t = await this.toastCtrl.create({
+      message: 'У пользователя не указан никнейм — профиль недоступен',
+      duration: 2200,
+      color: 'medium',
+    });
+    await t.present();
+  }
+
+  /** Экран «Информация» по никнейму (в правой колонке shell, список чатов слева). */
+  openUserProfileByUsername(username: string): void {
+    if (this.selectionMode()) return;
+    const u = username.trim();
+    if (!u) return;
+    const conv =
+      this.route.snapshot.paramMap.get('conversationId')?.trim() || this.conversationId().trim() || null;
+    this.profileReturn.stash(conv);
+    const parent = this.route.parent;
+    if (parent) {
+      void this.router.navigate(['user', u], { relativeTo: parent });
+    } else {
+      void this.router.navigate(['/chat/tabs/chats/user', u]);
+    }
+  }
+
+  /** Клик по участнику группы (и др.): открыть профиль, если известен @username. */
+  openUserProfileFromSender(senderId: string, ev?: Event): void {
+    ev?.stopPropagation();
+    if (this.selectionMode()) return;
+    if (senderId === this.currentUserId()) return;
+    const username = this.participantsMap().get(senderId)?.username ?? null;
+    if (!username) {
+      void this.toastProfileNeedsUsername();
+      return;
+    }
+    this.openUserProfileByUsername(username);
+  }
+
+  openUserProfileFromReader(r: MessageReader): void {
+    if (this.selectionMode()) return;
+    if (r.username) {
+      this.closeReadersModal();
+      this.openUserProfileByUsername(r.username);
+    } else {
+      void this.toastProfileNeedsUsername();
+    }
   }
 
   openGroupInfo(groupId: string) {

@@ -1,10 +1,10 @@
-import { Component, inject } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { CommonModule } from '@angular/common';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonHeader,
   IonToolbar,
   IonButtons,
-  IonBackButton,
   IonTitle,
   IonContent,
   IonAvatar,
@@ -14,21 +14,37 @@ import {
   IonPopover,
   IonItem,
   IonLabel,
+  IonSegment,
+  IonSegmentButton,
+  IonList,
   ToastController,
+  AlertController,
 } from '@ionic/angular/standalone';
-import { CommonModule } from '@angular/common';
 import { addIcons } from 'ionicons';
-import { ellipsisHorizontalOutline, personAddOutline } from 'ionicons/icons';
-import { ChatApiService } from '../services/chat-api.service';
+import {
+  chatbubbleOutline,
+  callOutline,
+  ellipsisHorizontalOutline,
+  copyOutline,
+  personAddOutline,
+  personCircleOutline,
+  chevronBackOutline,
+} from 'ionicons/icons';
+import { switchMap } from 'rxjs/operators';
+import { of } from 'rxjs';
+import { ChatApiService, type PublicUserProfile } from '../services/chat-api.service';
+import { ChatSocketService } from '../services/chat-socket.service';
+import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
+import { formatChatLastSeen } from '../shared/format-last-seen';
 
 @Component({
   selector: 'app-user-profile',
   standalone: true,
   imports: [
+    CommonModule,
     IonHeader,
     IonToolbar,
     IonButtons,
-    IonBackButton,
     IonTitle,
     IonContent,
     IonAvatar,
@@ -38,106 +54,228 @@ import { ChatApiService } from '../services/chat-api.service';
     IonPopover,
     IonItem,
     IonLabel,
-    CommonModule,
+    IonSegment,
+    IonSegmentButton,
+    IonList,
   ],
-  template: `
-    <ion-header>
-      <ion-toolbar>
-        <ion-buttons slot="start">
-          <ion-back-button defaultHref="/tabs/chats" text="Назад"></ion-back-button>
-        </ion-buttons>
-        <ion-title>Профиль</ion-title>
-        <ion-buttons slot="end">
-          <ion-button id="profile-more-btn" fill="clear" aria-label="Ещё">
-            <ion-icon name="ellipsis-horizontal-outline"></ion-icon>
-          </ion-button>
-          <ion-popover trigger="profile-more-btn" triggerAction="click">
-            <ng-template>
-              <ion-item button (click)="addFriend()">
-                <ion-icon name="person-add-outline" slot="start"></ion-icon>
-                <ion-label>Добавить в друзья</ion-label>
-              </ion-item>
-            </ng-template>
-          </ion-popover>
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
-    <ion-content class="ion-padding">
-      @if (loading) {
-        <div class="profile-loading"><ion-spinner name="crescent"></ion-spinner></div>
-      } @else if (error) {
-        <p class="ion-text-center ion-padding">{{ error }}</p>
-      } @else if (user) {
-        <div class="profile-card">
-          <ion-avatar class="profile-avatar">
-            @if (user.avatarUrl) {
-              <img [src]="user.avatarUrl" [alt]="user.displayName" />
-            }
-          </ion-avatar>
-          <h2>{{ user.displayName }}</h2>
-          <p class="username">&#64;{{ user.username }}</p>
-        </div>
-      }
-    </ion-content>
-  `,
-  styles: [
-    `
-      .profile-loading {
-        display: flex;
-        justify-content: center;
-        padding: 48px;
-      }
-      .profile-card {
-        text-align: center;
-        padding: 24px;
-      }
-      .profile-avatar {
-        width: 80px;
-        height: 80px;
-        margin: 0 auto 16px;
-      }
-      .username {
-        color: var(--ion-color-medium);
-        font-size: 14px;
-      }
-    `,
-  ],
+  templateUrl: './user-profile.page.html',
+  styleUrls: ['./user-profile.page.scss'],
 })
-export class UserProfilePage {
+export class UserProfilePage implements OnInit {
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private api = inject(ChatApiService);
+  private chatSocket = inject(ChatSocketService);
+  private profileReturn = inject(ProfileReturnConversationService);
   private toastCtrl = inject(ToastController);
+  private alertCtrl = inject(AlertController);
 
-  user: { id: string; username: string; displayName: string; avatarUrl: string | null } | null = null;
-  loading = true;
-  error: string | null = null;
+  readonly user = signal<PublicUserProfile | null>(null);
+  readonly loading = signal(true);
+  readonly error = signal<string | null>(null);
+  readonly myUserId = signal<string | null>(null);
+  readonly friendIdSet = signal<Set<string>>(new Set());
+  readonly profileTab = signal<'posts' | 'groups'>('posts');
+
+  readonly isSelf = computed(() => {
+    const u = this.user();
+    const me = this.myUserId();
+    return !!(u && me && u.id === me);
+  });
+
+  readonly isFriend = computed(() => {
+    const u = this.user();
+    return u ? this.friendIdSet().has(u.id) : false;
+  });
+
+  readonly peerOnline = computed(() => {
+    const u = this.user();
+    return u ? this.chatSocket.onlineUserIds().has(u.id) : false;
+  });
+
+  readonly lastSeenEffective = computed(() => {
+    const u = this.user();
+    if (!u) return null;
+    return this.chatSocket.lastSeenAtForUser(u.id) ?? u.lastSeenAt;
+  });
+
+  readonly statusText = computed(() => {
+    const u = this.user();
+    if (!u) return '';
+    if (this.peerOnline()) return 'в сети';
+    const iso = this.lastSeenEffective();
+    if (iso) {
+      const relative = formatChatLastSeen(iso);
+      return relative ? `был(а) в сети ${relative}` : 'был(а) недавно';
+    }
+    return 'был(а) недавно';
+  });
 
   constructor() {
-    addIcons({ ellipsisHorizontalOutline, personAddOutline });
+    addIcons({
+      chatbubbleOutline,
+      callOutline,
+      ellipsisHorizontalOutline,
+      copyOutline,
+      personAddOutline,
+      personCircleOutline,
+      chevronBackOutline,
+    });
   }
 
   ngOnInit(): void {
+    const token = localStorage.getItem('auth_token');
+    if (token) this.chatSocket.connect(token);
+
+    this.api.getMe().subscribe({
+      next: (me) => this.myUserId.set(me?.id ?? null),
+      error: () => this.myUserId.set(null),
+    });
+
+    this.api.listFriends().subscribe({
+      next: (list) => this.friendIdSet.set(new Set(list.map((x) => x.id))),
+      error: () => this.friendIdSet.set(new Set()),
+    });
+
     const username = this.route.snapshot.paramMap.get('username');
     if (!username) {
-      this.loading = false;
-      this.error = 'Не указан пользователь';
+      this.loading.set(false);
+      this.error.set('Не указан пользователь');
       return;
     }
+
     this.api.getUserByUsername(username).subscribe({
       next: (u) => {
-        this.user = u;
-        this.loading = false;
+        this.user.set(u);
+        this.loading.set(false);
       },
       error: () => {
-        this.error = 'Пользователь не найден';
-        this.loading = false;
+        this.error.set('Пользователь не найден');
+        this.loading.set(false);
       },
     });
   }
 
-  addFriend(): void {
-    const u = this.user;
+  async copyUsername(): Promise<void> {
+    const u = this.user();
+    if (!u?.username) return;
+    const text = `@${u.username}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      const toast = await this.toastCtrl.create({ message: 'Ник скопирован', duration: 1400, color: 'success' });
+      await toast.present();
+    } catch {
+      const toast = await this.toastCtrl.create({ message: 'Не удалось скопировать', duration: 1800, color: 'danger' });
+      await toast.present();
+    }
+  }
+
+  /**
+   * Назад: в чат из стэша (открытие профиля из чата) или личка с пользователем.
+   */
+  goBack(): void {
+    const id = this.profileReturn.peek();
+    if (id) {
+      const parent = this.route.parent;
+      const nav =
+        parent != null
+          ? this.router.navigate([id], { relativeTo: parent })
+          : this.router.navigateByUrl(`/chat/tabs/chats/${encodeURIComponent(id)}`);
+      void nav.then((ok) => {
+        if (ok) this.profileReturn.clear();
+      });
+      return;
+    }
+    const u = this.user();
+    if (u?.id && !this.isSelf()) {
+      this.chatSocket
+        .whenReady()
+        .pipe(switchMap(() => this.chatSocket.createDirectConversation(u.id)))
+        .subscribe({
+          next: (res) => {
+            if (res?.id) this.navigateToConversation(res.id);
+            else void this.router.navigate(['/chat/tabs/chats']);
+          },
+          error: () => void this.router.navigate(['/chat/tabs/chats']),
+        });
+      return;
+    }
+    void this.router.navigate(['/chat/tabs/chats']);
+  }
+
+  private navigateToConversation(conversationId: string): void {
+    const parent = this.route.parent;
+    if (parent) void this.router.navigate([conversationId], { relativeTo: parent });
+    else void this.router.navigate(['/chat/tabs/chats', conversationId]);
+  }
+
+  async showLastSeenDetail(): Promise<void> {
+    const iso = this.lastSeenEffective();
+    if (!iso) {
+      const toast = await this.toastCtrl.create({
+        message: 'Точное время последнего визита недоступно',
+        duration: 2000,
+        color: 'medium',
+      });
+      await toast.present();
+      return;
+    }
+    const d = new Date(iso);
+    const abs = Number.isNaN(d.getTime()) ? iso : d.toLocaleString('ru-RU');
+    const alert = await this.alertCtrl.create({
+      header: 'Был(а) в сети',
+      message: abs,
+      buttons: ['OK'],
+    });
+    await alert.present();
+  }
+
+  openChat(): void {
+    const u = this.user();
     if (!u?.id) return;
+    this.chatSocket
+      .whenReady()
+      .pipe(switchMap(() => this.chatSocket.createDirectConversation(u.id)))
+      .subscribe({
+        next: (res) => {
+          if (res?.id) this.navigateToConversation(res.id);
+        },
+        error: async () => {
+          const toast = await this.toastCtrl.create({ message: 'Не удалось открыть чат', duration: 2000, color: 'danger' });
+          await toast.present();
+        },
+      });
+  }
+
+  startCall(): void {
+    const u = this.user();
+    if (!u?.id) return;
+    this.chatSocket
+      .whenReady()
+      .pipe(
+        switchMap(() => this.chatSocket.createDirectConversation(u.id)),
+        switchMap((res) => (res?.id ? this.api.createRoomLink(res.id) : of(null))),
+      )
+      .subscribe({
+        next: (r) => {
+          if (r?.joinUrl) {
+            window.location.href = r.joinUrl;
+          }
+        },
+        error: async () => {
+          const toast = await this.toastCtrl.create({
+            message: 'Не удалось начать звонок',
+            duration: 2000,
+            color: 'danger',
+          });
+          await toast.present();
+        },
+      });
+  }
+
+  addFriend(): void {
+    const u = this.user();
+    if (!u?.id || this.isSelf()) return;
     this.api.requestFriend(u.id).subscribe({
       next: async () => {
         const toast = await this.toastCtrl.create({
@@ -154,5 +292,12 @@ export class UserProfilePage {
         await toast.present();
       },
     });
+  }
+
+  onTabChange(ev: CustomEvent): void {
+    const v = (ev as { detail?: { value?: string } }).detail?.value;
+    if (v === 'groups' || v === 'posts') {
+      this.profileTab.set(v);
+    }
   }
 }

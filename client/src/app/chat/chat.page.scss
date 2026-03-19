@@ -71,6 +71,19 @@
   padding-inline-end: 8px;
 }
 
+button.tg-header-open-profile {
+  appearance: none;
+  border: none;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  width: 100%;
+  border-radius: 0;
+}
+
 .tg-header-avatar-wrap {
   position: relative;
   flex-shrink: 0;
@@ -321,6 +334,9 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  border: none;
+  padding: 0;
+  cursor: pointer;
 
   img {
     width: 100%;
@@ -344,6 +360,14 @@
   line-height: 1.25;
   margin: -2px 0 6px;
   letter-spacing: 0.01em;
+  display: block;
+  width: 100%;
+  border: none;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
 }
 
 .tg-bubble {

@@ -10,6 +10,15 @@ export interface ApiUser {
   username?: string | null;
 }
 
+/** Публичная карточка пользователя по никнейму (`/users/by-username/...`). */
+export interface PublicUserProfile {
+  id: string;
+  username: string;
+  displayName: string | null;
+  avatarUrl: string | null;
+  lastSeenAt: string | null;
+}
+
 export interface MeResponse extends ApiUser {
   username: string | null;
   needsRegistration: boolean;
@@ -75,7 +84,7 @@ export class ChatApiService {
   }
 
   getUserByUsername(username: string) {
-    return this.http.get<ApiUser & { username: string }>(`${this.api}/users/by-username/${encodeURIComponent(username)}`);
+    return this.http.get<PublicUserProfile>(`${this.api}/users/by-username/${encodeURIComponent(username)}`);
   }
 
   searchUsers(q: string) {

@@ -15,7 +15,7 @@ export const routes: Routes = [
   },
   {
     path: 'user/:username',
-    redirectTo: 'chat/user/:username',
+    redirectTo: '/chat/tabs/chats/user/:username',
     pathMatch: 'full',
   },
   { path: '', pathMatch: 'full', redirectTo: 'auth' },

@@ -1,0 +1,104 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-button type="button" fill="clear" (click)="goBack()">
+        <ion-icon slot="start" name="chevron-back-outline" aria-hidden="true"></ion-icon>
+        Назад
+      </ion-button>
+    </ion-buttons>
+    <ion-title>Информация</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="tg-user-profile">
+  @if (loading()) {
+    <div class="tg-profile-loading">
+      <ion-spinner name="crescent"></ion-spinner>
+    </div>
+  } @else if (error()) {
+    <p class="ion-padding ion-text-center">{{ error() }}</p>
+  } @else if (user(); as u) {
+    <div class="tg-profile-hero">
+      <ion-avatar class="tg-profile-avatar">
+        @if (u.avatarUrl) {
+          <img [src]="u.avatarUrl" [alt]="u.displayName || u.username" referrerpolicy="no-referrer" />
+        } @else {
+          <ion-icon name="person-circle-outline" class="tg-profile-avatar-fallback"></ion-icon>
+        }
+      </ion-avatar>
+      <h1 class="tg-profile-name">{{ u.displayName || u.username }}</h1>
+      <div class="tg-profile-status-row">
+        <span class="tg-profile-status">{{ statusText() }}</span>
+        <ion-button
+          size="small"
+          fill="solid"
+          class="tg-profile-when-btn"
+          (click)="showLastSeenDetail()"
+          [disabled]="!lastSeenEffective()"
+        >
+          когда?
+        </ion-button>
+      </div>
+    </div>
+
+    <div class="tg-profile-actions">
+      <ion-button class="tg-profile-action" expand="block" (click)="openChat()">
+        <ion-icon name="chatbubble-outline" slot="start"></ion-icon>
+        Чат
+      </ion-button>
+      <ion-button class="tg-profile-action" expand="block" (click)="startCall()" [disabled]="isSelf()">
+        <ion-icon name="call-outline" slot="start"></ion-icon>
+        Звонок
+      </ion-button>
+      <ion-button class="tg-profile-action" id="tg-profile-more" expand="block" [disabled]="isSelf()">
+        <ion-icon name="ellipsis-horizontal-outline" slot="start"></ion-icon>
+        Ещё
+      </ion-button>
+      <ion-popover trigger="tg-profile-more" triggerAction="click">
+        <ng-template>
+          @if (!isSelf() && !isFriend()) {
+            <ion-item button lines="none" (click)="addFriend()">
+              <ion-icon name="person-add-outline" slot="start"></ion-icon>
+              <ion-label>Добавить в друзья</ion-label>
+            </ion-item>
+          } @else if (!isSelf() && isFriend()) {
+            <ion-item lines="none">
+              <ion-label color="medium">Уже в друзьях</ion-label>
+            </ion-item>
+          }
+        </ng-template>
+      </ion-popover>
+    </div>
+
+    <ion-list lines="full" class="tg-profile-info-list">
+      <ion-item class="tg-profile-username-row">
+        <ion-label>
+          <div class="tg-profile-row-label">Имя пользователя</div>
+          <div class="tg-profile-at">&#64;{{ u.username }}</div>
+        </ion-label>
+        <ion-button fill="clear" slot="end" aria-label="Копировать ник" (click)="copyUsername()">
+          <ion-icon slot="icon-only" name="copy-outline"></ion-icon>
+        </ion-button>
+      </ion-item>
+    </ion-list>
+
+    <ion-segment [value]="profileTab()" (ionChange)="onTabChange($event)" class="tg-profile-segment">
+      <ion-segment-button value="posts">
+        <ion-label>Публикации</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="groups">
+        <ion-label>Группы</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+
+    @if (profileTab() === 'posts') {
+      <div class="tg-profile-tab-empty ion-padding">
+        <p class="ion-text-center ion-text-secondary">Публикаций пока нет</p>
+      </div>
+    } @else {
+      <div class="tg-profile-tab-empty ion-padding">
+        <p class="ion-text-center ion-text-secondary">Общих групп пока нет</p>
+      </div>
+    }
+  }
+</ion-content>

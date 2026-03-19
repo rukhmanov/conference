@@ -6,6 +6,33 @@
       </ion-button>
     </ion-buttons>
     @if (!searchOpen()) {
+      @if (conversationType() === 'direct' && directPartnerUsername(); as pun) {
+      <button
+        type="button"
+        class="tg-chat-header-main tg-header-open-profile"
+        (click)="openUserProfileByUsername(pun)"
+        aria-label="Информация о пользователе"
+      >
+        <div class="tg-avatar-wrap tg-header-avatar-wrap">
+          <ion-avatar class="tg-avatar tg-header-avatar" aria-hidden="true">
+            @if (headerAvatarUrl(); as av) {
+            <img [src]="av" [alt]="title()" referrerpolicy="no-referrer" />
+            } @else {
+            <ion-icon name="person-circle-outline"></ion-icon>
+            }
+          </ion-avatar>
+          @if (headerPeerOnline()) {
+          <span class="tg-online-dot" aria-label="В сети"></span>
+          }
+        </div>
+        <div class="tg-chat-title-block">
+          <h1 class="tg-chat-title">{{ title() }}</h1>
+          @if (directChatSubtitle(); as sub) {
+          <p class="tg-chat-subtitle">{{ sub }}</p>
+          }
+        </div>
+      </button>
+      } @else {
       <div class="tg-chat-header-main">
         <div class="tg-avatar-wrap tg-header-avatar-wrap">
           <ion-avatar class="tg-avatar tg-header-avatar" aria-hidden="true">
@@ -30,6 +57,7 @@
           }
         </div>
       </div>
+      }
     } @else {
       <div class="tg-search-in-header">
         <input
@@ -169,15 +197,20 @@
               [class.tg-msg-line-group-in]="conversationType() === 'group' && !isMyMessage(m)"
             >
               @if (conversationType() === 'group' && !isMyMessage(m)) {
-                <div class="tg-msg-avatar-gutter" aria-hidden="true">
+                <div class="tg-msg-avatar-gutter">
                   @if (isGroupIncomingRunEnd(m, i)) {
-                    <div class="tg-msg-peer-avatar">
+                    <button
+                      type="button"
+                      class="tg-msg-peer-avatar"
+                      (click)="openUserProfileFromSender(m.senderId, $event)"
+                      [attr.aria-label]="'Профиль: ' + senderBubbleName(m.senderId)"
+                    >
                       @if (senderAvatar(m.senderId); as url) {
                         <img [src]="url" [alt]="senderBubbleName(m.senderId)" referrerpolicy="no-referrer" />
                       } @else {
                         <ion-icon name="person-circle-outline"></ion-icon>
                       }
-                    </div>
+                    </button>
                   }
                 </div>
               }
@@ -193,9 +226,14 @@
                 [class.tg-bubble-group-tail]="conversationType() === 'group' && !isMyMessage(m) && isGroupIncomingRunEnd(m, i)"
               >
               @if (conversationType() === 'group' && !isMyMessage(m) && isGroupIncomingRunStart(m, i)) {
-                <div class="tg-bubble-peer-name" [style.color]="senderNameColor(m.senderId)">
+                <button
+                  type="button"
+                  class="tg-bubble-peer-name"
+                  [style.color]="senderNameColor(m.senderId)"
+                  (click)="openUserProfileFromSender(m.senderId, $event)"
+                >
                   {{ senderBubbleName(m.senderId) }}
-                </div>
+                </button>
               }
               @if (m.replyTo) {
                 <div class="tg-bubble-reply" [style.--tg-reply-accent]="replyQuoteAccent(m)">
@@ -527,7 +565,7 @@
       } @else {
         <ion-list lines="full">
           @for (r of readersAllForModal(); track r.userId) {
-            <ion-item>
+            <ion-item button detail="false" (click)="openUserProfileFromReader(r)">
               <ion-avatar slot="start" class="tg-reader-modal-avatar">
                 @if (r.avatarUrl) {
                   <img [src]="r.avatarUrl" [alt]="r.displayName" referrerpolicy="no-referrer" />

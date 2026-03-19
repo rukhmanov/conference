@@ -86,6 +86,7 @@ export class UsersController {
       username: user.username,
       displayName: user.displayName,
       avatarUrl: user.avatarUrl,
+      lastSeenAt: user.lastSeenAt ? new Date(user.lastSeenAt).toISOString() : null,
     };
   }
 

@@ -452,4 +452,30 @@ export class ChatSocketService implements OnDestroy {
   get isConnected(): boolean {
     return this.socket?.connected ?? false;
   }
+
+  /** Дождаться подключения перед emit (например `conversation:direct` с экрана профиля). */
+  whenReady(timeoutMs = 12_000): Observable<void> {
+    return new Observable((subscriber) => {
+      if (this.socket?.connected) {
+        subscriber.next();
+        subscriber.complete();
+        return;
+      }
+      const token =
+        this.token ?? (typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null);
+      if (token) this.connect(token);
+      const deadline = Date.now() + timeoutMs;
+      const id = window.setInterval(() => {
+        if (this.socket?.connected) {
+          window.clearInterval(id);
+          subscriber.next();
+          subscriber.complete();
+        } else if (Date.now() >= deadline) {
+          window.clearInterval(id);
+          subscriber.error(new Error('Нет соединения'));
+        }
+      }, 50);
+      return () => window.clearInterval(id);
+    });
+  }
 }

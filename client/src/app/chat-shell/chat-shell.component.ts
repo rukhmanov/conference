@@ -133,9 +133,12 @@ export class ChatShellComponent implements OnDestroy {
   archiveMode = signal<'active' | 'archived'>('active');
   loading = signal(false);
 
-  // On mobile, when we have conversationId we show only chat panel
+  /** Активный диалог в URL (подсветка в списке слева). */
   conversationId = signal<string | null>(null);
-  hasChatOpen = computed(() => !!this.conversationId());
+  /** Открыт экран профиля `.../chats/user/:username` — правая колонка занята, conversationId в URL нет. */
+  profileUsername = signal<string | null>(null);
+  /** Правая панель: чат или профиль (список чатов на десктопе всегда виден). */
+  showRightPanel = computed(() => !!this.conversationId() || !!this.profileUsername());
 
   filteredConversations = computed(() => {
     const list = this.conversations();
@@ -221,8 +224,8 @@ export class ChatShellComponent implements OnDestroy {
 
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
-      .subscribe(() => this.updateConversationId());
-    this.updateConversationId();
+      .subscribe(() => this.syncOutletChildParams());
+    this.syncOutletChildParams();
   }
 
   ngOnDestroy(): void {
@@ -264,9 +267,16 @@ export class ChatShellComponent implements OnDestroy {
     document.title = `(${totalUnread}) ${this.baseDocumentTitle}`;
   }
 
-  private updateConversationId() {
-    const id = this.route.snapshot.firstChild?.paramMap.get('conversationId') ?? null;
-    this.conversationId.set(id);
+  private syncOutletChildParams() {
+    const child = this.route.firstChild;
+    if (!child) {
+      this.conversationId.set(null);
+      this.profileUsername.set(null);
+      return;
+    }
+    const snap = child.snapshot;
+    this.conversationId.set(snap.paramMap.get('conversationId'));
+    this.profileUsername.set(snap.paramMap.get('username'));
   }
 
   refresh(ev?: CustomEvent) {

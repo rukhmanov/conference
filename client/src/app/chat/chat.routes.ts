@@ -10,10 +10,11 @@ export const chatRoutes: Routes = [
     path: 'privacy',
     loadComponent: () => import('../legal/privacy.page').then((m) => m.PrivacyPage),
   },
+  /** Старые ссылки `/chat/user/:u` — открываем профиль в колонке справа (рядом со списком чатов). */
   {
     path: 'user/:username',
-    loadComponent: () => import('../user-profile/user-chat-redirect.page').then((m) => m.UserChatRedirectPage),
-    canActivate: [authGuard],
+    redirectTo: 'tabs/chats/user/:username',
+    pathMatch: 'full',
   },
   {
     path: 'invite/:token',
@@ -29,6 +30,10 @@ export const chatRoutes: Routes = [
         path: 'chats',
         loadComponent: () => import('../chat-shell/chat-shell.component').then((m) => m.ChatShellComponent),
         children: [
+          {
+            path: 'user/:username',
+            loadComponent: () => import('../user-profile/user-profile.page').then((m) => m.UserProfilePage),
+          },
           { path: ':conversationId', loadComponent: () => import('../chat/chat.page').then((m) => m.ChatPage) },
         ],
       },

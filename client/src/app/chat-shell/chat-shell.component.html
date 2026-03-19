@@ -1,7 +1,7 @@
 <!-- Только список чатов + область чата (вкладки в TabsPage) -->
-<div class="tg-layout" [class.with-chat-open]="hasChatOpen()">
+<div class="tg-layout" [class.with-chat-open]="showRightPanel()">
   <!-- Список чатов -->
-  <div class="tg-list-panel" [class.hidden-on-mobile]="hasChatOpen()">
+  <div class="tg-list-panel" [class.hidden-on-mobile]="showRightPanel()">
     <div class="tg-list-header">
       <h2 class="tg-list-title">Чаты</h2>
       <ion-button fill="clear" (click)="openCreateGroupModal()" aria-label="Создать группу">
@@ -104,8 +104,8 @@
   </div>
 
   <!-- Область чата -->
-  <div class="tg-chat-panel" [class.empty]="!hasChatOpen()" [class.hidden-on-mobile]="!hasChatOpen()">
-    @if (hasChatOpen()) {
+  <div class="tg-chat-panel" [class.empty]="!showRightPanel()" [class.hidden-on-mobile]="!showRightPanel()">
+    @if (showRightPanel()) {
     <router-outlet></router-outlet>
     } @else {
     <div class="tg-empty-state">
