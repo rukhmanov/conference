@@ -2,13 +2,13 @@
 // See https://ionicframework.com/docs/theming/color-generator
 
 :root {
-  --tg-sidebar-bg: #2b2d31;
-  --tg-list-bg: #2b2d31;
-  --tg-chat-bg: #1e2022;
+  --tg-sidebar-bg: #242f3d;
+  --tg-list-bg: #242f3d;
+  --tg-chat-bg: #1c2733;
   --tg-chat-bg-pattern: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.02) 0%, transparent 50%);
   --tg-bubble-out: #c17f59;
   --tg-bubble-out-text: #ffffff;
-  --tg-bubble-in: #2b2d31;
+  --tg-bubble-in: #2b3949;
   --tg-bubble-in-text: #e4e4e4;
   --tg-accent: #5288c1;
   --tg-accent-hover: #6b9ed4;
@@ -16,9 +16,9 @@
   --tg-divider: rgba(255,255,255,0.06);
   --tg-text-primary: #e4e4e4;
   --tg-text-secondary: #8b8b8b;
-  --tg-input-bg: #2b2d31;
-  --ion-background-color: #1e2022;
-  --ion-background-color-rgb: 30, 32, 34;
+  --tg-input-bg: #2b3949;
+  --ion-background-color: #1c2733;
+  --ion-background-color-rgb: 28, 39, 51;
   --ion-text-color: #e4e4e4;
   --ion-text-color-rgb: 228, 228, 228;
   --ion-color-step-50: #232528;

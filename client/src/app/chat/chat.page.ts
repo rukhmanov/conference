@@ -975,6 +975,57 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return this.participantsMap().get(senderId)?.avatarUrl ?? null;
   }
 
+  /** Имя в пузырьке группы — только displayName (без @username), как в Telegram. */
+  senderBubbleName(senderId: string): string {
+    return this.participantsMap().get(senderId)?.displayName ?? senderId;
+  }
+
+  private static readonly TG_NAME_COLORS = [
+    '#ff8b74',
+    '#ff6b9d',
+    '#c084fc',
+    '#67b7ff',
+    '#fbbf24',
+    '#4ade80',
+    '#2dd4bf',
+    '#f87171',
+    '#818cf8',
+    '#fb923c',
+  ] as const;
+
+  /** Стабильный цвет имени участника (как в Telegram). */
+  senderNameColor(senderId: string): string {
+    let h = 0;
+    for (let i = 0; i < senderId.length; i++) {
+      h = Math.imul(31, h) + senderId.charCodeAt(i);
+    }
+    const idx = Math.abs(h) % ChatPage.TG_NAME_COLORS.length;
+    return ChatPage.TG_NAME_COLORS[idx]!;
+  }
+
+  /** Цвет полоски и имени в цитате ответа — цвет автора исходного сообщения. */
+  replyQuoteAccent(m: ChatMessage): string {
+    const id = m.replyTo?.senderId;
+    if (!id) return '#5288c1';
+    return this.senderNameColor(id);
+  }
+
+  /** Первое входящее в группе подряд от того же отправителя — показываем имя в пузырьке. */
+  isGroupIncomingRunStart(m: ChatMessage, index: number): boolean {
+    if (this.conversationType() !== 'group' || this.isMyMessage(m)) return false;
+    const list = this.messages();
+    if (index <= 0) return true;
+    return list[index - 1]!.senderId !== m.senderId;
+  }
+
+  /** Последнее в цепочке от того же отправителя — показываем аватар слева. */
+  isGroupIncomingRunEnd(m: ChatMessage, index: number): boolean {
+    if (this.conversationType() !== 'group' || this.isMyMessage(m)) return false;
+    const list = this.messages();
+    if (index >= list.length - 1) return true;
+    return list[index + 1]!.senderId !== m.senderId;
+  }
+
   /** Текст индикатора «печатает» с именами пользователей. */
   typingLabel(): string {
     const ids = Array.from(this.typingUserIds());

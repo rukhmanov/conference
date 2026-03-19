@@ -296,23 +296,31 @@
   min-width: 0;
 }
 
-.tg-msg-sender {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex-shrink: 0;
-  min-width: 36px;
+/** Группа: колонка под аватар только у последнего сообщения в серии, выравнивание снизу как в Telegram. */
+.tg-msg-line-group-in {
+  align-items: flex-end;
 }
 
-.tg-msg-sender-avatar {
-  width: 32px;
-  height: 32px;
+.tg-msg-avatar-gutter {
+  width: 40px;
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+}
+
+.tg-msg-peer-avatar {
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   overflow: hidden;
   background: var(--tg-input-bg);
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 
   img {
     width: 100%;
@@ -321,20 +329,21 @@
   }
 
   ion-icon {
-    font-size: 1.75rem;
+    font-size: 2rem;
     color: var(--tg-text-secondary);
   }
 }
 
-.tg-msg-sender-name {
-  font-size: 0.6875rem;
-  color: var(--tg-text-secondary);
-  margin-top: 2px;
-  max-width: 64px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: center;
+.tg-msg-row.tg-group-in-follow {
+  margin-top: -3px;
+}
+
+.tg-bubble-peer-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: -2px 0 6px;
+  letter-spacing: 0.01em;
 }
 
 .tg-bubble {
@@ -356,6 +365,19 @@
   background: var(--tg-bubble-in);
   color: var(--tg-bubble-in-text);
   border-bottom-left-radius: 4px;
+}
+
+.tg-msg-in .tg-bubble-in-group {
+  border-radius: 16px 16px 16px 4px;
+}
+
+.tg-msg-in .tg-bubble-in-group.tg-bubble-group-continue {
+  border-top-left-radius: 4px;
+  margin-top: 1px;
+}
+
+.tg-msg-in .tg-bubble-in-group.tg-bubble-group-tail {
+  border-bottom-left-radius: 12px;
 }
 
 .tg-bubble-media {
@@ -526,21 +548,22 @@
 }
 
 .tg-bubble-reply {
-  padding: 4px 0 6px;
-  margin-bottom: 2px;
-  border-inline-start: 3px solid var(--tg-accent);
-  padding-inline-start: 8px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  border-inline-start: 3px solid var(--tg-reply-accent, var(--tg-accent));
+  padding-inline-start: 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
   overflow: hidden;
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 8px;
 
   .tg-bubble-reply-name {
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 600;
-    color: var(--tg-accent);
-    opacity: 0.95;
+    color: var(--tg-reply-accent, var(--tg-accent));
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -549,7 +572,7 @@
 
   .tg-bubble-reply-content {
     font-size: 0.8125rem;
-    opacity: 0.9;
+    color: var(--tg-text-secondary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

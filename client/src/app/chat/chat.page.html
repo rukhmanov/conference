@@ -144,12 +144,13 @@
       </div>
     } @else {
       <div class="tg-messages">
-        @for (m of messages(); track m.id) {
+        @for (m of messages(); track m.id; let i = $index) {
           <div
             class="tg-msg-row"
             [attr.data-message-id]="m.id"
             [class.tg-msg-out]="isMyMessage(m)"
             [class.tg-msg-in]="!isMyMessage(m)"
+            [class.tg-group-in-follow]="conversationType() === 'group' && !isMyMessage(m) && !isGroupIncomingRunStart(m, i)"
             [class.tg-msg-context-active]="messageContextMessageId() === m.id"
             [class.tg-context-up]="messageContextMessageId() === m.id && contextMenuOpenUp()"
             [class.tg-msg-selected]="selectionMode() && selectedMessageIds().has(m.id)"
@@ -163,17 +164,21 @@
             (click)="selectionMode() ? toggleSelection(m) : null"
             (contextmenu)="onMessageContextMenu($event, m)"
           >
-            <div class="tg-msg-line">
+            <div
+              class="tg-msg-line"
+              [class.tg-msg-line-group-in]="conversationType() === 'group' && !isMyMessage(m)"
+            >
               @if (conversationType() === 'group' && !isMyMessage(m)) {
-                <div class="tg-msg-sender">
-                  <span class="tg-msg-sender-avatar">
-                    @if (senderAvatar(m.senderId); as url) {
-                      <img [src]="url" [alt]="senderLabel(m.senderId)" referrerpolicy="no-referrer" />
-                    } @else {
-                      <ion-icon name="person-circle-outline"></ion-icon>
-                    }
-                  </span>
-                  <span class="tg-msg-sender-name">{{ senderLabel(m.senderId) }}</span>
+                <div class="tg-msg-avatar-gutter" aria-hidden="true">
+                  @if (isGroupIncomingRunEnd(m, i)) {
+                    <div class="tg-msg-peer-avatar">
+                      @if (senderAvatar(m.senderId); as url) {
+                        <img [src]="url" [alt]="senderBubbleName(m.senderId)" referrerpolicy="no-referrer" />
+                      } @else {
+                        <ion-icon name="person-circle-outline"></ion-icon>
+                      }
+                    </div>
+                  }
                 </div>
               }
               @if (selectionMode() && selectedMessageIds().has(m.id)) {
@@ -181,10 +186,24 @@
                   <ion-icon name="checkmark-outline"></ion-icon>
                 </span>
               }
-              <div class="tg-bubble">
+              <div
+                class="tg-bubble"
+                [class.tg-bubble-in-group]="conversationType() === 'group' && !isMyMessage(m)"
+                [class.tg-bubble-group-continue]="conversationType() === 'group' && !isMyMessage(m) && !isGroupIncomingRunStart(m, i)"
+                [class.tg-bubble-group-tail]="conversationType() === 'group' && !isMyMessage(m) && isGroupIncomingRunEnd(m, i)"
+              >
+              @if (conversationType() === 'group' && !isMyMessage(m) && isGroupIncomingRunStart(m, i)) {
+                <div class="tg-bubble-peer-name" [style.color]="senderNameColor(m.senderId)">
+                  {{ senderBubbleName(m.senderId) }}
+                </div>
+              }
               @if (m.replyTo) {
-                <div class="tg-bubble-reply">
-                  <span class="tg-bubble-reply-name">{{ isMyMessage(m) && m.replyTo.senderId === currentUserId() ? 'Вы' : senderLabel(m.replyTo.senderId) }}</span>
+                <div class="tg-bubble-reply" [style.--tg-reply-accent]="replyQuoteAccent(m)">
+                  <span class="tg-bubble-reply-name">{{
+                    isMyMessage(m) && m.replyTo.senderId === currentUserId()
+                      ? 'Вы'
+                      : senderBubbleName(m.replyTo.senderId)
+                  }}</span>
                   <span class="tg-bubble-reply-content">{{ m.replyTo.content || 'Медиа' }}</span>
                 </div>
               }
