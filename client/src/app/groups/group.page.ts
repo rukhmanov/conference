@@ -198,7 +198,16 @@ export class GroupPage {
     const id = this.group()?.id;
     if (!id) return;
     this.api.removeGroupMember(id, userId).subscribe({
-      next: () => this.load(),
+      next: (res) => {
+        if (res?.groupDeleted === true) {
+          void this.router.navigate(['/chat/tabs/groups']);
+          void this.toastCtrl
+            .create({ message: 'Группа удалена', duration: 1500, color: 'success' })
+            .then((t) => t.present());
+          return;
+        }
+        this.load();
+      },
       error: async () => {
         const t = await this.toastCtrl.create({ message: 'Не удалось удалить', color: 'danger', duration: 2000 });
         await t.present();

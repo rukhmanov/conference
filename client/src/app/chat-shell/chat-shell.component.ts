@@ -28,7 +28,7 @@ import {
   IonTitle,
   IonButtons,
 } from '@ionic/angular/standalone';
-import { PopoverController, ToastController } from '@ionic/angular/standalone';
+import { AlertController, PopoverController, ToastController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
   attachOutline,
@@ -41,6 +41,7 @@ import {
   personCircleOutline,
   refreshOutline,
   trashOutline,
+  logOutOutline,
   videocamOutline,
   volumeMuteOutline,
 } from 'ionicons/icons';
@@ -94,6 +95,7 @@ export class ChatShellComponent implements OnDestroy {
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private popoverCtrl = inject(PopoverController);
+  private alertCtrl = inject(AlertController);
   private toastCtrl = inject(ToastController);
   private destroy$ = new Subject<void>();
 
@@ -142,6 +144,7 @@ export class ChatShellComponent implements OnDestroy {
       refreshOutline,
       volumeMuteOutline,
       trashOutline,
+      logOutOutline,
       bookmarkOutline,
       chevronDownOutline,
       imageOutline,
@@ -431,8 +434,14 @@ export class ChatShellComponent implements OnDestroy {
       case 'archive':
         void this.archiveChat(c);
         break;
-      case 'delete':
-        this.showToast(c.title, 'Удаление (в разработке)');
+      case 'deleteChat':
+        void this.confirmDeleteDirectChat(c);
+        break;
+      case 'leaveGroup':
+        void this.confirmLeaveGroupFromList(c);
+        break;
+      case 'deleteGroup':
+        void this.confirmDeleteGroupFromList(c);
         break;
     }
   }
@@ -459,9 +468,129 @@ export class ChatShellComponent implements OnDestroy {
     });
   }
 
-  async deleteChat(c: ConversationListItem, sliding?: IonItemSliding) {
+  async confirmRemoveConversation(c: ConversationListItem, sliding?: IonItemSliding) {
     sliding?.closeOpened();
-    this.showToast(c.title, 'Удаление (в разработке)');
+    if (c.type === 'group') {
+      await this.confirmLeaveGroupFromList(c);
+    } else {
+      await this.confirmDeleteDirectChat(c);
+    }
+  }
+
+  private async confirmDeleteDirectChat(c: ConversationListItem) {
+    if (c.type !== 'direct') return;
+    const alert = await this.alertCtrl.create({
+      header: 'Удалить чат?',
+      message: `Чат с «${c.title}» будет убран из списка. У собеседника переписка останется.`,
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Удалить',
+          role: 'destructive',
+          handler: () => {
+            this.api.removeSelfFromDirectConversation(c.id).subscribe({
+              next: () => {
+                this.refresh();
+                if (this.conversationId() === c.id) {
+                  void this.router.navigate(['/chat/tabs/chats']);
+                }
+                void this.toastCtrl
+                  .create({ message: 'Чат удалён', duration: 1500, color: 'success' })
+                  .then((t) => t.present());
+              },
+              error: async (e) => {
+                const msg =
+                  (e as { error?: { message?: string } })?.error?.message || 'Не удалось удалить чат';
+                const t = await this.toastCtrl.create({ message: msg, color: 'danger', duration: 2000 });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async confirmLeaveGroupFromList(c: ConversationListItem) {
+    if (c.type !== 'group' || !c.groupId || !this.currentUserId) return;
+    const gId = c.groupId;
+    const uid = this.currentUserId;
+    const lastMember =
+      (c.groupMemberCount ?? 0) <= 1;
+    const alert = await this.alertCtrl.create({
+      header: 'Покинуть группу?',
+      message: lastMember
+        ? 'Вы единственный участник: в группе больше никого нет. После выхода группа будет удалена вместе со всей перепиской.'
+        : 'Вы перестанете видеть переписку этой группы.',
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Покинуть',
+          role: 'destructive',
+          handler: () => {
+            this.api.removeGroupMember(gId, uid).subscribe({
+              next: (res) => {
+                this.refresh();
+                if (this.conversationId() === c.id) {
+                  void this.router.navigate(['/chat/tabs/chats']);
+                }
+                const toastText =
+                  res.groupDeleted === true
+                    ? 'Группа удалена'
+                    : 'Вы вышли из группы';
+                void this.toastCtrl
+                  .create({ message: toastText, duration: 1500, color: 'success' })
+                  .then((t) => t.present());
+              },
+              error: async (e) => {
+                const msg =
+                  (e as { error?: { message?: string } })?.error?.message || 'Не удалось покинуть группу';
+                const t = await this.toastCtrl.create({ message: msg, color: 'danger', duration: 2000 });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async confirmDeleteGroupFromList(c: ConversationListItem, sliding?: IonItemSliding) {
+    if (c.type !== 'group' || !c.groupId || c.myGroupRole !== 'admin') return;
+    sliding?.closeOpened();
+    const alert = await this.alertCtrl.create({
+      header: 'Удалить группу?',
+      message: `Группа «${c.title}» и вся переписка будут удалены для всех участников.`,
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Удалить',
+          role: 'destructive',
+          handler: () => {
+            this.api.deleteGroup(c.groupId!).subscribe({
+              next: () => {
+                this.refresh();
+                if (this.conversationId() === c.id) {
+                  void this.router.navigate(['/chat/tabs/chats']);
+                }
+                void this.toastCtrl
+                  .create({ message: 'Группа удалена', duration: 1500, color: 'success' })
+                  .then((t) => t.present());
+              },
+              error: async (e) => {
+                const msg =
+                  (e as { error?: { message?: string } })?.error?.message || 'Не удалось удалить группу';
+                const t = await this.toastCtrl.create({ message: msg, color: 'danger', duration: 2000 });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   async toggleMute(c: ConversationListItem, sliding?: IonItemSliding) {

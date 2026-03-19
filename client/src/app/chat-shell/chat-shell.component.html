@@ -71,10 +71,20 @@
               <ion-icon name="volume-mute-outline"></ion-icon>
               Вкл. звук
             </ion-item-option>
-            <ion-item-option color="danger" (click)="deleteChat(c, sliding)">
-              <ion-icon name="trash-outline"></ion-icon>
-              Удалить
+            <ion-item-option color="danger" (click)="confirmRemoveConversation(c, sliding)">
+              <ion-icon [name]="c.type === 'group' ? 'log-out-outline' : 'trash-outline'"></ion-icon>
+              @if (c.type === 'group') {
+                Покинуть группу
+              } @else {
+                Удалить чат
+              }
             </ion-item-option>
+            @if (c.type === 'group' && c.myGroupRole === 'admin') {
+            <ion-item-option color="danger" (click)="confirmDeleteGroupFromList(c, sliding)">
+              <ion-icon name="trash-outline"></ion-icon>
+              Удалить группу
+            </ion-item-option>
+            }
             <ion-item-option (click)="archiveChat(c, sliding)">
               <ion-icon name="archive-outline"></ion-icon>
               {{ c.myArchivedAt != null ? 'Убрать из архива' : 'В архив' }}

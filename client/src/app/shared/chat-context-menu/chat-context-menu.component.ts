@@ -13,10 +13,16 @@ import {
   volumeHighOutline,
   archiveOutline,
   trashOutline,
+  logOutOutline,
 } from 'ionicons/icons';
 import { ConversationListItem } from '../../services/chat-api.service';
 
-export type ChatContextAction = 'mute' | 'archive' | 'delete';
+export type ChatContextAction =
+  | 'mute'
+  | 'archive'
+  | 'deleteChat'
+  | 'leaveGroup'
+  | 'deleteGroup';
 
 @Component({
   selector: 'app-chat-context-menu',
@@ -36,10 +42,23 @@ export type ChatContextAction = 'mute' | 'archive' | 'delete';
           <ion-label>В архив</ion-label>
         }
       </ion-item>
-      <ion-item button (click)="action('delete')" detail="false" class="ion-color-danger">
-        <ion-icon name="trash-outline" slot="start" color="danger"></ion-icon>
-        <ion-label color="danger">Удалить</ion-label>
-      </ion-item>
+      @if (isGroupConversation()) {
+        <ion-item button (click)="action('leaveGroup')" detail="false" class="ion-color-danger">
+          <ion-icon name="log-out-outline" slot="start" color="danger"></ion-icon>
+          <ion-label color="danger">Покинуть группу</ion-label>
+        </ion-item>
+        @if (isGroupAdmin()) {
+          <ion-item button (click)="action('deleteGroup')" detail="false" class="ion-color-danger">
+            <ion-icon name="trash-outline" slot="start" color="danger"></ion-icon>
+            <ion-label color="danger">Удалить группу</ion-label>
+          </ion-item>
+        }
+      } @else {
+        <ion-item button (click)="action('deleteChat')" detail="false" class="ion-color-danger">
+          <ion-icon name="trash-outline" slot="start" color="danger"></ion-icon>
+          <ion-label color="danger">Удалить чат</ion-label>
+        </ion-item>
+      }
     </ion-list>
   `,
   styles: [
@@ -84,8 +103,16 @@ export class ChatContextMenuComponent {
     return c?.myArchivedAt != null;
   }
 
+  isGroupConversation(): boolean {
+    return this.conversationValue()?.type === 'group';
+  }
+
+  isGroupAdmin(): boolean {
+    return this.conversationValue()?.myGroupRole === 'admin';
+  }
+
   constructor() {
-    addIcons({ volumeMuteOutline, volumeHighOutline, archiveOutline, trashOutline });
+    addIcons({ volumeMuteOutline, volumeHighOutline, archiveOutline, trashOutline, logOutOutline });
   }
 
   async action(action: ChatContextAction) {

@@ -130,8 +130,12 @@ export class GroupsController {
     @Param('id') id: string,
     @Param('userId') userId: string,
   ) {
-    await this.groups.removeMember(id, req.user.sub, userId);
-    return { ok: true };
+    const { groupDeleted } = await this.groups.removeMember(
+      id,
+      req.user.sub,
+      userId,
+    );
+    return { ok: true as const, groupDeleted };
   }
 
   @Post(':id/regenerate-invite')

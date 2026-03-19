@@ -1945,9 +1945,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const uid = this.currentUserId();
     if (!gId || !uid) return;
     this.addFriendPopover?.dismiss();
+    const lastMember = this.participantsMap().size <= 1;
     const alert = await this.alertCtrl.create({
       header: 'Покинуть группу?',
-      message: 'Вы перестанете видеть переписку этой группы.',
+      message: lastMember
+        ? 'Вы единственный участник: в группе больше никого нет. После выхода группа будет удалена вместе со всей перепиской.'
+        : 'Вы перестанете видеть переписку этой группы.',
       buttons: [
         { text: 'Отмена', role: 'cancel' },
         {
@@ -1955,10 +1958,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           role: 'destructive',
           handler: () => {
             this.api.removeGroupMember(gId, uid).subscribe({
-              next: () => {
+              next: (res) => {
                 this.back();
+                const msg =
+                  res?.groupDeleted === true ? 'Группа удалена' : 'Вы вышли из группы';
                 this.toastCtrl
-                  .create({ message: 'Вы вышли из группы', duration: 1500, color: 'success' })
+                  .create({ message: msg, duration: 1500, color: 'success' })
                   .then((t) => t.present());
               },
               error: async () => {

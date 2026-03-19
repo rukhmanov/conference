@@ -24,6 +24,10 @@ export interface ConversationListItem {
   avatarUrl: string | null;
   otherUserId?: string | null;
   groupId?: string | null;
+  /** Роль в группе (только type === 'group'). */
+  myGroupRole?: 'admin' | 'member' | null;
+  /** Число участников группы на момент загрузки списка. */
+  groupMemberCount?: number;
   /** Монотонный cursor чтения: до какого `Message.seq` дочитал текущий пользователь. */
   myLastReadSeq: number | null;
   /** Если != null, диалог заархивирован для текущего пользователя. */
@@ -135,7 +139,9 @@ export class ChatApiService {
   }
 
   removeGroupMember(groupId: string, userId: string) {
-    return this.http.delete<{ ok: true }>(`${this.api}/groups/${groupId}/members/${userId}`);
+    return this.http.delete<{ ok: true; groupDeleted: boolean }>(
+      `${this.api}/groups/${groupId}/members/${userId}`,
+    );
   }
 
   /** Вступить в группу по токену из ссылки-приглашения. */
@@ -154,6 +160,13 @@ export class ChatApiService {
     return this.http.post<{ roomName: string; joinUrl: string; expiresAt: string }>(
       `${this.api}/conversations/${conversationId}/room`,
       {},
+    );
+  }
+
+  /** Убрать личный чат из списка (снимается только ваше участие). */
+  removeSelfFromDirectConversation(conversationId: string) {
+    return this.http.delete<{ ok: true }>(
+      `${this.api}/conversations/${encodeURIComponent(conversationId)}/me`,
     );
   }
 }

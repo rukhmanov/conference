@@ -182,7 +182,7 @@ export class GroupService {
     groupId: string,
     currentUserId: string,
     targetUserId: string,
-  ): Promise<void> {
+  ): Promise<{ groupDeleted: boolean }> {
     const target = targetUserId?.trim();
     if (!target) throw new BadRequestException('userId is required');
 
@@ -202,6 +202,13 @@ export class GroupService {
         userId: target,
       });
     }
+
+    const remaining = await this.memberRepo.count({ where: { groupId } });
+    if (remaining === 0) {
+      await this.eraseGroupById(groupId);
+      return { groupDeleted: true };
+    }
+    return { groupDeleted: false };
   }
 
   /** Вступить в группу по ссылке-приглашению (токен). */
@@ -260,9 +267,11 @@ export class GroupService {
     await this.groupRepo.update({ id: groupId }, { name: title });
   }
 
-  /** Удалить группу, переписку и сообщения. Только админ группы. */
-  async deleteGroup(groupId: string, userId: string): Promise<void> {
-    await this.ensureAdmin(groupId, userId);
+  /**
+   * Полностью удалить группу, чат и сообщения (0 участников или вызов из deleteGroup).
+   * Не проверяет роль — только для внутренних сценариев и после ensureAdmin в deleteGroup.
+   */
+  private async eraseGroupById(groupId: string): Promise<boolean> {
     const convo = await this.convoRepo.findOne({
       where: { type: 'group', groupId },
     });
@@ -280,7 +289,14 @@ export class GroupService {
     }
     await this.memberRepo.delete({ groupId });
     const res = await this.groupRepo.delete({ id: groupId });
-    if (!res.affected) throw new NotFoundException('Group not found');
+    return !!res.affected;
+  }
+
+  /** Удалить группу, переписку и сообщения. Только админ группы. */
+  async deleteGroup(groupId: string, userId: string): Promise<void> {
+    await this.ensureAdmin(groupId, userId);
+    const ok = await this.eraseGroupById(groupId);
+    if (!ok) throw new NotFoundException('Group not found');
   }
 
   /** Обновить ссылку-приглашение (старая перестаёт работать). Только админ. */

@@ -224,7 +224,11 @@ export class ConversationService implements OnModuleInit {
     const existing = await this.convoRepo.findOne({
       where: { type: 'direct', ...pair },
     });
-    if (existing) return existing;
+    if (existing) {
+      await this.ensureDirectParticipant(existing.id, currentUserId);
+      await this.ensureDirectParticipant(existing.id, other);
+      return existing;
+    }
 
     const convo = await this.convoRepo.save(
       this.convoRepo.create({
@@ -249,6 +253,50 @@ export class ConversationService implements OnModuleInit {
       }),
     ]);
     return convo;
+  }
+
+  private async ensureDirectParticipant(
+    conversationId: string,
+    userId: string,
+  ): Promise<void> {
+    const has = await this.partRepo.exist({
+      where: { conversationId, userId },
+    });
+    if (has) return;
+    await this.partRepo.save(
+      this.partRepo.create({
+        conversationId,
+        userId,
+        lastReadSeq: null,
+        lastReadAt: null,
+      }),
+    );
+  }
+
+  /**
+   * Убрать личный диалог из списка пользователя (только снятие участия).
+   * Собеседник и история не затрагиваются.
+   */
+  async removeSelfFromDirectConversation(
+    conversationId: string,
+    userId: string,
+  ): Promise<void> {
+    const convo = await this.convoRepo.findOne({
+      where: { id: conversationId },
+    });
+    if (!convo) throw new NotFoundException('Conversation not found');
+    if (convo.type === 'self') {
+      throw new ForbiddenException('Cannot remove favorites chat');
+    }
+    if (convo.type === 'group') {
+      throw new BadRequestException('Use group leave to exit a group');
+    }
+    if (convo.type !== 'direct') {
+      throw new BadRequestException('Unsupported conversation type');
+    }
+
+    await this.ensureParticipant(conversationId, userId);
+    await this.partRepo.delete({ conversationId, userId });
   }
 
   async getConversation(conversationId: string, userId: string) {
@@ -382,7 +430,23 @@ export class ConversationService implements OnModuleInit {
       .map((c) => c.groupId!)
       .filter(Boolean);
 
-    const [others, groups, lastMsg, unreadRows] = await Promise.all([
+    const [myGroupMemberships, groupMemberCountRows, others, groups, lastMsg, unreadRows] =
+      await Promise.all([
+      groupIds.length
+        ? this.groupMemberRepo.find({
+            where: { groupId: In(groupIds), userId },
+            select: { groupId: true, role: true },
+          })
+        : Promise.resolve([] as { groupId: string; role: string }[]),
+      groupIds.length
+        ? this.groupMemberRepo
+            .createQueryBuilder('gm')
+            .select('gm.groupId', 'groupId')
+            .addSelect('COUNT(gm.userId)', 'cnt')
+            .where('gm.groupId IN (:...ids)', { ids: groupIds })
+            .groupBy('gm.groupId')
+            .getRawMany<{ groupId: string; cnt: string }>()
+        : Promise.resolve([] as { groupId: string; cnt: string }[]),
       directOtherIds.length
         ? this.userRepo.findBy({ id: In(directOtherIds) })
         : Promise.resolve([]),
@@ -405,7 +469,19 @@ export class ConversationService implements OnModuleInit {
         .addSelect('COUNT(m.id)', 'unreadCount')
         .groupBy('m.conversationId')
         .getRawMany<{ conversationId: string; unreadCount: string }>(),
-    ]);
+      ]);
+    const myGroupRoleById = new Map(
+      myGroupMemberships.map((m) => [
+        m.groupId,
+        m.role === 'admin' || m.role === 'member' ? m.role : null,
+      ]),
+    );
+    const memberCountByGroupId = new Map(
+      groupMemberCountRows.map((r) => [
+        r.groupId,
+        Number.parseInt(String(r.cnt), 10),
+      ]),
+    );
     const otherById = new Map(others.map((u) => [u.id, u]));
     const groupById = new Map(groups.map((g) => [g.id, g]));
     const unreadCountByConversationId = new Map(
@@ -483,12 +559,17 @@ export class ConversationService implements OnModuleInit {
 
         // group
         const g = c.groupId ? groupById.get(c.groupId) : null;
+        const gid = c.groupId;
         return {
           id: c.id,
           type: c.type,
           title: g?.name ?? 'Группа',
           avatarUrl: g?.avatarUrl ?? null,
           groupId: c.groupId,
+          myGroupRole:
+            gid != null ? (myGroupRoleById.get(gid) ?? null) : null,
+          groupMemberCount:
+            gid != null ? (memberCountByGroupId.get(gid) ?? 0) : 0,
           myLastReadSeq:
             lastReadSeqByConversationId.get(c.id) != null
               ? Number(lastReadSeqByConversationId.get(c.id))
