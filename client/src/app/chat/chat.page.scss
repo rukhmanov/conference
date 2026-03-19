@@ -376,8 +376,32 @@
   margin-top: 1px;
 }
 
+/**
+ * Группа, входящие: у последнего в серии — треугольный хвост к аватару (остриё влево).
+ */
 .tg-msg-in .tg-bubble-in-group.tg-bubble-group-tail {
-  border-bottom-left-radius: 12px;
+  border-bottom-left-radius: 18px;
+
+  > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    /* ×3 от прежних 18×15: основание уходит в пузырь, стык без щели */
+    bottom: 0;
+    left: -6px;
+    width: 54px;
+    height: 45px;
+    background: var(--tg-bubble-in);
+    clip-path: polygon(0 54%, 100% 0, 100% 100%);
+    transform: rotate(-11deg);
+    transform-origin: 100% 72%;
+    pointer-events: none;
+  }
 }
 
 .tg-bubble-media {
