@@ -103,10 +103,25 @@ export class ChatShellComponent implements OnDestroy {
   private joinedConversationIds = new Set<string>();
   private refreshUnreadDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
+  /** Активные таймеры «истечения» индикатора печати (если не пришёл isTyping: false). */
+  private typingExpiryTimers = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
+  /** Дебаунс загрузки имён участников для групп (по conversationId). */
+  private participantNameFetchTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private inFlightParticipantFetch = new Set<string>();
+
   private baseDocumentTitle = '';
   private readonly onVisibilityChange = () => this.syncBrowserTabIndicator();
 
   conversations = signal<ConversationListItem[]>([]);
+
+  /**
+   * Кто сейчас «печатает» в диалогах (ключ — id беседы из списка).
+   * Не включаем текущего пользователя.
+   */
+  typingByConversation = signal<Map<string, Set<string>>>(new Map());
+
+  /** Кэш displayName по userId (друзья + участники групп по запросу). */
+  userDisplayNames = signal<Map<string, string>>(new Map());
 
   createGroupOpen = signal(false);
   createGroupName = signal('');
@@ -162,9 +177,25 @@ export class ChatShellComponent implements OnDestroy {
 
     // Чтобы корректно считать "не прочитано мной" для входящих сообщений.
     this.api.getMe().subscribe({
-      next: (me) => this.currentUserId = me?.id ?? null,
+      next: (me) => (this.currentUserId = me?.id ?? null),
       error: () => (this.currentUserId = null),
     });
+
+    this.api.listFriends().subscribe({
+      next: (list) => {
+        this.userDisplayNames.update((m) => {
+          const next = new Map(m);
+          for (const u of list ?? []) {
+            const name = u.displayName?.trim();
+            if (name) next.set(u.id, name);
+          }
+          return next;
+        });
+      },
+      error: () => {},
+    });
+
+    this.chatSocket.typing$.pipe(takeUntil(this.destroy$)).subscribe((p) => this.onTypingSocket(p));
 
     this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => this.onIncomingMessage(msg));
     this.chatSocket.messageUpdated$
@@ -197,6 +228,13 @@ export class ChatShellComponent implements OnDestroy {
   ngOnDestroy(): void {
     this.destroy$.next();
     this.destroy$.complete();
+    for (const inner of this.typingExpiryTimers.values()) {
+      for (const t of inner.values()) clearTimeout(t);
+    }
+    this.typingExpiryTimers.clear();
+    for (const t of this.participantNameFetchTimers.values()) clearTimeout(t);
+    this.participantNameFetchTimers.clear();
+    this.inFlightParticipantFetch.clear();
     if (this.refreshUnreadDebounceTimer) {
       clearTimeout(this.refreshUnreadDebounceTimer);
       this.refreshUnreadDebounceTimer = null;
@@ -238,6 +276,7 @@ export class ChatShellComponent implements OnDestroy {
       next: (rows) => {
         const list = this.sortConversations(rows ?? []);
         this.conversations.set(list);
+        this.pruneTypingToConversations(list.map((c) => c.id));
         this.syncBrowserTabIndicator();
         this.syncJoinedConversationRooms(list);
       },
@@ -393,6 +432,144 @@ export class ChatShellComponent implements OnDestroy {
 
   listPreviewIcon(last: ConversationListItem['lastMessage']): string | null {
     return conversationListPreviewIcon(last);
+  }
+
+  /**
+   * Текст превью в списке слева: кто печатает (личка и группы), либо null — показываем последнее сообщение.
+   */
+  listTypingPreview(c: ConversationListItem): string | null {
+    if (c.type === 'self') return null;
+    const my = this.currentUserId;
+    if (!my) return null;
+    const set = this.typingByConversation().get(c.id);
+    if (!set?.size) return null;
+    const typers = [...set].filter((uid) => uid !== my);
+    if (!typers.length) return null;
+
+    if (c.type === 'direct' && c.otherUserId) {
+      if (!typers.includes(c.otherUserId)) return null;
+      const title = c.title?.trim() || 'Собеседник';
+      return `${title} печатает…`;
+    }
+
+    if (c.type === 'group') {
+      const names = typers
+        .map((uid) => this.userDisplayNames().get(uid))
+        .filter((n): n is string => !!n?.trim());
+      if (!names.length) {
+        return typers.length === 1 ? 'Кто-то печатает…' : 'Несколько печатают…';
+      }
+      if (names.length === 1) return `${names[0]} печатает…`;
+      if (names.length === 2) return `${names[0]} и ${names[1]} печатают…`;
+      return `${names.slice(0, -1).join(', ')} и ${names[names.length - 1]} печатают…`;
+    }
+
+    return null;
+  }
+
+  private pruneTypingToConversations(knownIds: string[]): void {
+    const allowed = new Set(knownIds);
+    this.typingByConversation.update((map) => {
+      const next = new Map(map);
+      for (const id of next.keys()) {
+        if (!allowed.has(id)) next.delete(id);
+      }
+      return next;
+    });
+    for (const convId of [...this.typingExpiryTimers.keys()]) {
+      if (allowed.has(convId)) continue;
+      const inner = this.typingExpiryTimers.get(convId);
+      if (inner) {
+        for (const t of inner.values()) clearTimeout(t);
+        this.typingExpiryTimers.delete(convId);
+      }
+    }
+  }
+
+  private onTypingSocket(payload: { conversationId: string; userId: string; isTyping: boolean }): void {
+    const my = this.currentUserId;
+    if (!my || payload.userId === my) return;
+    const { conversationId, userId, isTyping } = payload;
+    if (!conversationId || !userId) return;
+
+    if (isTyping) {
+      this.applyTypingUser(conversationId, userId, true);
+      this.rescheduleTypingExpiry(conversationId, userId);
+      const conv = this.conversations().find((x) => x.id === conversationId);
+      if (conv?.type === 'group') this.scheduleEnsureParticipantNames(conversationId);
+    } else {
+      this.clearTypingExpiryTimer(conversationId, userId);
+      this.applyTypingUser(conversationId, userId, false);
+    }
+  }
+
+  private applyTypingUser(conversationId: string, userId: string, isTyping: boolean): void {
+    this.typingByConversation.update((map) => {
+      const next = new Map(map);
+      const prev = next.get(conversationId);
+      const set = new Set(prev);
+      if (isTyping) set.add(userId);
+      else set.delete(userId);
+      if (set.size === 0) next.delete(conversationId);
+      else next.set(conversationId, set);
+      return next;
+    });
+  }
+
+  private clearTypingExpiryTimer(conversationId: string, userId: string): void {
+    const inner = this.typingExpiryTimers.get(conversationId);
+    if (!inner) return;
+    const t = inner.get(userId);
+    if (t) clearTimeout(t);
+    inner.delete(userId);
+    if (inner.size === 0) this.typingExpiryTimers.delete(conversationId);
+  }
+
+  private rescheduleTypingExpiry(conversationId: string, userId: string): void {
+    this.clearTypingExpiryTimer(conversationId, userId);
+    let inner = this.typingExpiryTimers.get(conversationId);
+    if (!inner) {
+      inner = new Map();
+      this.typingExpiryTimers.set(conversationId, inner);
+    }
+    const t = setTimeout(() => {
+      this.clearTypingExpiryTimer(conversationId, userId);
+      this.applyTypingUser(conversationId, userId, false);
+    }, 5500);
+    inner.set(userId, t);
+  }
+
+  private scheduleEnsureParticipantNames(conversationId: string): void {
+    if (this.inFlightParticipantFetch.has(conversationId)) return;
+    const prev = this.participantNameFetchTimers.get(conversationId);
+    if (prev) clearTimeout(prev);
+    const t = setTimeout(() => {
+      this.participantNameFetchTimers.delete(conversationId);
+      void this.fetchParticipantDisplayNames(conversationId);
+    }, 200);
+    this.participantNameFetchTimers.set(conversationId, t);
+  }
+
+  private fetchParticipantDisplayNames(conversationId: string): void {
+    if (this.inFlightParticipantFetch.has(conversationId)) return;
+    this.inFlightParticipantFetch.add(conversationId);
+    this.chatSocket.getConversation(conversationId).subscribe({
+      next: (raw: unknown) => {
+        const c = raw as { participants?: { userId?: string; user?: { displayName?: string } }[] };
+        const parts = c?.participants ?? [];
+        this.userDisplayNames.update((m) => {
+          const next = new Map(m);
+          for (const p of parts) {
+            const id = p?.userId;
+            const name = p?.user?.displayName?.trim();
+            if (id && name) next.set(id, name);
+          }
+          return next;
+        });
+      },
+      error: () => this.inFlightParticipantFetch.delete(conversationId),
+      complete: () => this.inFlightParticipantFetch.delete(conversationId),
+    });
   }
 
   formatTime(createdAt: string | undefined) {

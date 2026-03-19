@@ -52,6 +52,11 @@
                 <ion-note class="tg-chat-time">{{ formatTime(c.lastMessage?.createdAt ?? c.updatedAt) }}</ion-note>
               </div>
               <ion-note class="tg-chat-preview">
+                @if (listTypingPreview(c); as typingPreview) {
+                <span class="tg-chat-preview-inner tg-chat-preview-typing">
+                  <span class="tg-chat-preview-text">{{ typingPreview }}</span>
+                </span>
+                } @else {
                 <span class="tg-chat-preview-inner">
                   @if (listPreviewIcon(c.lastMessage)) {
                   <ion-icon class="tg-chat-preview-icon" [name]="listPreviewIcon(c.lastMessage)!"
@@ -59,6 +64,7 @@
                   }
                   <span class="tg-chat-preview-text">{{ listPreviewText(c.lastMessage) }}</span>
                 </span>
+                }
               </ion-note>
             </ion-label>
             @if (c.type !== 'self' && c.unreadCount > 0 && c.id !== conversationId()) {
