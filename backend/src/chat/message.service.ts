@@ -157,6 +157,92 @@ export class MessageService implements OnModuleInit {
     return result;
   }
 
+  async listMessagesAfter(params: {
+    conversationId: string;
+    userId: string;
+    afterId?: string;
+    limit?: number;
+  }) {
+    const { conversationId, userId } = params;
+    await this.ensureParticipant(conversationId, userId);
+
+    const limit = Math.max(1, Math.min(100, params.limit ?? 50));
+    const qb = this.msgRepo
+      .createQueryBuilder('m')
+      .where('m.conversationId = :conversationId', { conversationId })
+      .orderBy('m.seq', 'ASC')
+      .addOrderBy('m.id', 'ASC')
+      .take(limit);
+
+    if (params.afterId) {
+      const after = await this.msgRepo.findOne({
+        where: { id: params.afterId, conversationId },
+      });
+      if (after) {
+        qb.andWhere(
+          new Brackets((w) => {
+            w.where('m.seq > :afterSeq', { afterSeq: after.seq }).orWhere(
+              'm.seq = :afterSeq AND m.id > :afterId',
+              { afterSeq: after.seq, afterId: after.id },
+            );
+          }),
+        );
+      }
+    }
+
+    const rows = await qb.getMany();
+    const replyToIds = [
+      ...new Set(rows.map((m) => m.replyToId).filter(Boolean)),
+    ] as string[];
+    const replyMap = new Map<
+      string,
+      { id: string; content: string; senderId: string }
+    >();
+    if (replyToIds.length > 0) {
+      const replyMsgs = await this.msgRepo.find({
+        where: replyToIds.map((id) => ({ id })),
+        select: ['id', 'content', 'senderId'],
+      });
+      for (const r of replyMsgs) {
+        replyMap.set(r.id, {
+          id: r.id,
+          content: r.content,
+          senderId: r.senderId,
+        });
+      }
+    }
+
+    const result: Array<{
+      id: string;
+      conversationId: string;
+      senderId: string;
+      content: string;
+      attachments: MessageAttachment[];
+      createdAt: Date;
+      seq: number;
+      replyToId?: string | null;
+      replyTo?: { id: string; content: string; senderId: string };
+    }> = [];
+
+    for (const m of rows) {
+      const attachments = await this.resolveAttachmentUrls(m.attachments);
+      const replyTo = m.replyToId ? replyMap.get(m.replyToId) : undefined;
+      result.push({
+        id: m.id,
+        conversationId: m.conversationId,
+        senderId: m.senderId,
+        content: m.content,
+        attachments,
+        createdAt: m.createdAt,
+        seq: m.seq,
+        replyToId: m.replyToId ?? undefined,
+        replyTo: replyTo ?? undefined,
+      });
+    }
+
+    return result;
+  }
+
   private async resolveAttachmentUrls(
     attachments: Message['attachments'],
   ): Promise<MessageAttachment[]> {

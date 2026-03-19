@@ -257,6 +257,34 @@ export class ChatSocketService implements OnDestroy {
     });
   }
 
+  listMessagesAfter(
+    conversationId: string,
+    params?: { after?: string; limit?: number },
+  ): Observable<(IncomingChatMessage & { id: string })[]> {
+    return new Observable((subscriber) => {
+      if (!this.socket?.connected) {
+        subscriber.error(new Error('Нет соединения'));
+        return;
+      }
+      const payload = { conversationId, after: params?.after, limit: params?.limit };
+      logSent('conversation:messagesAfter', payload);
+      this.socket.emit(
+        'conversation:messagesAfter',
+        payload,
+        (ack: { error?: string; messages?: (IncomingChatMessage & { id: string })[] }) => {
+          if (ack?.error) {
+            logReceivedError('conversation:messagesAfter', ack);
+            subscriber.error(new Error(ack.error));
+          } else {
+            logReceived('conversation:messagesAfter', ack);
+            subscriber.next(ack.messages ?? []);
+          }
+          subscriber.complete();
+        },
+      );
+    });
+  }
+
   searchMessages(
     conversationId: string,
     query: string,

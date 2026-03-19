@@ -319,6 +319,69 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('conversation:messagesAfter')
+  async handleConversationMessagesAfter(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; after?: string; limit?: number },
+  ): Promise<{ messages: unknown[] } | { error: string }> {
+    this.logger.log(
+      `${B} ← conversation:messagesAfter${X} ${JSON.stringify(payload ?? {})}`,
+    );
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    if (!userId) {
+      this.logger.log(
+        `${R} → conversation:messagesAfter (error)${X} {"error":"Unauthorized"}`,
+      );
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      this.logger.log(
+        `${R} → conversation:messagesAfter (error)${X} {"error":"conversationId is required"}`,
+      );
+      return { error: 'conversationId is required' };
+    }
+
+    const after = payload?.after;
+    if (!after || typeof after !== 'string') {
+      this.logger.log(
+        `${R} → conversation:messagesAfter (error)${X} {"error":"after is required"}`,
+      );
+      return { error: 'after is required' };
+    }
+
+    try {
+      const limit =
+        payload?.limit != null
+          ? Math.max(1, Math.min(100, payload.limit))
+          : undefined;
+
+      const messages = await this.messages.listMessagesAfter({
+        conversationId,
+        userId,
+        afterId: after,
+        limit,
+      });
+
+      this.logger.log(
+        `${G} → conversation:messagesAfter${X} {"messages":${messages.length}}`,
+      );
+
+      return {
+        messages: messages.map((m) => ({
+          ...m,
+          createdAt: toIso(m.createdAt),
+        })),
+      };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.logger.log(
+        `${R} → conversation:messagesAfter (error)${X} {"error":"${msg}"}`,
+      );
+      return { error: msg };
+    }
+  }
+
   @SubscribeMessage('conversation:search')
   async handleConversationSearch(
     client: AuthenticatedSocket,

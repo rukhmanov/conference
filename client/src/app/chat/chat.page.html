@@ -15,6 +15,7 @@
           placeholder="Поиск по сообщениям"
           [value]="searchQuery()"
           (input)="onSearchInput($any($event.target).value)"
+          (focus)="onSearchFocus()"
           autocomplete="off"
           autocapitalize="off"
           spellcheck="false"

@@ -183,10 +183,16 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   loadingHistory = signal(false);
   /** ID самого старого загруженного сообщения (для cursor before). */
   private oldestMessageId: string | null = null;
+  /** ID самого нового загруженного сообщения (для cursor after). */
+  private newestMessageId: string | null = null;
   /** Флаг: находимся ли сейчас у самого низа. */
   isAtBottom = signal(true);
   /** Показывать ли кнопку "вниз к последним сообщениям". */
   showScrollToBottomButton = signal(false);
+  /** Есть ли ещё более новые сообщения внизу. */
+  hasMoreNewerHistory = signal(false);
+  /** Сейчас идёт догрузка более новых сообщений. */
+  loadingNewerHistory = signal(false);
 
   // Поиск по сообщениям
   searchOpen = signal(false);
@@ -473,8 +479,13 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
 
     const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+    const nearBottomThreshold = 150;
     const atBottom = distanceFromBottom < 120;
     this.isAtBottom.set(atBottom);
+
+    if (distanceFromBottom < nearBottomThreshold) {
+      this.loadNewerMessages();
+    }
 
     // Показываем кнопку "вниз" только если пользователь ушёл от низа
     // дальше чем на ~один экран (условно "выше первой страницы"),
@@ -541,6 +552,32 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     });
   }
 
+  private loadNewerMessages(): void {
+    const convoId = this.conversationId();
+    if (!convoId || this.loadingNewerHistory() || !this.hasMoreNewerHistory() || !this.newestMessageId) return;
+
+    this.loadingNewerHistory.set(true);
+
+    this.chatSocket.listMessagesAfter(convoId, { after: this.newestMessageId, limit: 50 }).subscribe({
+      next: (rows: ChatMessage[]) => {
+        const newerAsc = rows ?? [];
+        if (!newerAsc.length) {
+          this.hasMoreNewerHistory.set(false);
+          return;
+        }
+        this.messages.update((list) => [...list, ...newerAsc]);
+        this.newestMessageId = newerAsc[newerAsc.length - 1].id;
+        if (newerAsc.length < 50) this.hasMoreNewerHistory.set(false);
+      },
+      error: () => {
+        // при ошибке просто перестаём пытаться догружать
+      },
+      complete: () => {
+        this.loadingNewerHistory.set(false);
+      },
+    });
+  }
+
   private isNearBottom(threshold = 120): boolean {
     const scrollEl = (this.content as any)?._scrollEl as HTMLElement | undefined;
     if (!scrollEl) return true;
@@ -597,6 +634,30 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }, 300);
   }
 
+  /** Если пользователь кликнул в инпут поиска, но текст не менял,
+   *  то событие `(input)` может не сработать. Здесь догружаем результаты. */
+  onSearchFocus(): void {
+    const q = this.searchQuery().trim();
+    if (!q) return;
+    if (this.searchLoading()) return;
+    if (this.searchResults().length) return;
+
+    const convoId = this.conversationId();
+    if (!convoId) return;
+
+    if (this.searchDebounceTimer) {
+      clearTimeout(this.searchDebounceTimer);
+      this.searchDebounceTimer = null;
+    }
+
+    this.searchLoading.set(true);
+    this.chatSocket.searchMessages(convoId, q, 20).subscribe({
+      next: (rows) => this.searchResults.set(rows ?? []),
+      error: () => this.searchResults.set([]),
+      complete: () => this.searchLoading.set(false),
+    });
+  }
+
   jumpToSearchResult(result: SearchResult): void {
     const convoId = this.conversationId();
     if (!convoId) return;
@@ -615,16 +676,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           const list: ChatMessage[] = [...res.before, res.anchor, ...res.after];
           this.messages.set(list);
           this.oldestMessageId = list.length ? list[0].id : null;
-          this.hasMoreHistory.set(true);
+          this.newestMessageId = list.length ? list[list.length - 1].id : null;
+          this.hasMoreHistory.set(res.before.length === 25);
+          this.hasMoreNewerHistory.set(res.after.length === 25);
           this.highlightedMessageId.set(res.anchor.id);
-          setTimeout(() => {
-            this.scrollToMessageCentered(res.anchor.id);
-            setTimeout(() => {
-              if (this.highlightedMessageId() === res.anchor.id) {
-                this.highlightedMessageId.set(null);
-              }
-            }, 2000);
-          }, 0);
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              this.scrollToMessageCentered(res.anchor.id);
+              setTimeout(() => {
+                if (this.highlightedMessageId() === res.anchor.id) {
+                  this.highlightedMessageId.set(null);
+                }
+              }, 2000);
+            });
+          });
         },
         error: () => {},
       });
@@ -647,18 +712,24 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private scrollToMessageCentered(messageId: string): void {
     const container = this.scrollContainerRef?.nativeElement;
     if (!container) return;
+
+    // Реальный scroll-элемент Ionic (а не вложенный <main>).
+    const scrollEl = this.contentScrollEl ?? container;
     const el = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
     if (!el) return;
 
-    // Центрируем по геометрии относительно контейнера (не offsetTop),
-    // чтобы корректно работать с разной высотой сообщений.
-    const containerRect = container.getBoundingClientRect();
+    const containerRect = scrollEl.getBoundingClientRect();
     const elRect = el.getBoundingClientRect();
-    const containerCenterY = containerRect.top + containerRect.height / 2;
-    const elCenterY = elRect.top + elRect.height / 2;
-    const deltaY = elCenterY - containerCenterY;
 
-    container.scrollTo({ top: Math.max(container.scrollTop + deltaY, 0), behavior: 'smooth' });
+    // Считаем целевой scrollTop относительно текущего положения.
+    const targetTop =
+      scrollEl.scrollTop + (elRect.top - containerRect.top) - (scrollEl.clientHeight - elRect.height) / 2;
+
+    const maxScrollTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    const clampedTop = Math.min(maxScrollTop, Math.max(0, targetTop));
+
+    // Первичный автоскролл без плавности — так надёжнее выставить final scrollTop.
+    scrollEl.scrollTo({ top: clampedTop, behavior: 'auto' });
   }
 
   private async scrollToBottom(): Promise<void> {
@@ -740,11 +811,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         const list = (rows ?? []).slice().reverse();
         this.messages.set(list);
         this.oldestMessageId = list.length ? list[0].id : null;
+        this.newestMessageId = list.length ? list[list.length - 1].id : null;
         this.hasMoreHistory.set((rows ?? []).length === 50);
+        // При обычной загрузке мы забираем последние сообщения — "новее" обычно нет.
+        this.hasMoreNewerHistory.set(false);
       },
       error: () => {
         this.messages.set([]);
         this.hasMoreHistory.set(false);
+        this.hasMoreNewerHistory.set(false);
       },
       complete: () => {
         this.loading.set(false);
