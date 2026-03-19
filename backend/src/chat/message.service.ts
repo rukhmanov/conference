@@ -475,6 +475,21 @@ export class MessageService implements OnModuleInit {
     return ids;
   }
 
+  /** Удалить все сообщения диалога и файлы вложений (для удаления группы). */
+  async deleteAllMessagesForConversation(conversationId: string): Promise<void> {
+    const messages = await this.msgRepo.find({ where: { conversationId } });
+    const keysToDelete = new Set<string>();
+    for (const m of messages) {
+      for (const a of m.attachments ?? []) {
+        if (a?.key) keysToDelete.add(a.key);
+      }
+    }
+    await this.msgRepo.delete({ conversationId });
+    for (const key of keysToDelete) {
+      await this.storage.delete(key);
+    }
+  }
+
   /**
    * Редактировать сообщение. Только автор (senderId === userId) может редактировать.
    * Обновляется только текст (content). Вложения не меняются.

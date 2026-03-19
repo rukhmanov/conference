@@ -40,6 +40,7 @@ import {
   imageOutline,
   personAddOutline,
   pencilOutline,
+  logOutOutline,
   trashOutline,
   createOutline,
   checkmarkOutline,
@@ -208,6 +209,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   groupId = signal<string | null>(null);
   /** Аватар группы (как в списке чатов слева). */
   groupAvatarUrl = signal<string | null>(null);
+  /** Роль текущего пользователя в группе (из conversation:get). */
+  groupMyRole = signal<'admin' | 'member' | null>(null);
   /** Для группового чата — участники (senderId → профиль). */
   conversationType = signal<'direct' | 'group' | 'self'>('direct');
   participantsMap = signal<Map<string, ChatParticipantInfo>>(new Map());
@@ -390,6 +393,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return partnerId ? this.chatSocket.onlineUserIds().has(partnerId) : false;
   });
 
+  isGroupAdmin = computed(() => this.groupMyRole() === 'admin');
+
   constructor() {
     addIcons({
       sendOutline,
@@ -408,6 +413,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       imageOutline,
       personAddOutline,
       pencilOutline,
+      logOutOutline,
       trashOutline,
       createOutline,
       checkmarkOutline,
@@ -854,10 +860,13 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.groupName.set(c?.group?.name ?? null);
           this.groupId.set(c?.group?.id ?? null);
           this.groupAvatarUrl.set(c?.group?.avatarUrl ?? null);
+          const role = (c?.group as { myRole?: string } | null)?.myRole;
+          this.groupMyRole.set(role === 'admin' || role === 'member' ? role : null);
         } else {
           this.groupName.set(null);
           this.groupId.set(null);
           this.groupAvatarUrl.set(null);
+          this.groupMyRole.set(null);
         }
         const map = new Map<string, ChatParticipantInfo>();
         const readAtMap = new Map<string, number | null>();
@@ -1929,6 +1938,80 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       next: (list) => this.addMemberFriends.set(list ?? []),
       error: () => this.addMemberFriends.set([]),
     });
+  }
+
+  async confirmLeaveGroup() {
+    const gId = this.groupId();
+    const uid = this.currentUserId();
+    if (!gId || !uid) return;
+    this.addFriendPopover?.dismiss();
+    const alert = await this.alertCtrl.create({
+      header: 'Покинуть группу?',
+      message: 'Вы перестанете видеть переписку этой группы.',
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Покинуть',
+          role: 'destructive',
+          handler: () => {
+            this.api.removeGroupMember(gId, uid).subscribe({
+              next: () => {
+                this.back();
+                this.toastCtrl
+                  .create({ message: 'Вы вышли из группы', duration: 1500, color: 'success' })
+                  .then((t) => t.present());
+              },
+              error: async () => {
+                const t = await this.toastCtrl.create({
+                  message: 'Не удалось покинуть группу',
+                  color: 'danger',
+                  duration: 2000,
+                });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async confirmDeleteGroup() {
+    const gId = this.groupId();
+    if (!gId || !this.isGroupAdmin()) return;
+    this.addFriendPopover?.dismiss();
+    const name = this.groupName() ?? 'Группа';
+    const alert = await this.alertCtrl.create({
+      header: 'Удалить группу?',
+      message: `Группа «${name}» и вся переписка будут удалены для всех участников.`,
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Удалить',
+          role: 'destructive',
+          handler: () => {
+            this.api.deleteGroup(gId).subscribe({
+              next: () => {
+                this.back();
+                this.toastCtrl
+                  .create({ message: 'Группа удалена', duration: 1500, color: 'success' })
+                  .then((t) => t.present());
+              },
+              error: async () => {
+                const t = await this.toastCtrl.create({
+                  message: 'Не удалось удалить группу',
+                  color: 'danger',
+                  duration: 2000,
+                });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   addFriendToGroup(friendId: string) {

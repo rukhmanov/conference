@@ -105,6 +105,15 @@ export class GroupsController {
     return { ok: true };
   }
 
+  @Delete(':id')
+  async delete(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('id') id: string,
+  ) {
+    await this.groups.deleteGroup(id, req.user.sub);
+    return { ok: true };
+  }
+
   @Post(':id/members')
   async addMember(
     @Req() req: Request & { user: JwtPayload },

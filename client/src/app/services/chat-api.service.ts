@@ -113,6 +113,11 @@ export class ChatApiService {
     return this.http.patch<{ ok: true }>(`${this.api}/groups/${groupId}`, { name: name.trim() });
   }
 
+  /** Полное удаление группы и чата. Только админ группы. */
+  deleteGroup(groupId: string) {
+    return this.http.delete<{ ok: true }>(`${this.api}/groups/${groupId}`);
+  }
+
   getGroup(id: string) {
     return this.http.get<{
       id: string;

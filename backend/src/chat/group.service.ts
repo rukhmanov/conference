@@ -11,7 +11,10 @@ import { GroupMember } from './entities/group-member.entity';
 import { User } from './entities/user.entity';
 import { Conversation } from './entities/conversation.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
+import { VideoRoom } from './entities/video-room.entity';
+import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
 import { generateInviteToken } from './entities/group.entity';
+import { MessageService } from './message.service';
 
 @Injectable()
 export class GroupService {
@@ -24,6 +27,11 @@ export class GroupService {
     private readonly convoRepo: Repository<Conversation>,
     @InjectRepository(ConversationParticipant)
     private readonly convoPartRepo: Repository<ConversationParticipant>,
+    @InjectRepository(VideoRoom)
+    private readonly videoRoomRepo: Repository<VideoRoom>,
+    @InjectRepository(VideoRoomJoinToken)
+    private readonly joinTokenRepo: Repository<VideoRoomJoinToken>,
+    private readonly messages: MessageService,
   ) {}
 
   async listMyGroups(userId: string): Promise<Group[]> {
@@ -250,6 +258,29 @@ export class GroupService {
     const title = name?.trim();
     if (!title) throw new BadRequestException('name is required');
     await this.groupRepo.update({ id: groupId }, { name: title });
+  }
+
+  /** Удалить группу, переписку и сообщения. Только админ группы. */
+  async deleteGroup(groupId: string, userId: string): Promise<void> {
+    await this.ensureAdmin(groupId, userId);
+    const convo = await this.convoRepo.findOne({
+      where: { type: 'group', groupId },
+    });
+    if (convo) {
+      await this.messages.deleteAllMessagesForConversation(convo.id);
+      const room = await this.videoRoomRepo.findOne({
+        where: { conversationId: convo.id },
+      });
+      if (room) {
+        await this.joinTokenRepo.delete({ roomName: room.livekitRoomName });
+        await this.videoRoomRepo.delete({ id: room.id });
+      }
+      await this.convoPartRepo.delete({ conversationId: convo.id });
+      await this.convoRepo.delete({ id: convo.id });
+    }
+    await this.memberRepo.delete({ groupId });
+    const res = await this.groupRepo.delete({ id: groupId });
+    if (!res.affected) throw new NotFoundException('Group not found');
   }
 
   /** Обновить ссылку-приглашение (старая перестаёт работать). Только админ. */

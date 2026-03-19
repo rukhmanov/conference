@@ -11,6 +11,7 @@ import { In, Not, IsNull, Repository } from 'typeorm';
 import { Conversation } from './entities/conversation.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 import { Group } from './entities/group.entity';
+import { GroupMember } from './entities/group-member.entity';
 import { User } from './entities/user.entity';
 import { Message } from './entities/message.entity';
 
@@ -31,6 +32,8 @@ export class ConversationService implements OnModuleInit {
     private readonly partRepo: Repository<ConversationParticipant>,
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     @InjectRepository(Group) private readonly groupRepo: Repository<Group>,
+    @InjectRepository(GroupMember)
+    private readonly groupMemberRepo: Repository<GroupMember>,
     @InjectRepository(Message) private readonly msgRepo: Repository<Message>,
   ) {
     // Отключаем шумные лог-строки backfill/read-receipts и т.п.
@@ -265,11 +268,26 @@ export class ConversationService implements OnModuleInit {
         ? await this.groupRepo.findOne({ where: { id: convo.groupId } })
         : null;
 
+    let myGroupRole: 'admin' | 'member' | null = null;
+    if (convo.type === 'group' && convo.groupId) {
+      const gm = await this.groupMemberRepo.findOne({
+        where: { groupId: convo.groupId, userId },
+      });
+      if (gm?.role === 'admin' || gm?.role === 'member') {
+        myGroupRole = gm.role;
+      }
+    }
+
     return {
       id: convo.id,
       type: convo.type,
       group: group
-        ? { id: group.id, name: group.name, avatarUrl: group.avatarUrl }
+        ? {
+            id: group.id,
+            name: group.name,
+            avatarUrl: group.avatarUrl,
+            myRole: myGroupRole,
+          }
         : null,
       participants: participants.map((p) => ({
         userId: p.userId,
