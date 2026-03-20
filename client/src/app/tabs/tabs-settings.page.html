@@ -42,6 +42,33 @@
     </ion-item>
     }
 
+    <form [formGroup]="bioForm" (ngSubmit)="saveBio()">
+      <ion-item lines="none">
+        <ion-textarea
+          formControlName="bio"
+          label="О себе"
+          labelPlacement="stacked"
+          [counter]="true"
+          [maxlength]="maxBioLen"
+          rows="5"
+          placeholder="Коротко расскажите о себе — это увидят другие на странице профиля"
+          [autoGrow]="true"
+        ></ion-textarea>
+      </ion-item>
+      @if (bioForm.controls.bio.errors?.['maxlength']) {
+      <ion-item lines="none">
+        <ion-label color="danger">
+          <p>Не более {{ maxBioLen }} символов</p>
+        </ion-label>
+      </ion-item>
+      }
+      <ion-item lines="none">
+        <ion-button type="submit" [disabled]="bioSaving() || bioForm.invalid || !bioForm.dirty">
+          Сохранить
+        </ion-button>
+      </ion-item>
+    </form>
+
     <ion-item button (click)="logout()" detail="false">
       <ion-icon name="log-out-outline" slot="start"></ion-icon>
       <ion-label color="danger">Выйти</ion-label>

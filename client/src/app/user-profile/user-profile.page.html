@@ -71,15 +71,23 @@
     </div>
 
     <ion-list lines="full" class="tg-profile-info-list">
-      <ion-item class="tg-profile-username-row">
+      <ion-item class="tg-profile-card-row tg-profile-username-row" lines="full">
         <ion-label>
           <div class="tg-profile-row-label">Имя пользователя</div>
           <div class="tg-profile-at">&#64;{{ u.username }}</div>
         </ion-label>
-        <ion-button fill="clear" slot="end" aria-label="Копировать ник" (click)="copyUsername()">
+        <ion-button fill="clear" slot="end" class="tg-profile-copy-btn" aria-label="Копировать ник" (click)="copyUsername()">
           <ion-icon slot="icon-only" name="copy-outline"></ion-icon>
         </ion-button>
       </ion-item>
+      @if (u.bio?.trim()) {
+      <ion-item class="tg-profile-card-row tg-profile-bio-row" lines="none">
+        <ion-label>
+          <div class="tg-profile-field-caption">О себе</div>
+          <div class="tg-profile-bio-value">{{ u.bio }}</div>
+        </ion-label>
+      </ion-item>
+      }
     </ion-list>
 
     <ion-segment [value]="profileTab()" (ionChange)="onTabChange($event)" class="tg-profile-segment">

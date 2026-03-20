@@ -6,6 +6,7 @@ import {
   Get,
   Param,
   NotFoundException,
+  Patch,
   Post,
   Query,
   Req,
@@ -21,6 +22,7 @@ function toMeResponse(user: {
   displayName: string | null;
   avatarUrl: string | null;
   username: string | null;
+  bio: string | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -30,6 +32,7 @@ function toMeResponse(user: {
     displayName: user.displayName,
     avatarUrl: user.avatarUrl,
     username: user.username,
+    bio: user.bio,
     needsRegistration: user.username == null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
@@ -45,6 +48,16 @@ export class UsersController {
   async me(@Req() req: Request & { user: JwtPayload }) {
     const user = await this.userService.findById(req.user.sub);
     if (!user) return null;
+    return toMeResponse(user);
+  }
+
+  @Patch('me')
+  @UseGuards(JwtAuthGuard)
+  async patchMe(
+    @Req() req: Request & { user: JwtPayload },
+    @Body('bio') bio?: string | null,
+  ) {
+    const user = await this.userService.updateBio(req.user.sub, bio);
     return toMeResponse(user);
   }
 
@@ -86,6 +99,7 @@ export class UsersController {
       username: user.username,
       displayName: user.displayName,
       avatarUrl: user.avatarUrl,
+      bio: user.bio,
       lastSeenAt: user.lastSeenAt ? new Date(user.lastSeenAt).toISOString() : null,
     };
   }

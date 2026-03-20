@@ -16,12 +16,14 @@ export interface PublicUserProfile {
   username: string;
   displayName: string | null;
   avatarUrl: string | null;
+  bio: string | null;
   lastSeenAt: string | null;
 }
 
 export interface MeResponse extends ApiUser {
   username: string | null;
   needsRegistration: boolean;
+  bio: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -65,6 +67,10 @@ export class ChatApiService {
 
   getMe() {
     return this.http.get<MeResponse | null>(`${this.api}/users/me`);
+  }
+
+  patchMe(payload: { bio: string | null }) {
+    return this.http.patch<MeResponse>(`${this.api}/users/me`, payload);
   }
 
   deleteAccount() {

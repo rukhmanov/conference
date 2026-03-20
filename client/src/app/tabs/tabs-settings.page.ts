@@ -1,5 +1,6 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   IonContent,
   IonHeader,
@@ -12,6 +13,7 @@ import {
   IonAvatar,
   IonButton,
   IonToast,
+  IonTextarea,
 } from '@ionic/angular/standalone';
 import { AlertController, ToastController } from '@ionic/angular';
 import { CurrentUserService } from '../auth/current-user.service';
@@ -26,6 +28,7 @@ import { logOutOutline, personCircleOutline, shareOutline, trashOutline } from '
   styleUrls: ['./tabs-settings.page.scss'],
   imports: [
     CommonModule,
+    ReactiveFormsModule,
     IonHeader,
     IonToolbar,
     IonTitle,
@@ -37,6 +40,7 @@ import { logOutOutline, personCircleOutline, shareOutline, trashOutline } from '
     IonAvatar,
     IonButton,
     IonToast,
+    IonTextarea,
   ],
 })
 export class TabsSettingsPage implements OnInit {
@@ -52,6 +56,12 @@ export class TabsSettingsPage implements OnInit {
   /** Полная ссылка на чат с текущим пользователем (если есть username). */
   chatLink = signal<string | null>(null);
   copyToastOpen = signal(false);
+  bioSaving = signal(false);
+
+  readonly maxBioLen = 2000;
+  readonly bioForm = new FormGroup({
+    bio: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(this.maxBioLen)] }),
+  });
 
   constructor() {
     addIcons({ logOutOutline, personCircleOutline, shareOutline, trashOutline });
@@ -66,6 +76,36 @@ export class TabsSettingsPage implements OnInit {
       } else {
         this.chatLink.set(null);
       }
+      this.bioForm.patchValue({ bio: me?.bio ?? '' }, { emitEvent: false });
+      this.bioForm.markAsPristine();
+    });
+  }
+
+  saveBio(): void {
+    if (this.bioForm.invalid || !this.bioForm.dirty) return;
+    const text = (this.bioForm.value.bio ?? '').trim();
+    this.bioSaving.set(true);
+    this.api.patchMe({ bio: text.length ? text : null }).subscribe({
+      next: (me) => {
+        this.bioForm.patchValue({ bio: me.bio ?? '' }, { emitEvent: false });
+        this.bioForm.markAsPristine();
+        void this.toastController.create({
+          message: 'Сохранено',
+          duration: 2000,
+          position: 'top',
+          color: 'success',
+        }).then((t) => t.present());
+      },
+      error: async () => {
+        const toast = await this.toastController.create({
+          message: 'Не удалось сохранить',
+          duration: 3000,
+          position: 'top',
+          color: 'danger',
+        });
+        await toast.present();
+      },
+      complete: () => this.bioSaving.set(false),
     });
   }
 

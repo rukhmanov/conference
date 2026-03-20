@@ -29,6 +29,10 @@ export class User {
   @Column('varchar', { length: 512, nullable: true })
   avatarUrl: string | null;
 
+  /** Текст «о себе» для публичного профиля; задаётся в настройках. */
+  @Column('varchar', { length: 2000, nullable: true })
+  bio: string | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 

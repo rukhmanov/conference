@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -14,6 +15,8 @@ import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
 import { VideoRoom } from './entities/video-room.entity';
 import { Conversation } from './entities/conversation.entity';
 import type { JwtPayload } from '../auth/jwt-auth.guard';
+
+const MAX_BIO_LENGTH = 2000;
 
 @Injectable()
 export class UserService {
@@ -68,6 +71,18 @@ export class UserService {
    * Установить никнейм один раз (только если у пользователя ещё нет username).
    * Нельзя изменить после установки.
    */
+  async updateBio(userId: string, bio: string | null | undefined): Promise<User> {
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new NotFoundException('Пользователь не найден');
+    if (bio === undefined) return user;
+    const s = bio == null ? '' : String(bio).trim();
+    if (s.length > MAX_BIO_LENGTH) {
+      throw new BadRequestException(`Не более ${MAX_BIO_LENGTH} символов`);
+    }
+    user.bio = s.length ? s : null;
+    return this.userRepo.save(user);
+  }
+
   async setUsername(userId: string, username: string): Promise<User> {
     const raw = username.trim().toLowerCase();
     if (!USERNAME_REGEX.test(raw)) {
