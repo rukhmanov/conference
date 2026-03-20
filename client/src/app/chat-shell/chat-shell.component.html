@@ -49,6 +49,9 @@
             <ion-label class="tg-chat-label">
               <div class="tg-chat-row">
                 <span class="tg-chat-name">{{ c.title }}</span>
+                @if (c.type !== 'self' && isChatMuted(c.id)) {
+                <ion-icon class="tg-list-mute-icon" name="volume-mute-outline" aria-label="Уведомления выключены"></ion-icon>
+                }
                 <ion-note class="tg-chat-time">{{ formatTime(c.lastMessage?.createdAt ?? c.updatedAt) }}</ion-note>
               </div>
               <ion-note class="tg-chat-preview">
@@ -74,8 +77,12 @@
           @if (c.type !== 'self') {
           <ion-item-options side="end">
             <ion-item-option color="warning" (click)="toggleMute(c, sliding)">
-              <ion-icon name="volume-mute-outline"></ion-icon>
+              <ion-icon [name]="isChatMuted(c.id) ? 'volume-high-outline' : 'volume-mute-outline'"></ion-icon>
+              @if (isChatMuted(c.id)) {
               Вкл. звук
+              } @else {
+              Выкл. звук
+              }
             </ion-item-option>
             <ion-item-option color="danger" (click)="confirmRemoveConversation(c, sliding)">
               <ion-icon [name]="c.type === 'group' ? 'log-out-outline' : 'trash-outline'"></ion-icon>

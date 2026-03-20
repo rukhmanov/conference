@@ -44,12 +44,15 @@ import {
   logOutOutline,
   videocamOutline,
   volumeMuteOutline,
+  volumeHighOutline,
 } from 'ionicons/icons';
 import {
   ChatSocketService,
   type IncomingChatMessage,
 } from '../services/chat-socket.service';
 import { ChatApiService, type ConversationListItem, type ApiUser } from '../services/chat-api.service';
+import { ChatConversationMuteService } from '../services/chat-conversation-mute.service';
+import { ChatIncomingMessageSoundService } from '../services/chat-incoming-message-sound.service';
 import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat-context-menu/chat-context-menu.component';
 import {
   conversationListPreviewIcon,
@@ -92,6 +95,8 @@ import {
 export class ChatShellComponent implements OnDestroy {
   private chatSocket = inject(ChatSocketService);
   private api = inject(ChatApiService);
+  private conversationMute = inject(ChatConversationMuteService);
+  private incomingSound = inject(ChatIncomingMessageSoundService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private popoverCtrl = inject(PopoverController);
@@ -161,6 +166,7 @@ export class ChatShellComponent implements OnDestroy {
       personCircleOutline,
       refreshOutline,
       volumeMuteOutline,
+      volumeHighOutline,
       trashOutline,
       logOutOutline,
       bookmarkOutline,
@@ -252,12 +258,21 @@ export class ChatShellComponent implements OnDestroy {
     }
   }
 
-  private getTotalUnreadCount(list = this.conversations()): number {
-    return list.reduce((acc, c) => (c.type === 'self' ? acc : acc + (c.unreadCount || 0)), 0);
+  /** Счётчик для заголовка вкладки: без «Избранного» и без приглушённых чатов. */
+  private getTabUnreadCount(list = this.conversations()): number {
+    const muted = this.conversationMute.mutedIds();
+    return list.reduce(
+      (acc, c) => (c.type === 'self' || muted.has(c.id) ? acc : acc + (c.unreadCount || 0)),
+      0,
+    );
+  }
+
+  isChatMuted(id: string): boolean {
+    return this.conversationMute.isMuted(id);
   }
 
   private syncBrowserTabIndicator(): void {
-    const totalUnread = this.getTotalUnreadCount();
+    const totalUnread = this.getTabUnreadCount();
     if (!this.baseDocumentTitle) return;
     if (totalUnread <= 0) {
       document.title = this.baseDocumentTitle;
@@ -376,6 +391,15 @@ export class ChatShellComponent implements OnDestroy {
       });
 
       const sorted = this.sortConversations(next);
+
+      const shouldPlaySound =
+        !this.conversationMute.isMuted(msg.conversationId) &&
+        item.type !== 'self' &&
+        !isFromMe &&
+        myId != null &&
+        nextUnreadCount > (item.unreadCount || 0);
+      if (shouldPlaySound) this.incomingSound.play();
+
       // Update tab title when messages arrive in a background/hidden tab.
       this.syncBrowserTabIndicatorWithList(sorted);
       return sorted;
@@ -383,7 +407,7 @@ export class ChatShellComponent implements OnDestroy {
   }
 
   private syncBrowserTabIndicatorWithList(list: ConversationListItem[]): void {
-    const totalUnread = this.getTotalUnreadCount(list);
+    const totalUnread = this.getTabUnreadCount(list);
     if (!this.baseDocumentTitle) return;
     if (totalUnread <= 0) {
       document.title = this.baseDocumentTitle;
@@ -605,7 +629,7 @@ export class ChatShellComponent implements OnDestroy {
     if (c.type === 'self') return;
     const popover = await this.popoverCtrl.create({
       component: ChatContextMenuComponent,
-      componentProps: { conversation: c },
+      componentProps: { conversation: c, muted: this.conversationMute.isMuted(c.id) },
       event: ev,
     });
     await popover.present();
@@ -615,9 +639,12 @@ export class ChatShellComponent implements OnDestroy {
 
   private handleContextAction(c: ConversationListItem, action: ChatContextAction) {
     switch (action) {
-      case 'mute':
-        this.showToast(c.title, 'Звук уведомлений (в разработке)');
+      case 'mute': {
+        const mutedNow = this.conversationMute.toggle(c.id);
+        void this.showToast(c.title, mutedNow ? 'Уведомления выключены' : 'Уведомления включены');
+        this.syncBrowserTabIndicator();
         break;
+      }
       case 'archive':
         void this.archiveChat(c);
         break;
@@ -782,7 +809,9 @@ export class ChatShellComponent implements OnDestroy {
 
   async toggleMute(c: ConversationListItem, sliding?: IonItemSliding) {
     sliding?.closeOpened();
-    this.showToast(c.title, 'Звук уведомлений (в разработке)');
+    const mutedNow = this.conversationMute.toggle(c.id);
+    void this.showToast(c.title, mutedNow ? 'Уведомления выключены' : 'Уведомления включены');
+    this.syncBrowserTabIndicator();
   }
 
   private async showToast(title: string, message: string) {

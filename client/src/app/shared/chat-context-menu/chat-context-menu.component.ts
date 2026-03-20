@@ -82,7 +82,10 @@ export class ChatContextMenuComponent {
   private popoverCtrl = inject(PopoverController);
 
   conversation = input.required<ConversationListItem>();
-  /** Локальное состояние «выключен звук» (пока без API). */
+  /**
+   * Задаётся из componentProps popover (обычное поле). Не используйте input()/signal —
+   * Ionic перезаписывает props boolean'ом.
+   */
   muted = false;
 
   private conversationValue(): ConversationListItem | undefined {
@@ -116,7 +119,6 @@ export class ChatContextMenuComponent {
   }
 
   async action(action: ChatContextAction) {
-    if (action === 'mute') this.muted = !this.muted;
     await this.popoverCtrl.dismiss(action);
   }
 }

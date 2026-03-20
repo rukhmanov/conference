@@ -252,6 +252,13 @@
   white-space: nowrap;
 }
 
+.tg-list-mute-icon {
+  flex-shrink: 0;
+  font-size: 1rem;
+  color: var(--tg-text-secondary);
+  opacity: 0.85;
+}
+
 .tg-chat-time {
   font-size: 0.75rem;
   color: var(--tg-text-secondary);
