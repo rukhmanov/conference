@@ -120,7 +120,7 @@ export class ChatShellComponent implements OnDestroy {
    */
   typingByConversation = signal<Map<string, Set<string>>>(new Map());
 
-  /** Кэш displayName по userId (друзья + участники групп по запросу). */
+  /** Кэш displayName по userId (контакты + участники групп по запросу). */
   userDisplayNames = signal<Map<string, string>>(new Map());
 
   createGroupOpen = signal(false);

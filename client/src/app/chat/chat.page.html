@@ -89,11 +89,11 @@
             @if (conversationType() === 'direct' && chatPartnerId(); as partnerId) {
               @if (isPartnerFriend()) {
                 <ion-item button (click)="removeFriendFromChat(partnerId)">
-                  <ion-label>Удалить из друзей</ion-label>
+                  <ion-label>Удалить из контактов</ion-label>
                 </ion-item>
               } @else {
                 <ion-item button (click)="requestFriendFromChat(partnerId)">
-                  <ion-label>Добавить в друзья</ion-label>
+                  <ion-label>Добавить в контакты</ion-label>
                 </ion-item>
               }
             } @else if (conversationType() === 'group' && groupId(); as gId) {
@@ -124,7 +124,7 @@
             } @else {
               <ion-item lines="none">
                 <ion-label class="ion-text-center ion-text-secondary">
-                  Добавить в друзья доступно только в личном чате
+                  Добавить в контакты доступно только в личном чате
                 </ion-label>
               </ion-item>
             }
@@ -496,7 +496,7 @@
   }
 </div>
 
-<!-- Модал: добавить участника в группу из друзей -->
+<!-- Модал: добавить участника в группу из контактов -->
 <ion-modal [isOpen]="addMemberModalOpen()" (didDismiss)="addMemberModalOpen.set(false)" [initialBreakpoint]="0.6">
   <ng-template>
     <ion-header>
@@ -531,12 +531,12 @@
         }
         @if (friendsNotInGroup().length === 0 && addMemberFriends().length > 0) {
           <ion-item lines="none">
-            <ion-label class="ion-text-center">Все друзья уже в группе</ion-label>
+            <ion-label class="ion-text-center">Все контакты уже в группе</ion-label>
           </ion-item>
         }
         @if (addMemberFriends().length === 0) {
           <ion-item lines="none">
-            <ion-label class="ion-text-center">Добавьте друзей в разделе «Друзья»</ion-label>
+            <ion-label class="ion-text-center">Добавьте контакты в разделе «Контакты»</ion-label>
           </ion-item>
         }
       </ion-list>

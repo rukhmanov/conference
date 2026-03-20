@@ -69,7 +69,7 @@
             <span>Добавить участников</span>
           </div>
           <ion-button fill="outline" size="small" (click)="openAddMembers()">
-            Пригласить друзей
+            Пригласить из контактов
           </ion-button>
         </div>
       }
@@ -110,7 +110,7 @@
   </ion-content>
 </div>
 
-<!-- Модал: добавить участников из друзей -->
+<!-- Модал: добавить участников из контактов -->
 <ion-modal [isOpen]="addMembersOpen()" (didDismiss)="addMembersOpen.set(false)" [initialBreakpoint]="0.6">
   <ng-template>
     <ion-header>
@@ -145,12 +145,12 @@
         }
         @if (friendsNotInGroup().length === 0 && friends().length > 0) {
           <ion-item lines="none">
-            <ion-label class="ion-text-center">Все друзья уже в группе</ion-label>
+            <ion-label class="ion-text-center">Все контакты уже в группе</ion-label>
           </ion-item>
         }
         @if (friends().length === 0) {
           <ion-item lines="none">
-            <ion-label class="ion-text-center">Добавьте друзей в разделе «Друзья»</ion-label>
+            <ion-label class="ion-text-center">Добавьте контакты в разделе «Контакты»</ion-label>
           </ion-item>
         }
       </ion-list>

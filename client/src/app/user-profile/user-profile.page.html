@@ -59,11 +59,11 @@
           @if (!isSelf() && !isFriend()) {
             <ion-item button lines="none" (click)="addFriend()">
               <ion-icon name="person-add-outline" slot="start"></ion-icon>
-              <ion-label>Добавить в друзья</ion-label>
+              <ion-label>Добавить в контакты</ion-label>
             </ion-item>
           } @else if (!isSelf() && isFriend()) {
             <ion-item lines="none">
-              <ion-label color="medium">Уже в друзьях</ion-label>
+              <ion-label color="medium">Уже в контактах</ion-label>
             </ion-item>
           }
         </ng-template>

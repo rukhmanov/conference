@@ -279,7 +279,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       !this.uploadingAttachment(),
   );
 
-  /** ID собеседника в личном чате (для «Добавить в друзья»). */
+  /** ID собеседника в личном чате (для «Добавить в контакты»). */
   chatPartnerId = computed(() => {
     if (this.conversationType() !== 'direct') return null;
     const cur = this.currentUserId();
@@ -295,10 +295,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return this.participantsMap().get(id)?.username ?? null;
   });
 
-  /** ID друзей (для отображения «Удалить из друзей» вместо «Добавить»). */
+  /** ID контактов (для отображения «Удалить из контактов» вместо «Добавить»). */
   friendIds = signal<Set<string>>(new Set());
 
-  /** Собеседник уже в друзьях. */
+  /** Собеседник уже в контактах. */
   isPartnerFriend = computed(() => {
     const partner = this.chatPartnerId();
     const ids = this.friendIds();
@@ -307,11 +307,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   /** Модал «Добавить участника» в группу. */
   addMemberModalOpen = signal(false);
-  /** Список друзей для выбора в модале добавления участника. */
+  /** Список контактов для выбора в модале добавления участника. */
   addMemberFriends = signal<{ id: string; displayName: string; username?: string | null; avatarUrl?: string | null }[]>([]);
   /** ID пользователя, которого сейчас добавляем (показ спиннера). */
   addingMemberUserId = signal<string | null>(null);
-  /** Друзья, которых ещё нет в группе (по participantsMap). */
+  /** Контакты, которых ещё нет в группе (по participantsMap). */
   friendsNotInGroup = computed(() => {
     const members = new Set(this.participantsMap().keys());
     return this.addMemberFriends().filter((f) => !members.has(f.id));
@@ -2138,8 +2138,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   async removeFriendFromChat(friendId: string) {
     const alert = await this.alertCtrl.create({
-      header: 'Удалить из друзей?',
-      message: `Вы уверены, что хотите удалить ${this.title()} из друзей?`,
+      header: 'Удалить из контактов?',
+      message: `Вы уверены, что хотите удалить ${this.title()} из контактов?`,
       buttons: [
         { text: 'Отмена', role: 'cancel' },
         {
@@ -2157,7 +2157,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       next: async () => {
         await this.addFriendPopover?.dismiss();
         const toast = await this.toastCtrl.create({
-          message: 'Удалено из друзей',
+          message: 'Удалено из контактов',
           duration: 1600,
           color: 'success',
         });
@@ -2170,7 +2170,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       },
       error: async (e) => {
         const msg =
-          (e as { error?: { message?: string } })?.error?.message || 'Не удалось удалить из друзей';
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось удалить из контактов';
         const toast = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
         await toast.present();
       },
