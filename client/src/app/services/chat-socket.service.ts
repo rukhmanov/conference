@@ -5,6 +5,7 @@ import { Observable, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { ConversationListItem } from './chat-api.service';
 import { ConversationListRefreshService } from './conversation-list-refresh.service';
+import { ContactsRealtimeService } from './contacts-realtime.service';
 
 export type FriendshipChangedEvent =
   | { kind: 'blocked'; blockedByUserId: string; conversationId: string | null }
@@ -72,6 +73,7 @@ function logReceivedError(event: string, payload?: unknown): void {
 @Injectable({ providedIn: 'root' })
 export class ChatSocketService implements OnDestroy {
   private convListRefresh = inject(ConversationListRefreshService);
+  private contactsRealtime = inject(ContactsRealtimeService);
 
   private socket: Socket | null = null;
   private token: string | null = null;
@@ -236,6 +238,11 @@ export class ChatSocketService implements OnDestroy {
         this.convListRefresh.invalidate();
       },
     );
+
+    this.socket.on('contacts:sync', (payload: unknown) => {
+      logReceived('contacts:sync', payload);
+      this.contactsRealtime.applyContactsSyncPayload(payload);
+    });
   }
 
   private currentConversationId: string | null = null;
@@ -501,6 +508,7 @@ export class ChatSocketService implements OnDestroy {
     this.joinedConversationCounts.clear();
     this.onlineUserIdsState.set(new Set());
     this.lastSeenAtByUserIdState.set(new Map());
+    this.contactsRealtime.reset();
   }
 
   get isConnected(): boolean {

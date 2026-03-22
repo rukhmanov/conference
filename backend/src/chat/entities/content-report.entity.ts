@@ -9,15 +9,23 @@ import {
 /** Жалобы только на группу или сообщение в группе (как в Telegram). Legacy: `user`. */
 export type ContentReportTargetType = 'group' | 'message' | 'user';
 
+/** Актуальные причины — как в UI; в БД могут быть старые строки у legacy-жалоб. */
 export type ContentReportReason =
   | 'spam'
+  | 'fake'
+  | 'violence'
+  | 'pornography'
+  | 'child_pornography'
+  | 'copyright'
+  | 'personal_data'
+  | 'drugs'
+  | 'other'
   | 'harassment'
   | 'hate_or_discrimination'
   | 'sexual_or_nsfw'
   | 'violence_or_danger'
   | 'impersonation'
-  | 'scam_or_fraud'
-  | 'other';
+  | 'scam_or_fraud';
 
 export type ContentReportStatus = 'pending' | 'reviewed' | 'dismissed';
 

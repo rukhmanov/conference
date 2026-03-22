@@ -44,6 +44,7 @@ export class FriendsController {
         email: r.from.email,
         displayName: r.from.displayName,
         avatarUrl: r.from.avatarUrl,
+        username: r.from.username ?? null,
       },
     }));
   }
@@ -58,6 +59,7 @@ export class FriendsController {
         email: r.to.email,
         displayName: r.to.displayName,
         avatarUrl: r.to.avatarUrl,
+        username: r.to.username ?? null,
       },
     }));
   }
@@ -67,10 +69,11 @@ export class FriendsController {
     @Req() req: Request & { user: JwtPayload },
     @Body() body: { friendId?: string },
   ) {
-    const row = await this.friendships.request(
-      req.user.sub,
-      body?.friendId ?? '',
-    );
+    const friendId = (body?.friendId ?? '').trim();
+    const row = await this.friendships.request(req.user.sub, friendId);
+    if (friendId) {
+      await this.chatGateway.notifyContactsSyncForPair(req.user.sub, friendId);
+    }
     return { id: row.id, status: row.status };
   }
 
@@ -79,10 +82,11 @@ export class FriendsController {
     @Req() req: Request & { user: JwtPayload },
     @Body() body: { friendId?: string },
   ) {
-    const row = await this.friendships.accept(
-      req.user.sub,
-      body?.friendId ?? '',
-    );
+    const friendId = (body?.friendId ?? '').trim();
+    const row = await this.friendships.accept(req.user.sub, friendId);
+    if (friendId) {
+      await this.chatGateway.notifyContactsSyncForPair(req.user.sub, friendId);
+    }
     return { id: row.id, status: row.status };
   }
 
@@ -91,7 +95,11 @@ export class FriendsController {
     @Req() req: Request & { user: JwtPayload },
     @Body() body: { friendId?: string },
   ) {
-    await this.friendships.declineRequest(req.user.sub, body?.friendId ?? '');
+    const friendId = (body?.friendId ?? '').trim();
+    await this.friendships.declineRequest(req.user.sub, friendId);
+    if (friendId) {
+      await this.chatGateway.notifyContactsSyncForPair(req.user.sub, friendId);
+    }
     return { ok: true };
   }
 
@@ -100,7 +108,11 @@ export class FriendsController {
     @Req() req: Request & { user: JwtPayload },
     @Body() body: { friendId?: string },
   ) {
-    await this.friendships.revokeRequest(req.user.sub, body?.friendId ?? '');
+    const friendId = (body?.friendId ?? '').trim();
+    await this.friendships.revokeRequest(req.user.sub, friendId);
+    if (friendId) {
+      await this.chatGateway.notifyContactsSyncForPair(req.user.sub, friendId);
+    }
     return { ok: true };
   }
 
@@ -109,7 +121,11 @@ export class FriendsController {
     @Req() req: Request & { user: JwtPayload },
     @Param('friendId') friendId: string,
   ) {
-    await this.friendships.remove(req.user.sub, friendId);
+    const other = decodeURIComponent(friendId).trim();
+    await this.friendships.remove(req.user.sub, other);
+    if (other) {
+      await this.chatGateway.notifyContactsSyncForPair(req.user.sub, other);
+    }
     return { ok: true };
   }
 
@@ -131,6 +147,7 @@ export class FriendsController {
         blockedByUserId: req.user.sub,
         conversationId,
       });
+      await this.chatGateway.notifyContactsSyncForPair(req.user.sub, friendId);
     }
     return { id: row.id, status: row.status };
   }
@@ -153,6 +170,7 @@ export class FriendsController {
         unblockedByUserId: req.user.sub,
         conversationId,
       });
+      await this.chatGateway.notifyContactsSyncForPair(req.user.sub, friendId);
     }
     return { ok: true };
   }

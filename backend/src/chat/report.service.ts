@@ -20,12 +20,13 @@ import { Group } from './entities/group.entity';
 
 const ALLOWED_REASONS = new Set<ContentReportReason>([
   'spam',
-  'harassment',
-  'hate_or_discrimination',
-  'sexual_or_nsfw',
-  'violence_or_danger',
-  'impersonation',
-  'scam_or_fraud',
+  'fake',
+  'violence',
+  'pornography',
+  'child_pornography',
+  'copyright',
+  'personal_data',
+  'drugs',
   'other',
 ]);
 

@@ -56,8 +56,42 @@
   transition: background 0.15s, color 0.15s;
 }
 
+.tab-btn-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.tab-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  margin-bottom: 2px;
+}
+
+.tab-count-badge {
+  position: absolute;
+  top: -5px;
+  right: -10px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--ion-color-danger);
+  color: var(--ion-color-danger-contrast, #fff);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
 .tab-btn ion-icon {
   font-size: 24px;
+}
+
+/* Иконка сразу в ссылке («Все чаты», «Настройки») — отступ как у обёртки у «Контакты». */
+.tab-btn > ion-icon {
   margin-bottom: 2px;
 }
 
@@ -114,9 +148,16 @@
     border-radius: 12px;
   }
 
-  .tab-btn ion-icon {
+  .tab-icon-wrap {
     margin-bottom: 4px;
+  }
+
+  .tab-btn ion-icon {
     font-size: 24px;
+  }
+
+  .tab-btn > ion-icon {
+    margin-bottom: 4px;
   }
 
   .tab-label {

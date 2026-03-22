@@ -21,21 +21,22 @@
     Ваши жалобы рассматриваются модератором. Ложные сообщения могут ограничить доступ к функции.
   </p>
 
-  <form (ngSubmit)="submit()">
-    <ion-list lines="none">
-      <ion-item lines="full">
-        <ion-select
-          label="Причина"
-          labelPlacement="stacked"
-          interface="action-sheet"
-          [formControl]="form.controls.reason"
-          [disabled]="submitting"
-        >
-          @for (opt of reasonOptions; track opt.value) {
-            <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
-          }
-        </ion-select>
-      </ion-item>
+  <form id="report-form" (ngSubmit)="submit()">
+    <ion-list lines="full">
+      <ion-radio-group [formControl]="form.controls.reason">
+        @for (opt of reasonOptions; track opt.value) {
+          <ion-item lines="full">
+            <ion-radio
+              [value]="opt.value"
+              labelPlacement="end"
+              justify="space-between"
+              [disabled]="submitting"
+            >
+              {{ opt.label }}
+            </ion-radio>
+          </ion-item>
+        }
+      </ion-radio-group>
       <ion-item lines="none">
         <ion-textarea
           label="Комментарий (необязательно)"
@@ -49,13 +50,19 @@
         ></ion-textarea>
       </ion-item>
     </ion-list>
-    <ion-button
-      expand="block"
-      type="submit"
-      class="ion-margin-top"
-      [disabled]="form.invalid || submitting"
-    >
-      Отправить
-    </ion-button>
   </form>
 </ion-content>
+<ion-footer class="ion-no-border">
+  <ion-toolbar>
+    <div class="ion-padding">
+      <ion-button
+        expand="block"
+        type="submit"
+        form="report-form"
+        [disabled]="form.invalid || submitting"
+      >
+        Пожаловаться
+      </ion-button>
+    </div>
+  </ion-toolbar>
+</ion-footer>

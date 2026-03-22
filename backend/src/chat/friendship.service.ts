@@ -107,6 +107,24 @@ export class FriendshipService {
       .filter((x): x is { friendshipId: string; to: User } => !!x.to);
   }
 
+  async countIncomingPending(currentUserId: string): Promise<number> {
+    return this.friendshipRepo
+      .createQueryBuilder('f')
+      .where('f.status = :st', { st: 'pending' })
+      .andWhere('(f.userAId = :uid OR f.userBId = :uid)', { uid: currentUserId })
+      .andWhere('f.requesterId != :uid', { uid: currentUserId })
+      .getCount();
+  }
+
+  async countOutgoingPending(currentUserId: string): Promise<number> {
+    return this.friendshipRepo
+      .createQueryBuilder('f')
+      .where('f.status = :st', { st: 'pending' })
+      .andWhere('(f.userAId = :uid OR f.userBId = :uid)', { uid: currentUserId })
+      .andWhere('f.requesterId = :uid', { uid: currentUserId })
+      .getCount();
+  }
+
   /** Для профиля / лички: не «accepted», если запись в статусе blocked. */
   async getFriendshipRelation(
     viewerId: string,

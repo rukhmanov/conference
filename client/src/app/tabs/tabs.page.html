@@ -7,8 +7,15 @@
       <span class="tab-label">Все чаты</span>
     </a>
     <a routerLink="/chat/tabs/friends" routerLinkActive="active" class="tab-btn" aria-label="Контакты">
-      <ion-icon name="people-outline"></ion-icon>
-      <span class="tab-label">Контакты</span>
+      <span class="tab-btn-stack">
+        <span class="tab-icon-wrap">
+          <ion-icon name="people-outline"></ion-icon>
+          @if (contactsRequestsBadge() > 0) {
+            <span class="tab-count-badge">{{ contactsRequestsBadge() }}</span>
+          }
+        </span>
+        <span class="tab-label">Контакты</span>
+      </span>
     </a>
     <div class="tabs-spacer"></div>
     <a routerLink="/chat/tabs/settings" routerLinkActive="active" class="tab-btn" aria-label="Настройки">

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, Input, inject } from '@angular/core';
 import {
   IonHeader,
+  IonFooter,
   IonToolbar,
   IonTitle,
   IonButtons,
@@ -9,8 +10,8 @@ import {
   IonContent,
   IonList,
   IonItem,
-  IonSelect,
-  IonSelectOption,
+  IonRadio,
+  IonRadioGroup,
   IonTextarea,
   ModalController,
   ToastController,
@@ -26,6 +27,7 @@ import { REPORT_REASON_OPTIONS } from './report-reasons';
     CommonModule,
     ReactiveFormsModule,
     IonHeader,
+    IonFooter,
     IonToolbar,
     IonTitle,
     IonButtons,
@@ -33,8 +35,8 @@ import { REPORT_REASON_OPTIONS } from './report-reasons';
     IonContent,
     IonList,
     IonItem,
-    IonSelect,
-    IonSelectOption,
+    IonRadio,
+    IonRadioGroup,
     IonTextarea,
   ],
   templateUrl: './report-modal.component.html',
@@ -69,9 +71,7 @@ export class ReportModalComponent {
   });
 
   headerTitle(): string {
-    return this.targetType === 'message'
-      ? 'Пожаловаться на сообщение'
-      : 'Пожаловаться на группу';
+    return 'Пожаловаться';
   }
 
   cancel(): void {

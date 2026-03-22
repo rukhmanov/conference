@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonHeader,
@@ -38,7 +39,8 @@ import {
 } from 'ionicons/icons';
 import { switchMap, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
-import { ChatApiService, type PublicUserProfile } from '../services/chat-api.service';
+import { ChatApiService, type FriendshipRelation, type PublicUserProfile } from '../services/chat-api.service';
+import { ContactsRealtimeService } from '../services/contacts-realtime.service';
 import { ChatSocketService } from '../services/chat-socket.service';
 import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
 import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
@@ -79,6 +81,8 @@ export class UserProfilePage implements OnInit {
   private toastCtrl = inject(ToastController);
   private alertCtrl = inject(AlertController);
   private popoverCtrl = inject(PopoverController);
+  private contactsRt = inject(ContactsRealtimeService);
+  private destroyRef = inject(DestroyRef);
 
   readonly user = signal<PublicUserProfile | null>(null);
   readonly loading = signal(true);
@@ -98,8 +102,16 @@ export class UserProfilePage implements OnInit {
     return u ? this.friendIdSet().has(u.id) : false;
   });
 
-  /** Заявки / контакт с этим профилем (только с JWT). */
-  readonly friendshipRelation = computed(() => this.user()?.friendshipStatus ?? 'none');
+  /**
+   * Заявки / контакт с этим профилем: сначала `contacts:sync`, иначе ответ профиля по HTTP.
+   */
+  readonly friendshipRelation = computed((): FriendshipRelation => {
+    const u = this.user();
+    if (!u?.id) return 'none';
+    const fromRt = this.contactsRt.relationWithPeer(u.id);
+    if (fromRt !== undefined) return fromRt;
+    return u.friendshipStatus ?? 'none';
+  });
 
   readonly profileRestricted = computed(() => !!this.user()?.profileRestricted);
 
@@ -184,6 +196,14 @@ export class UserProfilePage implements OnInit {
   }
 
   ngOnInit(): void {
+    this.contactsRt.contactsSync$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((p) => {
+        const u = this.user();
+        if (!u?.id || p.peerUserId !== u.id) return;
+        if (p.relationWithPeer === 'accepted') this.refreshFriendsSet();
+      });
+
     const token = localStorage.getItem('auth_token');
     if (token) this.chatSocket.connect(token);
 

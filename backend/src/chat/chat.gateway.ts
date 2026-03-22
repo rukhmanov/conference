@@ -13,6 +13,10 @@ import type { JwtPayload } from '../auth/jwt-auth.guard';
 import { MessageService } from './message.service';
 import { ConversationService } from './conversation.service';
 import { UserService } from './user.service';
+import {
+  FriendshipService,
+  type FriendshipRelation,
+} from './friendship.service';
 
 export interface ChatMessageAttachment {
   type: 'image' | 'video' | 'voice';
@@ -66,6 +70,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly messages: MessageService,
     private readonly conversations: ConversationService,
     private readonly users: UserService,
+    private readonly friendships: FriendshipService,
   ) {
     // Отключаем шумные лог-строки (typing/messages/list/get/send и т.п.).
     // Оставляем warn/error как есть.
@@ -103,6 +108,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     await client.join('presence');
     await client.join(`user:${userId}`);
     this.markUserOnline(client);
+    void this.emitContactsSnapshotOnConnect(userId);
   }
 
   handleDisconnect(client: AuthenticatedSocket): void {
@@ -852,5 +858,55 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     payload: { unblockedByUserId: string; conversationId: string | null },
   ): void {
     this.server.to(`user:${notifyUserId}`).emit('friendship:unblocked', payload);
+  }
+
+  /**
+   * Счётчики заявок и (опционально) связь с `peerUserId` для обновления профиля/лички.
+   */
+  private async emitContactsStateToUser(
+    userId: string,
+    peerUserId: string | null,
+  ): Promise<void> {
+    const incomingPendingCount =
+      await this.friendships.countIncomingPending(userId);
+    const outgoingPendingCount =
+      await this.friendships.countOutgoingPending(userId);
+    let relationWithPeer: FriendshipRelation | undefined;
+    if (peerUserId && peerUserId !== userId) {
+      relationWithPeer = await this.friendships.getFriendshipRelation(
+        userId,
+        peerUserId,
+      );
+    }
+    const payload: {
+      incomingPendingCount: number;
+      outgoingPendingCount: number;
+      peerUserId?: string;
+      relationWithPeer?: FriendshipRelation;
+    } = {
+      incomingPendingCount,
+      outgoingPendingCount,
+    };
+    if (peerUserId && peerUserId !== userId && relationWithPeer !== undefined) {
+      payload.peerUserId = peerUserId;
+      payload.relationWithPeer = relationWithPeer;
+    }
+    this.server.to(`user:${userId}`).emit('contacts:sync', payload);
+  }
+
+  /** После любого изменения контактов/заявок между двумя пользователями. */
+  async notifyContactsSyncForPair(
+    userIdA: string,
+    userIdB: string,
+  ): Promise<void> {
+    if (!userIdA || !userIdB || userIdA === userIdB) return;
+    await this.emitContactsStateToUser(userIdA, userIdB);
+    await this.emitContactsStateToUser(userIdB, userIdA);
+  }
+
+  /** Только счётчики (при подключении сокета). */
+  async emitContactsSnapshotOnConnect(userId: string): Promise<void> {
+    if (!userId) return;
+    await this.emitContactsStateToUser(userId, null);
   }
 }

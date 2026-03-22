@@ -57,6 +57,7 @@ import {
 } from 'ionicons/icons';
 import { ChatApiService, type FriendshipRelation } from '../services/chat-api.service';
 import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
+import { ContactsRealtimeService } from '../services/contacts-realtime.service';
 import { ChatSocketService, type SearchResult } from '../services/chat-socket.service';
 import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
 import { MediaService } from '../services/media.service';
@@ -171,6 +172,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private modalCtrl = inject(ModalController);
   private chatSocket = inject(ChatSocketService);
   private convListRefresh = inject(ConversationListRefreshService);
+  private contactsRt = inject(ContactsRealtimeService);
   private profileReturn = inject(ProfileReturnConversationService);
   private mediaService = inject(MediaService);
   private voiceRecorder = inject(VoiceRecorderService);
@@ -341,6 +343,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return other ?? null;
   });
 
+  /**
+   * Связь контактов с собеседником: приоритет у `contacts:sync`, иначе из conversation:get.
+   */
+  readonly partnerFriendshipRelation = computed((): FriendshipRelation => {
+    const partner = this.chatPartnerId();
+    const base = this.friendshipWithPartner();
+    if (this.conversationType() !== 'direct' || !partner) {
+      return base ?? 'none';
+    }
+    const fromRt = this.contactsRt.relationWithPeer(partner);
+    if (fromRt !== undefined) return fromRt;
+    return base ?? 'none';
+  });
+
   /** Никнейм собеседника в личном чате — для экрана «Информация». */
   directPartnerUsername = computed(() => {
     const id = this.chatPartnerId();
@@ -362,7 +378,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   canRequestFriendInDirectChat = computed(() => {
     if (this.conversationType() !== 'direct') return false;
     if (this.isPartnerFriend()) return false;
-    const fr = this.friendshipWithPartner();
+    const fr = this.partnerFriendshipRelation();
     if (fr === 'pending_sent' || fr === 'pending_received') return false;
     return this.directBlockStatus() === 'none';
   });
@@ -370,19 +386,19 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   canRevokeFriendRequestInDirectChat = computed(() => {
     if (this.conversationType() !== 'direct') return false;
     if (this.directBlockStatus() !== 'none') return false;
-    return this.friendshipWithPartner() === 'pending_sent';
+    return this.partnerFriendshipRelation() === 'pending_sent';
   });
 
   canAcceptFriendRequestInDirectChat = computed(() => {
     if (this.conversationType() !== 'direct') return false;
     if (this.directBlockStatus() !== 'none') return false;
-    return this.friendshipWithPartner() === 'pending_received';
+    return this.partnerFriendshipRelation() === 'pending_received';
   });
 
   canDeclineFriendRequestInDirectChat = computed(() => {
     if (this.conversationType() !== 'direct') return false;
     if (this.directBlockStatus() !== 'none') return false;
-    return this.friendshipWithPartner() === 'pending_received';
+    return this.partnerFriendshipRelation() === 'pending_received';
   });
 
   /** Меню «Ещё» только если есть действия (не показывать пустой popover). */
@@ -595,6 +611,17 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       }
       if (ev.kind === 'blocked' && (ev.conversationId === id || (partner && ev.blockedByUserId === partner))) {
         this.refreshConversationMeta();
+      }
+    });
+
+    this.contactsRt.contactsSync$.pipe(takeUntil(this.destroy$)).subscribe((p) => {
+      const partner = this.chatPartnerId();
+      if (!partner || p.peerUserId !== partner) return;
+      if (p.relationWithPeer === 'accepted') {
+        this.api.listFriends().subscribe({
+          next: (friends) => this.friendIds.set(new Set((friends ?? []).map((f) => f.id))),
+          error: () => {},
+        });
       }
     });
   }

@@ -1,7 +1,10 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  IonAvatar,
   IonBackButton,
+  IonBadge,
   IonButton,
   IonButtons,
   IonContent,
@@ -25,9 +28,13 @@ import {
   checkmarkOutline,
   closeOutline,
   personAddOutline,
+  personCircleOutline,
   searchOutline,
 } from 'ionicons/icons';
+import { Router } from '@angular/router';
+import { forkJoin } from 'rxjs';
 import { ChatApiService, ApiUser } from '../services/chat-api.service';
+import { ContactsRealtimeService } from '../services/contacts-realtime.service';
 
 type Tab = 'friends' | 'requests';
 
@@ -45,16 +52,21 @@ type Tab = 'friends' | 'requests';
   IonSegmentButton,
   IonList,
   IonListHeader,
+  IonAvatar,
   IonItem,
   IonLabel,
   IonSearchbar,
   IonButton,
+  IonBadge,
   IonIcon,
   ],
 })
 export class FriendsPage {
   private api = inject(ChatApiService);
+  private router = inject(Router);
   private toastCtrl = inject(ToastController);
+  private contactsRt = inject(ContactsRealtimeService);
+  private destroyRef = inject(DestroyRef);
 
   tab = signal<Tab>('friends');
 
@@ -76,21 +88,58 @@ export class FriendsPage {
     );
   });
 
+  /** Бейдж на сегменте «Заявки» — только входящие (исходящие не считаем). */
+  readonly requestsTabBadge = this.contactsRt.incomingPendingCount;
+
   constructor() {
     addIcons({
       personAddOutline,
+      personCircleOutline,
       checkmarkOutline,
       searchOutline,
       closeOutline,
       arrowUndoOutline,
     });
     this.load();
+    this.contactsRt.contactsSync$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadRequestsOnly());
   }
 
   load() {
-    this.api.listFriends().subscribe({ next: (x) => this.friends.set(x ?? []) });
-    this.api.listFriendRequests().subscribe({ next: (x) => this.requests.set(x ?? []) });
-    this.api.listOutgoingFriendRequests().subscribe({ next: (x) => this.outgoing.set(x ?? []) });
+    forkJoin({
+      friends: this.api.listFriends(),
+      incoming: this.api.listFriendRequests(),
+      outgoing: this.api.listOutgoingFriendRequests(),
+    }).subscribe({
+      next: ({ friends, incoming, outgoing }) => {
+        this.friends.set(friends ?? []);
+        this.requests.set(incoming ?? []);
+        this.outgoing.set(outgoing ?? []);
+        this.contactsRt.seedPendingCountsFromHttp(
+          (incoming ?? []).length,
+          (outgoing ?? []).length,
+        );
+      },
+      error: () => {
+        this.friends.set([]);
+        this.requests.set([]);
+        this.outgoing.set([]);
+      },
+    });
+  }
+
+  private loadRequestsOnly() {
+    forkJoin({
+      incoming: this.api.listFriendRequests(),
+      outgoing: this.api.listOutgoingFriendRequests(),
+    }).subscribe({
+      next: ({ incoming, outgoing }) => {
+        this.requests.set(incoming ?? []);
+        this.outgoing.set(outgoing ?? []);
+      },
+      error: () => {},
+    });
   }
 
   async requestFriend(id: string) {
@@ -163,6 +212,20 @@ export class FriendsPage {
         await toast.present();
       },
     });
+  }
+
+  async openUserProfile(u: ApiUser): Promise<void> {
+    const name = u.username?.trim();
+    if (!name) {
+      const t = await this.toastCtrl.create({
+        message: 'У пользователя не задан никнейм — профиль недоступен',
+        duration: 2200,
+        color: 'medium',
+      });
+      await t.present();
+      return;
+    }
+    void this.router.navigate(['/chat/tabs/chats/user', name]);
   }
 
   onSearchInput(ev: Event) {
