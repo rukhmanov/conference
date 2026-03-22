@@ -10,7 +10,6 @@ import { Conversation } from './entities/conversation.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 import { Message } from './entities/message.entity';
 import { VideoRoom } from './entities/video-room.entity';
-import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
 import { ContentReport } from './entities/content-report.entity';
 import { UserService } from './user.service';
 import { UsersController } from './users.controller';
@@ -38,7 +37,6 @@ import { ReportsController } from './reports.controller';
       ConversationParticipant,
       Message,
       VideoRoom,
-      VideoRoomJoinToken,
       ContentReport,
     ]),
     AuthModule,

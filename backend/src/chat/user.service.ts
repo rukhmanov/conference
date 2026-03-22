@@ -11,7 +11,6 @@ import { ConversationParticipant } from './entities/conversation-participant.ent
 import { Message } from './entities/message.entity';
 import { Friendship } from './entities/friendship.entity';
 import { GroupMember } from './entities/group-member.entity';
-import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
 import { VideoRoom } from './entities/video-room.entity';
 import { Conversation } from './entities/conversation.entity';
 import { ContentReport } from './entities/content-report.entity';
@@ -32,8 +31,6 @@ export class UserService {
     private readonly friendshipRepo: Repository<Friendship>,
     @InjectRepository(GroupMember)
     private readonly groupMemberRepo: Repository<GroupMember>,
-    @InjectRepository(VideoRoomJoinToken)
-    private readonly joinTokenRepo: Repository<VideoRoomJoinToken>,
     @InjectRepository(VideoRoom)
     private readonly videoRoomRepo: Repository<VideoRoom>,
     @InjectRepository(Conversation)
@@ -153,15 +150,8 @@ export class UserService {
       .delete()
       .where('"reporterId" = :id OR "reportedUserId" = :id', { id: userId })
       .execute();
-    await this.joinTokenRepo.delete({ userId });
     await this.msgRepo.delete({ senderId: userId });
     await this.partRepo.delete({ userId });
-    const myRooms = await this.videoRoomRepo.find({
-      where: { createdById: userId },
-    });
-    for (const room of myRooms) {
-      await this.joinTokenRepo.delete({ roomName: room.livekitRoomName });
-    }
     await this.videoRoomRepo.delete({ createdById: userId });
     await this.convoRepo.delete({ type: 'direct', userAId: userId });
     await this.convoRepo.delete({ type: 'direct', userBId: userId });

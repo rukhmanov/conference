@@ -8,6 +8,27 @@
 
 ## 1. LiveKit server (обязательно для видео)
 
+LiveKit — отдельный процесс (сигналинг + медиа), в Nest не встраивается. Удобнее всего поднять его **через Docker** вместе с фронтом и бэкендом:
+
+```bash
+# из корня репозитория (нужны Docker и concurrently)
+npm run dev:with-livekit
+```
+
+Только контейнер LiveKit (если бэкенд и клиент уже запущены):
+
+```bash
+npm run dev:livekit
+```
+
+Либо через Compose: `docker compose up livekit` (порт `7880`).
+
+Скрипты и `docker-compose` используют `--bind 0.0.0.0`: в образе `--dev` по умолчанию слушает только loopback внутри контейнера, иначе с хоста `ws://localhost:7880` даёт обрыв соединения.
+
+**Ключи API:** токен для комнаты подписывает **Nest** (`LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` в `backend/.env`), а **LiveKit** в Docker должен знать ту же пару. Скрипт `dev:livekit` и compose подставляют `LIVEKIT_KEYS=devkey: secret` — тогда в `.env` бэкенда должны быть `LIVEKIT_API_KEY=devkey` и `LIVEKIT_API_SECRET=secret`. Если у вас другие ключи, перед `npm run dev:livekit` задайте, например: `export LIVEKIT_KEYS='ваш_ключ: ваш_секрет'` (как в `.env` бэкенда). Запуск LiveKit в Docker при локальном Nest — нормальная схема, она не мешает.
+
+Без Docker — бинарь на машину:
+
 ```bash
 # macOS
 brew install livekit && livekit-server --dev
@@ -16,6 +37,7 @@ brew install livekit && livekit-server --dev
 curl -sSL https://get.livekit.io | bash
 livekit-server --dev
 ```
+
 Сервер будет на `ws://localhost:7880`, ключи `devkey` / `secret`.
 
 ## 2. Бэкенд

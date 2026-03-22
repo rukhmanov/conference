@@ -231,7 +231,7 @@ export class ChatApiService {
   }
 
   createRoomLink(conversationId: string) {
-    return this.http.post<{ roomName: string; joinUrl: string; expiresAt: string }>(
+    return this.http.post<{ roomName: string }>(
       `${this.api}/conversations/${conversationId}/room`,
       {},
     );

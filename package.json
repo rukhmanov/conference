@@ -3,6 +3,8 @@
   "private": true,
   "scripts": {
     "dev": "concurrently -n backend,frontend -c blue,green --prefix-length 10 \"npm run start:dev --prefix backend\" \"npm run start --prefix client\"",
+    "dev:livekit": "bash scripts/dev-livekit-docker.sh",
+    "dev:with-livekit": "concurrently -n backend,frontend,livekit -c blue,green,yellow --prefix-length 10 \"npm run start:dev --prefix backend\" \"npm run start --prefix client\" \"bash scripts/dev-livekit-docker.sh\"",
     "dev:all": "concurrently -n backend,frontend,minio -c blue,green,magenta --prefix-length 10 \"npm run start:dev --prefix backend\" \"npm run start --prefix client\" \"docker run --rm -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin minio/minio server /data\"",
     "dev:terminals": "bash scripts/open-dev-terminals.sh",
     "dev:be": "npm run start:dev --prefix backend",

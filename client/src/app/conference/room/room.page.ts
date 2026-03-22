@@ -1,4 +1,5 @@
 import { Component, OnDestroy, computed, signal, inject, NgZone } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
@@ -24,8 +25,9 @@ import { HeaderUserMenuComponent } from '../shared/header-user-menu/header-user-
 import { Room, RoomEvent, Track } from 'livekit-client';
 import type { RemoteParticipant } from 'livekit-client';
 import { LocalAudioTrack, LocalVideoTrack } from 'livekit-client';
-import { LivekitService } from '../services/livekit.service';
-import { CurrentUserService } from '../auth/current-user.service';
+import { LivekitService } from '../../services/livekit.service';
+import { CurrentUserService } from '../../auth/current-user.service';
+import { coalesceLiveKitWebSocketUrl } from '../../shared/livekit-connect-url';
 import { addIcons } from 'ionicons';
 import type { ScreenShareCaptureOptions } from 'livekit-client';
 import {
@@ -100,8 +102,6 @@ export class RoomPage implements OnDestroy {
   room = signal<Room | null>(null);
   roomName = '';
   participantName = '';
-  /** Одноразовый токен для входа (когда пришли из чата на другой домен) */
-  joinToken: string | null = null;
   joined = signal(false);
   connecting = signal(false);
   error = signal<string | null>(null);
@@ -262,7 +262,6 @@ export class RoomPage implements OnDestroy {
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('roomId');
     if (id) this.roomName = id;
-    this.joinToken = this.route.snapshot.queryParamMap.get('joinToken');
     const displayName = this.currentUserService.getDisplayName();
     this.participantName = displayName || 'Аноним';
     if (this.isAuthenticated()) {
@@ -280,7 +279,34 @@ export class RoomPage implements OnDestroy {
   /** Понятное сообщение при ошибке подключения к конференции (часто на телефоне при ws вместо wss). */
   private normalizeConnectionError(msg: string): string {
     const s = msg.toLowerCase();
-    if (s.includes('signal connection') || s.includes('load failed')) {
+    const onLocalDev =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1');
+    if (s.includes('invalid api key')) {
+      return (
+        'LiveKit отклонил токен: API-ключ в JWT не совпадает с ключами сервера LiveKit. ' +
+          'В `backend/.env` выставьте `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET` так же, как на сервере LiveKit ' +
+          '(для Docker из репозитория по умолчанию это `devkey` и `secret`, см. README-RUN.md). ' +
+          'Или задайте `LIVEKIT_KEYS` при запуске контейнера под ваши значения из `.env`.'
+      );
+    }
+    const looksLikeUnreachable =
+      s.includes('signal connection') ||
+      s.includes('load failed') ||
+      s.includes('failed to fetch') ||
+      s.includes('serverunreachable') ||
+      s.includes('connection refused');
+
+    if (looksLikeUnreachable) {
+      if (onLocalDev) {
+        return (
+          'Сервер LiveKit не запущен или недоступен на localhost:7880. ' +
+          'В отдельном терминале выполните: livekit-server --dev ' +
+          '(ключи по умолчанию devkey / secret должны совпадать с LIVEKIT_API_KEY и LIVEKIT_API_SECRET в .env бэкенда). ' +
+          'Подробнее — README-RUN.md в корне репозитория.'
+        );
+      }
       return (
         'Не удалось подключиться к серверу конференции. ' +
         'Если открыли с телефона — попробуйте открыть ссылку в обычном браузере (Safari или Chrome), а не во встроенном (например, в Telegram). ' +
@@ -314,6 +340,33 @@ export class RoomPage implements OnDestroy {
   /** URL аватара текущего пользователя (для заглушки при выключенной камере). */
   currentUserAvatarUrl(): string | null {
     return this.currentUserService.getAvatarUrl();
+  }
+
+  private hasStoredJwt(): boolean {
+    if (typeof localStorage === 'undefined') return false;
+    return !!localStorage.getItem('auth_token')?.trim();
+  }
+
+  private joinErrorMessage(e: unknown): string {
+    if (e instanceof HttpErrorResponse) {
+      const body = e.error;
+      if (body && typeof body === 'object' && 'message' in body) {
+        const m = (body as { message: unknown }).message;
+        if (typeof m === 'string' && m.trim()) return m;
+        if (Array.isArray(m) && m[0] != null) return String(m[0]);
+      }
+      if (e.status === 401) {
+        return (
+          e.message ||
+          'Нужна авторизация: войдите в аккаунт, чтобы присоединиться к звонку из чата.'
+        );
+      }
+      if (e.status === 403) {
+        return e.message || 'Нет доступа к этой комнате.';
+      }
+      return e.message || String(e);
+    }
+    return e instanceof Error ? e.message : String(e);
   }
 
   /** Уникальный identity для анонимного участника (без авторизации). */
@@ -355,23 +408,12 @@ export class RoomPage implements OnDestroy {
       const videoTrack = stream.getVideoTracks()[0] ?? null;
       const audioTrack = stream.getAudioTracks()[0] ?? null;
 
-      let res: { token: string; serverUrl: string } | null = null;
-      if (this.joinToken) {
-        try {
-          res = await firstValueFrom(this.livekit.getTokenByJoinToken(this.joinToken));
-        } catch {
-          // joinToken одноразовый — если он протух/уже использован, дадим возможность войти как гость
-          this.joinToken = null;
-        }
-      }
-      if (!res) {
-        res = await firstValueFrom(
-          this.livekit.getToken(room, identity, name, {
-            skipAuth: !this.currentUserService.hasUser(),
-          })
-        );
-      }
-      if (!res) throw new Error('No token');
+      const res = await firstValueFrom(
+        this.livekit.getToken(room, identity, name, {
+          // Без токена в storage — гость; иначе всегда шлём JWT (даже до гидрации OAuth в памяти).
+          skipAuth: !this.hasStoredJwt(),
+        }),
+      );
       const r = new Room();
       this.room.set(r);
 
@@ -399,7 +441,7 @@ export class RoomPage implements OnDestroy {
       r.on(RoomEvent.ParticipantDisconnected, () => updateRemote());
       r.on(RoomEvent.ActiveSpeakersChanged, updateSpeakers);
 
-      await r.connect(res.serverUrl, res.token);
+      await r.connect(coalesceLiveKitWebSocketUrl(res.serverUrl), res.token);
 
       // Публикуем уже полученные треки вместо enableCameraAndMicrophone() — не вызываем getUserMedia повторно.
       if (videoTrack) {
@@ -480,7 +522,7 @@ export class RoomPage implements OnDestroy {
             'Разрешите доступ: нажмите на значок замка или камеры слева от адреса этой страницы → «Настройки сайта» или «Управление доступом» → для «Камера» и «Микрофон» выберите «Разрешить». Затем нажмите «Повторить» ниже.'
         );
       } else {
-        const msg = e instanceof Error ? e.message : String(e);
+        const msg = this.joinErrorMessage(e);
         this.error.set(this.normalizeConnectionError(msg));
         console.error('Room join error:', e);
       }

@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { VideoRoom } from './entities/video-room.entity';
-import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 
 @Injectable()
@@ -11,19 +10,9 @@ export class RoomLinkService {
   constructor(
     @InjectRepository(VideoRoom)
     private readonly videoRoomRepo: Repository<VideoRoom>,
-    @InjectRepository(VideoRoomJoinToken)
-    private readonly joinRepo: Repository<VideoRoomJoinToken>,
     @InjectRepository(ConversationParticipant)
     private readonly partRepo: Repository<ConversationParticipant>,
   ) {}
-
-  private conferenceBaseUrl(): string {
-    const explicit = process.env.CONFERENCE_BASE_URL?.trim();
-    if (explicit) return explicit.replace(/\/$/, '');
-    const pub = process.env.PUBLIC_APP_URL?.trim().replace(/\/$/, '');
-    if (pub) return `${pub}/conference`;
-    return 'http://localhost:8080/conference';
-  }
 
   private async ensureParticipant(
     conversationId: string,
@@ -33,6 +22,10 @@ export class RoomLinkService {
     if (!ok) throw new NotFoundException('Conversation not found');
   }
 
+  /**
+   * Создаёт или возвращает комнату LiveKit для диалога.
+   * Клиент открывает /conference/room/:roomName в том же SPA (без одноразовых токенов и отдельного домена).
+   */
   async createOrGetJoinLink(params: {
     conversationId: string;
     userId: string;
@@ -51,18 +44,6 @@ export class RoomLinkService {
       );
     }
 
-    const token = randomUUID();
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000); // 5 минут
-    await this.joinRepo.save(
-      this.joinRepo.create({
-        token,
-        roomName: room.livekitRoomName,
-        userId,
-        expiresAt,
-      }),
-    );
-
-    const joinUrl = `${this.conferenceBaseUrl()}/room/${encodeURIComponent(room.livekitRoomName)}?joinToken=${encodeURIComponent(token)}`;
-    return { roomName: room.livekitRoomName, joinUrl, expiresAt };
+    return { roomName: room.livekitRoomName };
   }
 }

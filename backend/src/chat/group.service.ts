@@ -12,7 +12,6 @@ import { User } from './entities/user.entity';
 import { Conversation } from './entities/conversation.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 import { VideoRoom } from './entities/video-room.entity';
-import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
 import { generateInviteToken } from './entities/group.entity';
 import { MessageService } from './message.service';
 
@@ -29,8 +28,6 @@ export class GroupService {
     private readonly convoPartRepo: Repository<ConversationParticipant>,
     @InjectRepository(VideoRoom)
     private readonly videoRoomRepo: Repository<VideoRoom>,
-    @InjectRepository(VideoRoomJoinToken)
-    private readonly joinTokenRepo: Repository<VideoRoomJoinToken>,
     private readonly messages: MessageService,
   ) {}
 
@@ -281,7 +278,6 @@ export class GroupService {
         where: { conversationId: convo.id },
       });
       if (room) {
-        await this.joinTokenRepo.delete({ roomName: room.livekitRoomName });
         await this.videoRoomRepo.delete({ id: room.id });
       }
       await this.convoPartRepo.delete({ conversationId: convo.id });

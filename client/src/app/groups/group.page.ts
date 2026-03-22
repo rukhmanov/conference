@@ -155,7 +155,7 @@ export class GroupPage {
     if (!convoId) return;
     this.api.createRoomLink(convoId).subscribe({
       next: (r) => {
-        if (r?.joinUrl) window.location.href = r.joinUrl;
+        if (r?.roomName) void this.router.navigate(['/conference/room', r.roomName]);
       },
     });
   }

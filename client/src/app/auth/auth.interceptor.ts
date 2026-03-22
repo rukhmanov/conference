@@ -13,8 +13,6 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authToken = localStorage.getItem('auth_token');
   const isAuthApi = req.url.startsWith(environment.authApiUrl);
   const isChatApi = req.url.startsWith(environment.apiUrl);
-  /** Токен к livekit и прочему API прикрепляем только если пользователь реально авторизован в приложении */
-  const isLoggedIn = authService.getCurrentUser() !== null || localAuth.getCurrentUser() !== null;
 
   const addAuthHeader = (request: typeof req) => {
     if (!authToken) return request;
@@ -63,9 +61,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     );
   };
 
-  const shouldAddAuth =
-    authToken &&
-    (isAuthApi || (isChatApi && isLoggedIn));
+  /** Для чат-API достаточно auth_token в storage: OAuth/local user ещё может не быть в памяти после F5. Гость с X-Skip-Auth — без заголовка. */
+  const shouldAddAuth = !!authToken && (isAuthApi || isChatApi);
 
   // Явный запрос без авторизации (например, «войти в комнату как гость»)
   const skipAuth = req.headers.has('X-Skip-Auth');

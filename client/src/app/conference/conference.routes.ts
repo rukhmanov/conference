@@ -1,5 +1,4 @@
 import { Routes } from '@angular/router';
-import { authGuard } from '../auth/auth.guard';
 
 export const conferenceRoutes: Routes = [
   {
@@ -18,7 +17,6 @@ export const conferenceRoutes: Routes = [
   {
     path: 'room/:roomId',
     loadComponent: () => import('./room/room.page').then((m) => m.RoomPage),
-    canActivate: [authGuard],
   },
   { path: 'authentication', redirectTo: '/auth', pathMatch: 'full' },
   { path: 'google-callback', redirectTo: '/auth/google-callback', pathMatch: 'full' },

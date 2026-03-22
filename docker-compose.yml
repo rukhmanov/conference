@@ -1,4 +1,18 @@
 services:
+  # Сигналинг + WebRTC (отдельный процесс по архитектуре LiveKit; не встраивается в Nest)
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    # В Docker без --bind 0.0.0.0 dev-слушает только 127.0.0.1 внутри контейнера — с хоста ws://localhost:7880 не работает
+    command: --dev --bind 0.0.0.0
+    # Должно совпадать с LIVEKIT_API_KEY / LIVEKIT_API_SECRET в backend/.env (по умолчанию в Nest — devkey / secret)
+    environment:
+      LIVEKIT_KEYS: "devkey: secret"
+    ports:
+      - "${LIVEKIT_PORT:-7880}:7880"
+      - "7881:7881/udp"
+      - "7882:7882/udp"
+
   minio:
     image: minio/minio:latest
     restart: unless-stopped
@@ -34,16 +48,15 @@ services:
     environment:
       PORT: 3000
       PUBLIC_APP_URL: ${PUBLIC_APP_URL:-http://localhost:8080}
-      CONFERENCE_BASE_URL: ${CONFERENCE_BASE_URL:-}
       DATABASE_URL: postgresql://${POSTGRES_USER:-chat}:${POSTGRES_PASSWORD:-chat_secret}@db:5432/${POSTGRES_DB:-chat_db}
       JWT_SECRET: ${JWT_SECRET:-change-me}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
       YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
-      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
-      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
-      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-secret}
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://livekit:7880}
       LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-}
       S3_ENDPOINT: http://minio:9000
       S3_BUCKET: ${S3_BUCKET:-chat-media}
@@ -53,6 +66,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
       minio: { condition: service_started }
+      livekit: { condition: service_started }
 
   client:
     build:

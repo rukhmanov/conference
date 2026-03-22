@@ -46,8 +46,6 @@ docker compose up --build
 3. Запуск: `docker compose -f docker-compose.prod.yml up -d --build` (или обычный `docker compose` — см. свой compose-файл)
 4. Логи: `docker compose -f docker-compose.prod.yml logs -f`
 
-Устаревший хост `conference.parsefal.ru` в `LIVEKIT_URL` приводит к `ERR_NAME_NOT_RESOLVED` в браузере — замени на рабочий URL своего LiveKit.
-
 ### Вариант B: Локальная БД в Docker
 
 1. Создай `.env` с локальной БД:
@@ -108,7 +106,7 @@ Nginx на хосте будет слушать 80/443 и проксироват
 Описание переменных — в `.env.example`. Критичные:
 
 - **POSTGRES_*** — доступ к PostgreSQL (то же подставляется в `DATABASE_URL` для бэкенда).
-- **PUBLIC_APP_URL** — URL, по которому пользователи заходят в приложение (тот же домен для API при прокси через nginx). От него же строятся ссылки в звонок: `{PUBLIC_APP_URL}/conference`, если не задан **CONFERENCE_BASE_URL**.
+- **PUBLIC_APP_URL** — URL приложения при прокси через nginx.
 - **LIVEKIT_URL** / **LIVEKIT_PUBLIC_URL** — WebSocket LiveKit для клиента; без рабочего URL видеозвонки не подключатся.
 - **JWT_SECRET** — секрет для JWT (обязательно смени на проде).
 
