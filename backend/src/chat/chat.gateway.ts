@@ -101,6 +101,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     );
     client.emit('presence:snapshot', { userIds: snapshotUserIds });
     await client.join('presence');
+    await client.join(`user:${userId}`);
     this.markUserOnline(client);
   }
 
@@ -836,5 +837,20 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       userId,
       lastReadSeq,
     });
+  }
+
+  /** Заблокированный — сразу обновить клиент (фото/статус), без смены чата. */
+  emitFriendshipBlocked(
+    notifyUserId: string,
+    payload: { blockedByUserId: string; conversationId: string | null },
+  ): void {
+    this.server.to(`user:${notifyUserId}`).emit('friendship:blocked', payload);
+  }
+
+  emitFriendshipUnblocked(
+    notifyUserId: string,
+    payload: { unblockedByUserId: string; conversationId: string | null },
+  ): void {
+    this.server.to(`user:${notifyUserId}`).emit('friendship:unblocked', payload);
   }
 }

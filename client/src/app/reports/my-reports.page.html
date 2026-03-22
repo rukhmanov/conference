@@ -1,0 +1,60 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/chat/tabs/settings" text="Назад"></ion-back-button>
+    </ion-buttons>
+    <ion-title>Мои жалобы</ion-title>
+  </ion-toolbar>
+  <ion-toolbar>
+    <ion-segment [value]="tab()" (ionChange)="onTabChange($event)">
+      <ion-segment-button value="active">
+        <ion-label>Активные</ion-label>
+      </ion-segment-button>
+      <ion-segment-button value="history">
+        <ion-label>История</ion-label>
+      </ion-segment-button>
+    </ion-segment>
+  </ion-toolbar>
+</ion-header>
+<ion-content>
+  <ion-refresher slot="fixed" (ionRefresh)="onRefresh($event)">
+    <ion-refresher-content></ion-refresher-content>
+  </ion-refresher>
+
+  @if (loading() && !all()) {
+    <div class="ion-padding ion-text-center">
+      <ion-spinner name="crescent"></ion-spinner>
+    </div>
+  } @else if (error()) {
+    <p class="ion-padding ion-text-center">{{ error() }}</p>
+  } @else {
+    <p class="ion-padding ion-text-wrap ion-text-secondary">
+      Жалобы на группы и на сообщения в групповых чатах. Статусы обновляются после рассмотрения модератором.
+    </p>
+    @if (filtered().length === 0) {
+      <p class="ion-padding ion-text-center ion-text-secondary">
+        @if (tab() === 'active') {
+          Нет активных жалоб на рассмотрении.
+        } @else {
+          История пуста.
+        }
+      </p>
+    } @else {
+      <ion-list lines="full">
+        @for (r of filtered(); track r.id) {
+          <ion-item>
+            <ion-label>
+              <h2>{{ targetTitle(r) }}</h2>
+              <p>{{ targetSubtitle(r) }} · {{ reasonLabel(r.reason) }}</p>
+              @if (r.details?.trim()) {
+                <p class="ion-text-wrap">{{ r.details }}</p>
+              }
+              <p class="ion-text-secondary">{{ formatWhen(r.createdAt) }}</p>
+            </ion-label>
+            <ion-badge slot="end" [color]="statusColor(r.status)">{{ statusLabel(r.status) }}</ion-badge>
+          </ion-item>
+        }
+      </ion-list>
+    }
+  }
+</ion-content>

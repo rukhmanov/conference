@@ -22,6 +22,11 @@ import {
   ModalController,
 } from '@ionic/angular/standalone';
 import { PhotoGalleryModalComponent } from '../shared/photo-gallery-modal/photo-gallery-modal.component';
+import {
+  parseDirectBlockStatus,
+  peerRestrictsViewerInDirect,
+  type DirectBlockStatus,
+} from '../shared/direct-block-status';
 import { addIcons } from 'ionicons';
 import {
   sendOutline,
@@ -44,11 +49,14 @@ import {
   trashOutline,
   createOutline,
   checkmarkOutline,
+  closeOutline,
   arrowUndoOutline,
   play,
   pause,
+  flagOutline,
 } from 'ionicons/icons';
-import { ChatApiService } from '../services/chat-api.service';
+import { ChatApiService, type FriendshipRelation } from '../services/chat-api.service';
+import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
 import { ChatSocketService, type SearchResult } from '../services/chat-socket.service';
 import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
 import { MediaService } from '../services/media.service';
@@ -56,14 +64,27 @@ import type { ChatMessageAttachment } from '../services/chat-socket.service';
 import { VoiceRecorderService } from '../services/voice-recorder.service';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { environment } from '../../environments/environment';
-import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { forkJoin, of, Subject } from 'rxjs';
+import { catchError, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { EmojiPopoverComponent } from './emoji/emoji-popover.component';
+import { ReportModalComponent } from '../reports/report-modal.component';
 import { conversationListPreviewText } from '../shared/conversation-preview';
 import { formatChatLastSeen } from '../shared/format-last-seen';
 
 const SWIPE_REPLY_THRESHOLD = 55;
 const SWIPE_HORIZONTAL_MIN = 18;
+
+function parseFriendshipRelation(raw: unknown): FriendshipRelation {
+  if (
+    raw === 'none' ||
+    raw === 'accepted' ||
+    raw === 'pending_sent' ||
+    raw === 'pending_received'
+  ) {
+    return raw;
+  }
+  return 'none';
+}
 
 export interface ReplyToSnapshot {
   id: string;
@@ -149,14 +170,29 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private toastCtrl = inject(ToastController);
   private modalCtrl = inject(ModalController);
   private chatSocket = inject(ChatSocketService);
+  private convListRefresh = inject(ConversationListRefreshService);
   private profileReturn = inject(ProfileReturnConversationService);
   private mediaService = inject(MediaService);
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
   private destroy$ = new Subject<void>();
-  /** Троттлинг авто-пометки прочитанным при потоке входящих сообщений. */
+  /** Троттлинг авто-пометки прочитанным у нижней границы / потоке входящих. */
   private lastAutoMarkAsReadAtMs = 0;
-  private autoMarkAsReadThrottleMs = 4000;
+  private autoMarkAsReadThrottleMs = 400;
+  /** Дебаунс пометки прочитанным по позиции скролла (как в Telegram). */
+  private readCursorScrollTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly readViewportMarginPx = 12;
+  /**
+   * После программного скролла при открытии чата IonContent шлёт ionScroll;
+   * без этого флага сразу срабатывает пометка прочитанным по вьюпорту / «внизу».
+   */
+  private suppressReadSyncFromScroll = false;
+  private programmaticScrollSuppressTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * Если открыли чат с непрочитанными и встали на «последнее прочитанное»,
+   * не двигаем read-cursor по вьюпорту, пока scrollTop не изменился (реальный скролл).
+   */
+  private unreadEntryLandingScrollTop: number | null = null;
 
   /** Ключи вложений, у которых не загрузилась картинка */
   readonly brokenImageKeys = signal<Set<string>>(new Set());
@@ -183,6 +219,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   groupAvatarUrl = signal<string | null>(null);
   /** Роль текущего пользователя в группе (из conversation:get). */
   groupMyRole = signal<'admin' | 'member' | null>(null);
+  /** Личный чат: собеседник заблокировал вас — нельзя писать (сервер тоже отклоняет). */
+  directCannotSend = signal(false);
+  /** Личный чат: блокировка с вашей стороны (`conversation:get` → `directBlockStatus`). */
+  directBlockStatus = signal<DirectBlockStatus | null>(null);
+  /** Личный чат: заявка в контакты с собеседником (`conversation:get` → `friendshipWithPartner`). */
+  friendshipWithPartner = signal<FriendshipRelation | null>(null);
   /** Для группового чата — участники (senderId → профиль). */
   conversationType = signal<'direct' | 'group' | 'self'>('direct');
   participantsMap = signal<Map<string, ChatParticipantInfo>>(new Map());
@@ -272,11 +314,22 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private voiceRaf: number | null = null;
   private voiceBarsCache = new Map<string, number[]>();
 
+  /** Вы заблокировали собеседника — показываем панель «Разблокировать» вместо ввода. */
+  readonly directIBlocked = computed(() => {
+    const st = this.directBlockStatus();
+    return (
+      this.conversationType() === 'direct' &&
+      (st === 'i_blocked' || st === 'mutual_blocked')
+    );
+  });
+
   canSend = computed(
     () =>
       (!!this.draft().trim() || (this.pendingAttachments().length > 0 && !this.editingMessageId())) &&
       !this.sending() &&
-      !this.uploadingAttachment(),
+      !this.uploadingAttachment() &&
+      !this.directCannotSend() &&
+      !this.directIBlocked(),
   );
 
   /** ID собеседника в личном чате (для «Добавить в контакты»). */
@@ -303,6 +356,51 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const partner = this.chatPartnerId();
     const ids = this.friendIds();
     return partner ? ids.has(partner) : false;
+  });
+
+  /** «Добавить в контакты» в меню чата — только если нет блокировки ни с одной стороны. */
+  canRequestFriendInDirectChat = computed(() => {
+    if (this.conversationType() !== 'direct') return false;
+    if (this.isPartnerFriend()) return false;
+    const fr = this.friendshipWithPartner();
+    if (fr === 'pending_sent' || fr === 'pending_received') return false;
+    return this.directBlockStatus() === 'none';
+  });
+
+  canRevokeFriendRequestInDirectChat = computed(() => {
+    if (this.conversationType() !== 'direct') return false;
+    if (this.directBlockStatus() !== 'none') return false;
+    return this.friendshipWithPartner() === 'pending_sent';
+  });
+
+  canAcceptFriendRequestInDirectChat = computed(() => {
+    if (this.conversationType() !== 'direct') return false;
+    if (this.directBlockStatus() !== 'none') return false;
+    return this.friendshipWithPartner() === 'pending_received';
+  });
+
+  canDeclineFriendRequestInDirectChat = computed(() => {
+    if (this.conversationType() !== 'direct') return false;
+    if (this.directBlockStatus() !== 'none') return false;
+    return this.friendshipWithPartner() === 'pending_received';
+  });
+
+  /** Меню «Ещё» только если есть действия (не показывать пустой popover). */
+  chatMoreMenuHasItems = computed(() => {
+    const t = this.conversationType();
+    if (t === 'group') return !!this.groupId();
+    if (t === 'direct') {
+      const pid = this.chatPartnerId();
+      if (!pid) return false;
+      return (
+        this.isPartnerFriend() ||
+        this.canRequestFriendInDirectChat() ||
+        this.canRevokeFriendRequestInDirectChat() ||
+        this.canAcceptFriendRequestInDirectChat() ||
+        this.canDeclineFriendRequestInDirectChat()
+      );
+    }
+    return false;
   });
 
   /** Модал «Добавить участника» в группу. */
@@ -338,6 +436,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   });
 
   /**
+   * Собеседник скрывает у вас онлайн/last seen, если вы у него в блоке или взаимный блок.
+   * Если заблокировали только вы — подпись в шапке показываем.
+   */
+  readonly directHidePeerPresence = computed(() =>
+    peerRestrictsViewerInDirect(this.directBlockStatus()),
+  );
+
+  /**
    * Подзаголовок шапки только для личного чата: «в сети», «был(а) в сети …» или «не в сети».
    * Для group/self не используется.
    */
@@ -346,6 +452,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!this.currentUserId()) return null;
     const partnerId = this.chatPartnerId();
     if (!partnerId) return null;
+    if (this.directHidePeerPresence()) return null;
     if (this.chatSocket.onlineUserIds().has(partnerId)) return 'в сети';
     const iso =
       this.chatSocket.lastSeenAtForUser(partnerId) ?? this.participantsMap().get(partnerId)?.lastSeenAt ?? null;
@@ -368,6 +475,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   /** Зелёная точка «в сети» у аватара (только личный чат, по сокету). */
   headerPeerOnline = computed(() => {
     if (this.conversationType() !== 'direct') return false;
+    if (this.directHidePeerPresence()) return false;
     const partnerId = this.chatPartnerId();
     return partnerId ? this.chatSocket.onlineUserIds().has(partnerId) : false;
   });
@@ -396,9 +504,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       trashOutline,
       createOutline,
       checkmarkOutline,
+      closeOutline,
       arrowUndoOutline,
       play,
       pause,
+      flagOutline,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -467,6 +577,25 @@ export class ChatPage implements AfterViewInit, OnDestroy {
             : m,
         ),
       );
+    });
+
+    this.convListRefresh.listInvalidate$.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.refreshConversationMeta();
+    });
+
+    this.chatSocket.friendshipChanged$.pipe(takeUntil(this.destroy$)).subscribe((ev) => {
+      const id = this.conversationId();
+      if (!id) return;
+      const partner = this.chatPartnerId();
+      if (
+        ev.kind === 'unblocked' &&
+        (ev.conversationId === id || (partner && ev.unblockedByUserId === partner))
+      ) {
+        this.refreshConversationMeta();
+      }
+      if (ev.kind === 'blocked' && (ev.conversationId === id || (partner && ev.blockedByUserId === partner))) {
+        this.refreshConversationMeta();
+      }
     });
   }
 
@@ -560,9 +689,13 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     // Если пользователь реально оказался внизу (видит последние сообщения),
     // фиксируем read-cursor. Это закрывает кейс "прочитал и ушёл", когда
     // событие авто-пометки при входящих не сработало.
-    if (atBottom) {
-      const id = this.conversationId();
-      if (id) this.maybeAutoMarkAsRead(id);
+    if (!this.suppressReadSyncFromScroll) {
+      if (atBottom) {
+        const id = this.conversationId();
+        if (id) this.maybeAutoMarkAsRead(id);
+      } else if (this.conversationType() !== 'self') {
+        this.scheduleReadCursorSyncFromViewport();
+      }
     }
   }
 
@@ -812,12 +945,24 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
     const id = this.conversationId();
     if (id) {
-      // Если пользователь уходил, будучи внизу, то пометим read-cursor заранее,
-      // чтобы после reload этот диалог не остался с непрочитанным сообщением.
-      if (this.isNearBottom() && this.messages().length) {
-        const lastMsg = this.messages()[this.messages().length - 1];
-        const readSeq = Number(lastMsg?.seq ?? 0);
-        if (Number.isFinite(readSeq)) this.chatSocket.markAsRead(id, readSeq).subscribe({ error: () => {} });
+      if (this.readCursorScrollTimer) {
+        clearTimeout(this.readCursorScrollTimer);
+        this.readCursorScrollTimer = null;
+      }
+      if (this.programmaticScrollSuppressTimer) {
+        clearTimeout(this.programmaticScrollSuppressTimer);
+        this.programmaticScrollSuppressTimer = null;
+      }
+      // Сохраняем прогресс чтения: внизу — до последнего seq, иначе — по видимой области.
+      if (this.messages().length) {
+        const lastSeq = Number(this.messages()[this.messages().length - 1]?.seq ?? 0);
+        const fromViewport = this.computeMaxReadSeqFromViewport();
+        const readSeq = this.isNearBottom()
+          ? lastSeq
+          : Math.min(fromViewport, lastSeq);
+        if (Number.isFinite(readSeq) && readSeq > 0) {
+          this.chatSocket.markAsRead(id, readSeq).subscribe({ error: () => {} });
+        }
       }
       this.chatSocket.leaveConversation(id);
     }
@@ -827,82 +972,332 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.destroy$.complete();
   }
 
-  load() {
+  /** Данные диалога с сервера (тип, участники, read cursоры). */
+  private applyConversationPayload(c: Record<string, unknown> | null | undefined): void {
+    if (!c) {
+      this.conversationType.set('direct');
+      this.groupName.set(null);
+      this.groupId.set(null);
+      this.groupAvatarUrl.set(null);
+      this.groupMyRole.set(null);
+      this.directCannotSend.set(false);
+      this.directBlockStatus.set(null);
+      this.friendshipWithPartner.set(null);
+      this.participantsMap.set(new Map());
+      this.participantsWithReadAt.set(new Map());
+      this.friendIds.set(new Set());
+      return;
+    }
+    const ctype = c['type'];
+    this.conversationType.set(ctype === 'group' ? 'group' : ctype === 'self' ? 'self' : 'direct');
+    const dcs = c['directCannotSend'];
+    this.directCannotSend.set(
+      ctype === 'direct' && (dcs === true || dcs === 'true'),
+    );
+    const dbs = parseDirectBlockStatus(c['directBlockStatus']);
+    this.directBlockStatus.set(ctype === 'direct' ? (dbs ?? 'none') : null);
+    this.friendshipWithPartner.set(
+      ctype === 'direct' ? parseFriendshipRelation(c['friendshipWithPartner']) : null,
+    );
+    if (ctype === 'group') {
+      const g = c['group'] as { name?: string; id?: string; avatarUrl?: string | null; myRole?: string } | null;
+      this.groupName.set(g?.name ?? null);
+      this.groupId.set(g?.id ?? null);
+      this.groupAvatarUrl.set(g?.avatarUrl ?? null);
+      const role = g?.myRole;
+      this.groupMyRole.set(role === 'admin' || role === 'member' ? role : null);
+    } else {
+      this.groupName.set(null);
+      this.groupId.set(null);
+      this.groupAvatarUrl.set(null);
+      this.groupMyRole.set(null);
+    }
+    const map = new Map<string, ChatParticipantInfo>();
+    const readAtMap = new Map<string, number | null>();
+    const parts = c['participants'] as
+      | Array<{
+          userId?: string;
+          lastReadSeq?: unknown;
+          user?: {
+            displayName?: string;
+            username?: string | null;
+            avatarUrl?: string | null;
+            lastSeenAt?: string | null;
+          };
+        }>
+      | undefined;
+    for (const p of parts ?? []) {
+      const u = p?.user;
+      if (p?.userId) {
+        const lr = p?.lastReadSeq as unknown;
+        readAtMap.set(p.userId, lr != null ? Number(lr) : null);
+        if (u) {
+          const ls = u.lastSeenAt;
+          map.set(p.userId, {
+            displayName: u.displayName ?? p.userId,
+            username: u.username ?? null,
+            avatarUrl: u.avatarUrl ?? null,
+            lastSeenAt: typeof ls === 'string' ? ls : null,
+          });
+        }
+      }
+    }
+    this.participantsMap.set(map);
+    this.participantsWithReadAt.set(readAtMap);
+    if (ctype === 'direct') {
+      this.api.listFriends().subscribe({
+        next: (friends) => this.friendIds.set(new Set((friends ?? []).map((f) => f.id))),
+      });
+    } else {
+      this.friendIds.set(new Set());
+    }
+  }
+
+  /** Обновить метаданные диалога (блокировка и т.д.) после разблокировки и т.п. */
+  private refreshConversationMeta(): void {
     const id = this.conversationId();
     if (!id) return;
-    this.chatSocket.joinConversation(id);
-    this.loading.set(true);
     this.chatSocket.getConversation(id).subscribe({
-      next: (c: any) => {
-        this.conversationType.set(c?.type === 'group' ? 'group' : c?.type === 'self' ? 'self' : 'direct');
-        if (c?.type === 'group') {
-          this.groupName.set(c?.group?.name ?? null);
-          this.groupId.set(c?.group?.id ?? null);
-          this.groupAvatarUrl.set(c?.group?.avatarUrl ?? null);
-          const role = (c?.group as { myRole?: string } | null)?.myRole;
-          this.groupMyRole.set(role === 'admin' || role === 'member' ? role : null);
-        } else {
-          this.groupName.set(null);
-          this.groupId.set(null);
-          this.groupAvatarUrl.set(null);
-          this.groupMyRole.set(null);
-        }
-        const map = new Map<string, ChatParticipantInfo>();
-        const readAtMap = new Map<string, number | null>();
-        for (const p of c?.participants ?? []) {
-          const u = p?.user;
-          if (p?.userId) {
-            const lr = p?.lastReadSeq as unknown;
-            readAtMap.set(p.userId, lr != null ? Number(lr) : null);
-            if (u) {
-              const ls = (u as { lastSeenAt?: string | null }).lastSeenAt;
-              map.set(p.userId, {
-                displayName: u.displayName ?? p.userId,
-                username: u.username ?? null,
-                avatarUrl: u.avatarUrl ?? null,
-                lastSeenAt: typeof ls === 'string' ? ls : null,
-              });
-            }
-          }
-        }
-        this.participantsMap.set(map);
-        this.participantsWithReadAt.set(readAtMap);
-        if (c?.type === 'direct') {
-          this.api.listFriends().subscribe({
-            next: (friends) =>
-              this.friendIds.set(new Set((friends ?? []).map((f) => f.id))),
-          });
-        } else {
-          this.friendIds.set(new Set());
-        }
+      next: (convo) => {
+        this.applyConversationPayload((convo as Record<string, unknown> | null | undefined) ?? null);
       },
       error: () => {},
     });
-    this.chatSocket.listMessages(id, { limit: 50 }).subscribe({
-      next: (rows) => {
-        const list = (rows ?? []).slice().reverse();
-        this.messages.set(list);
-        this.oldestMessageId = list.length ? list[0].id : null;
-        this.newestMessageId = list.length ? list[list.length - 1].id : null;
-        this.hasMoreHistory.set((rows ?? []).length === 50);
-        // При обычной загрузке мы забираем последние сообщения — "новее" обычно нет.
-        this.hasMoreNewerHistory.set(false);
+  }
+
+  unblockDirectChatPartner(): void {
+    const partnerId = this.chatPartnerId();
+    if (!partnerId) return;
+    this.api.unblockUser(partnerId).subscribe({
+      next: async () => {
+        this.convListRefresh.invalidate();
+        const t = await this.toastCtrl.create({
+          message: 'Пользователь разблокирован',
+          duration: 2000,
+          color: 'success',
+        });
+        await t.present();
       },
-      error: () => {
-        this.messages.set([]);
-        this.hasMoreHistory.set(false);
-        this.hasMoreNewerHistory.set(false);
-      },
-      complete: () => {
-        this.loading.set(false);
-        setTimeout(() => this.scrollToBottom(), 0);
-        setTimeout(() => this.scrollToBottom(), 300);
-        const msgs = this.messages();
-        const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
-        const readSeq = Number(lastMsg?.seq ?? 0);
-        if (Number.isFinite(readSeq)) this.chatSocket.markAsRead(id, readSeq).subscribe({ error: () => {} });
+      error: async () => {
+        const t = await this.toastCtrl.create({
+          message: 'Не удалось разблокировать',
+          duration: 2500,
+          color: 'danger',
+        });
+        await t.present();
       },
     });
+  }
+
+  /**
+   * Максимальный seq сообщений, чей нижний край уже прошёл линию «прочитано»
+   * (нижняя граница видимой области с отступом).
+   */
+  private computeMaxReadSeqFromViewport(): number {
+    const scrollEl =
+      this.contentScrollEl ?? ((this.content as unknown as { _scrollEl?: HTMLElement })?._scrollEl ?? null);
+    const container = this.scrollContainerRef?.nativeElement;
+    if (!scrollEl || !container) return 0;
+
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const readLineY = scrollRect.bottom - this.readViewportMarginPx;
+    let maxSeq = 0;
+    for (const m of this.messages()) {
+      const el = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${m.id}"]`);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom <= readLineY) maxSeq = Math.max(maxSeq, m.seq);
+    }
+    return maxSeq;
+  }
+
+  private scheduleReadCursorSyncFromViewport(): void {
+    if (this.conversationType() === 'self') return;
+    if (this.readCursorScrollTimer) clearTimeout(this.readCursorScrollTimer);
+    this.readCursorScrollTimer = setTimeout(() => {
+      this.readCursorScrollTimer = null;
+      this.syncReadCursorWithViewport();
+    }, 200);
+  }
+
+  private beginProgrammaticScrollSuppress(): void {
+    if (this.programmaticScrollSuppressTimer) {
+      clearTimeout(this.programmaticScrollSuppressTimer);
+      this.programmaticScrollSuppressTimer = null;
+    }
+    this.suppressReadSyncFromScroll = true;
+  }
+
+  /** Снимаем подавление после анимации/лейаута IonContent, чтобы не «прочитать» чат при входе. */
+  private endProgrammaticScrollSuppressSoon(ms = 650): void {
+    if (this.programmaticScrollSuppressTimer) {
+      clearTimeout(this.programmaticScrollSuppressTimer);
+    }
+    this.programmaticScrollSuppressTimer = setTimeout(() => {
+      this.programmaticScrollSuppressTimer = null;
+      this.suppressReadSyncFromScroll = false;
+    }, ms);
+  }
+
+  /** Отправляет на сервер read-cursor по текущей видимой области (только вперёд). */
+  private syncReadCursorWithViewport(): void {
+    const id = this.conversationId();
+    if (!id || this.conversationType() === 'self') return;
+    const scrollEl =
+      this.contentScrollEl ?? ((this.content as unknown as { _scrollEl?: HTMLElement })?._scrollEl ?? null);
+    if (
+      scrollEl &&
+      this.unreadEntryLandingScrollTop != null &&
+      Math.abs(scrollEl.scrollTop - this.unreadEntryLandingScrollTop) < 16
+    ) {
+      return;
+    }
+    const seq = this.computeMaxReadSeqFromViewport();
+    if (!Number.isFinite(seq) || seq <= 0) return;
+    this.markReadSeq(id, seq);
+  }
+
+  /**
+   * Первый заход: при непрочитанных входящих — нижний край последнего прочитанного у низа экрана,
+   * новые остаются ниже; иначе — как раньше, в самый низ.
+   */
+  private applyInitialScrollAfterLoad(): void {
+    void this.content?.getScrollElement().then((scrollEl) => {
+      this.contentScrollEl = scrollEl;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          this.beginProgrammaticScrollSuppress();
+          try {
+            const id = this.conversationId();
+            const cur = this.currentUserId();
+            const list = this.messages();
+            this.unreadEntryLandingScrollTop = null;
+            if (!list.length || !id) return;
+
+            if (this.conversationType() === 'self') {
+              void this.scrollToBottom();
+              const last = list[list.length - 1];
+              if (last) this.markReadSeq(id, last.seq);
+              return;
+            }
+
+            // Без id текущего пользователя нельзя отличить входящие; избегаем ложного «есть непрочитанные».
+            if (!cur) {
+              void this.scrollToBottom();
+              return;
+            }
+
+            const myRead = this.participantsWithReadAt().get(cur);
+            const readBound = myRead ?? 0;
+            const hasUnreadIncoming = list.some((m) => m.senderId !== cur && m.seq > readBound);
+
+            if (!hasUnreadIncoming) {
+              void this.scrollToBottom();
+              const last = list[list.length - 1];
+              if (last) this.markReadSeq(id, last.seq);
+              return;
+            }
+
+            let anchor: ChatMessage | undefined;
+            for (const m of list) {
+              if (m.seq <= readBound) anchor = m;
+            }
+
+            if (!anchor) {
+              scrollEl.scrollTop = 0;
+              this.unreadEntryLandingScrollTop = scrollEl.scrollTop;
+              this.isAtBottom.set(false);
+              this.showScrollToBottomButton.set(true);
+              return;
+            }
+
+            this.scrollAnchorBottomNearViewportBottom(anchor.id, scrollEl);
+            this.unreadEntryLandingScrollTop = scrollEl.scrollTop;
+            this.isAtBottom.set(false);
+            this.showScrollToBottomButton.set(true);
+            // Не вызываем scheduleReadCursorSyncFromViewport: курсор чтения двигаем только при скролле пользователя.
+          } finally {
+            this.endProgrammaticScrollSuppressSoon();
+          }
+        });
+      });
+    });
+  }
+
+  /** Подгоняет нижний край пузыря к «линии чтения» у низа экрана. */
+  private scrollAnchorBottomNearViewportBottom(messageId: string, scrollEl: HTMLElement): void {
+    const container = this.scrollContainerRef?.nativeElement;
+    if (!container) return;
+    const el = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
+    if (!el) return;
+    const padding = 20;
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const readLine = scrollRect.bottom - padding;
+    const elRect = el.getBoundingClientRect();
+    const adjustment = readLine - elRect.bottom;
+    const maxTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
+    const next = Math.min(maxTop, Math.max(0, scrollEl.scrollTop + adjustment));
+    scrollEl.scrollTo({ top: next, behavior: 'auto' });
+  }
+
+  private markReadSeq(conversationId: string, seq: number): void {
+    const cur = this.currentUserId();
+    if (!cur || !Number.isFinite(seq) || seq <= 0) return;
+    const prev = this.participantsWithReadAt().get(cur);
+    if (prev != null && seq <= prev) return;
+
+    this.chatSocket.markAsRead(conversationId, seq).subscribe({
+      next: (r) => {
+        this.participantsWithReadAt.update((m) => {
+          const nextMap = new Map(m);
+          nextMap.set(cur, r.lastReadSeq);
+          return nextMap;
+        });
+      },
+      error: () => {},
+    });
+  }
+
+  load() {
+    const id = this.conversationId();
+    if (!id) return;
+    this.unreadEntryLandingScrollTop = null;
+    this.chatSocket.joinConversation(id);
+    this.loading.set(true);
+
+    forkJoin({
+      convo: this.chatSocket.getConversation(id).pipe(catchError(() => of(null))),
+      me: this.api.getMe().pipe(catchError(() => of(null))),
+    })
+      .pipe(
+        tap(({ me }) => {
+          if (me?.id) this.currentUserId.set(me.id);
+        }),
+        switchMap(({ convo }) => {
+          this.applyConversationPayload((convo as Record<string, unknown> | null | undefined) ?? null);
+          return this.chatSocket.listMessages(id, { limit: 50 }).pipe(catchError(() => of([])));
+        }),
+      )
+      .subscribe({
+        next: (rows) => {
+          const list = (rows ?? []).slice().reverse();
+          this.messages.set(list);
+          this.oldestMessageId = list.length ? list[0].id : null;
+          this.newestMessageId = list.length ? list[list.length - 1].id : null;
+          this.hasMoreHistory.set((rows ?? []).length === 50);
+          this.hasMoreNewerHistory.set(false);
+        },
+        error: () => {
+          this.messages.set([]);
+          this.hasMoreHistory.set(false);
+          this.hasMoreNewerHistory.set(false);
+          this.loading.set(false);
+        },
+        complete: () => {
+          this.loading.set(false);
+          setTimeout(() => this.applyInitialScrollAfterLoad(), 0);
+        },
+      });
   }
 
   isMyMessage(m: ChatMessage): boolean {
@@ -935,11 +1330,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const now = Date.now();
     if (now - this.lastAutoMarkAsReadAtMs < this.autoMarkAsReadThrottleMs) return;
     this.lastAutoMarkAsReadAtMs = now;
-    // При "мы на дне" считаем, что пользователь дочитал новые сообщения.
     const msgs = this.messages();
     const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
     const readSeq = Number(lastMsg?.seq ?? 0);
-    if (Number.isFinite(readSeq)) this.chatSocket.markAsRead(conversationId, readSeq).subscribe({ error: () => {} });
+    if (Number.isFinite(readSeq)) this.markReadSeq(conversationId, readSeq);
   }
 
   /** Имя отправителя для группового чата (displayName и @username). */
@@ -1175,7 +1569,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
     const rect = row.getBoundingClientRect();
     const box = wrap.getBoundingClientRect();
-    const menuH = 240;
+    const menuH = 300;
     const fitsDown = rect.bottom + menuH <= box.bottom;
     this.contextMenuOpenUp.set(!fitsDown);
   }
@@ -1202,6 +1596,32 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!msg) return;
     this.setReplyTo(msg);
     this.closeMessageContext();
+  }
+
+  /** Жалоба на сообщение в групповом чате (как в Telegram). */
+  async reportMessageFromContext(): Promise<void> {
+    if (this.conversationType() !== 'group') return;
+    const id = this.messageContextMessageId();
+    if (!id) return;
+    const msg = this.messages().find((m) => m.id === id);
+    const convId = this.conversationId();
+    const gid = this.groupId();
+    const gname = this.groupName() ?? 'Группа';
+    if (!msg || this.isMyMessage(msg) || !convId || !gid) return;
+    const label = this.senderBubbleName(msg.senderId);
+    this.closeMessageContext();
+    const modal = await this.modalCtrl.create({
+      component: ReportModalComponent,
+      componentProps: {
+        targetType: 'message',
+        groupId: gid,
+        groupName: gname,
+        reportedLabel: label,
+        messageId: msg.id,
+        conversationId: convId,
+      },
+    });
+    await modal.present();
   }
 
   /** Установить сообщение для ответа (фокус на ввод, превью над полем). */
@@ -1369,6 +1789,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const attachments = this.pendingAttachments();
     const editId = this.editingMessageId();
     if (!id || this.sending()) return;
+    if (this.directIBlocked()) return;
+    if (this.directCannotSend() && !editId) return;
     if (editId) {
       if (!text) return;
       this.chatSocket.sendTyping(id, false);
@@ -1966,8 +2388,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   openGroupInfo(groupId: string) {
+    if (this.selectionMode()) return;
+    const id = groupId.trim();
+    if (!id) return;
     this.addFriendPopover?.dismiss();
-    this.router.navigate(['/chat/tabs/groups', groupId]);
+    void this.router.navigate(['/chat/tabs/groups', id]);
   }
 
   async renameGroup() {
@@ -2117,9 +2542,16 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   requestFriendFromChat(friendId: string) {
+    if (this.directBlockStatus() !== 'none') {
+      void this.toastCtrl
+        .create({ message: 'Недоступно при блокировке', duration: 2000, color: 'medium' })
+        .then((t) => t.present());
+      return;
+    }
     this.api.requestFriend(friendId).subscribe({
       next: async () => {
         await this.addFriendPopover?.dismiss();
+        this.refreshConversationMeta();
         const toast = await this.toastCtrl.create({
           message: 'Заявка отправлена',
           duration: 1600,
@@ -2132,6 +2564,72 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           (e as { error?: { message?: string } })?.error?.message || 'Не удалось отправить заявку';
         const toast = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
         await toast.present();
+      },
+    });
+  }
+
+  revokeFriendRequestFromChat(friendId: string): void {
+    this.api.revokeFriendRequest(friendId).subscribe({
+      next: async () => {
+        await this.addFriendPopover?.dismiss();
+        this.refreshConversationMeta();
+        const t = await this.toastCtrl.create({
+          message: 'Заявка отозвана',
+          duration: 1600,
+          color: 'success',
+        });
+        await t.present();
+      },
+      error: async (e) => {
+        const msg =
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось отозвать заявку';
+        const t = await this.toastCtrl.create({ message: msg, duration: 2200, color: 'danger' });
+        await t.present();
+      },
+    });
+  }
+
+  acceptFriendRequestFromChat(friendId: string): void {
+    this.api.acceptFriend(friendId).subscribe({
+      next: async () => {
+        await this.addFriendPopover?.dismiss();
+        this.refreshConversationMeta();
+        this.api.listFriends().subscribe({
+          next: (friends) => this.friendIds.set(new Set((friends ?? []).map((f) => f.id))),
+        });
+        const t = await this.toastCtrl.create({
+          message: 'Заявка принята',
+          duration: 1600,
+          color: 'success',
+        });
+        await t.present();
+      },
+      error: async (e) => {
+        const msg =
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось принять заявку';
+        const t = await this.toastCtrl.create({ message: msg, duration: 2200, color: 'danger' });
+        await t.present();
+      },
+    });
+  }
+
+  declineFriendRequestFromChat(friendId: string): void {
+    this.api.declineFriendRequest(friendId).subscribe({
+      next: async () => {
+        await this.addFriendPopover?.dismiss();
+        this.refreshConversationMeta();
+        const t = await this.toastCtrl.create({
+          message: 'Заявка отклонена',
+          duration: 1600,
+          color: 'medium',
+        });
+        await t.present();
+      },
+      error: async (e) => {
+        const msg =
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось отклонить';
+        const t = await this.toastCtrl.create({ message: msg, duration: 2200, color: 'danger' });
+        await t.present();
       },
     });
   }

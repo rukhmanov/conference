@@ -11,6 +11,7 @@ import { ConversationParticipant } from './entities/conversation-participant.ent
 import { Message } from './entities/message.entity';
 import { VideoRoom } from './entities/video-room.entity';
 import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
+import { ContentReport } from './entities/content-report.entity';
 import { UserService } from './user.service';
 import { UsersController } from './users.controller';
 import { FriendshipService } from './friendship.service';
@@ -22,6 +23,8 @@ import { ConversationsController } from './conversations.controller';
 import { MessageService } from './message.service';
 import { RoomLinkService } from './room-link.service';
 import { ChatGateway } from './chat.gateway';
+import { ReportService } from './report.service';
+import { ReportsController } from './reports.controller';
 
 @Module({
   imports: [
@@ -36,17 +39,20 @@ import { ChatGateway } from './chat.gateway';
       Message,
       VideoRoom,
       VideoRoomJoinToken,
+      ContentReport,
     ]),
     AuthModule,
   ],
   controllers: [
     UsersController,
+    ReportsController,
     FriendsController,
     GroupsController,
     ConversationsController,
   ],
   providers: [
     ChatGateway,
+    ReportService,
     UserService,
     FriendshipService,
     GroupService,

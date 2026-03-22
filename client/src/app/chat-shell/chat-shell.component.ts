@@ -1,8 +1,8 @@
 import { Component, inject, signal, computed, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterOutlet, ActivatedRoute, NavigationEnd } from '@angular/router';
-import { filter, Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { defer, filter, Subject, timer, type Observable } from 'rxjs';
+import { retry, takeUntil } from 'rxjs/operators';
 import {
   IonContent,
   IonRefresher,
@@ -48,8 +48,10 @@ import {
 } from 'ionicons/icons';
 import {
   ChatSocketService,
+  type FriendshipChangedEvent,
   type IncomingChatMessage,
 } from '../services/chat-socket.service';
+import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
 import { ChatApiService, type ConversationListItem, type ApiUser } from '../services/chat-api.service';
 import { ChatConversationMuteService } from '../services/chat-conversation-mute.service';
 import { ChatIncomingMessageSoundService } from '../services/chat-incoming-message-sound.service';
@@ -58,6 +60,10 @@ import {
   conversationListPreviewIcon,
   conversationListPreviewText,
 } from '../shared/conversation-preview';
+import {
+  parseDirectBlockStatus,
+  peerRestrictsViewerInDirect,
+} from '../shared/direct-block-status';
 
 @Component({
   selector: 'app-chat-shell',
@@ -97,6 +103,7 @@ export class ChatShellComponent implements OnDestroy {
   private api = inject(ChatApiService);
   private conversationMute = inject(ChatConversationMuteService);
   private incomingSound = inject(ChatIncomingMessageSoundService);
+  private convListRefresh = inject(ConversationListRefreshService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
   private popoverCtrl = inject(PopoverController);
@@ -155,6 +162,7 @@ export class ChatShellComponent implements OnDestroy {
   /** Онлайн по сокету (личные чаты): собеседник с активным подключением к чату. */
   isDirectPeerOnline(c: ConversationListItem): boolean {
     if (c.type !== 'direct' || !c.otherUserId) return false;
+    if (peerRestrictsViewerInDirect(c.directBlockStatus)) return false;
     return this.chatSocket.onlineUserIds().has(c.otherUserId);
   }
 
@@ -206,6 +214,14 @@ export class ChatShellComponent implements OnDestroy {
 
     this.chatSocket.typing$.pipe(takeUntil(this.destroy$)).subscribe((p) => this.onTypingSocket(p));
 
+    this.convListRefresh.listInvalidate$.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.pullConversationsSilently();
+    });
+
+    this.chatSocket.friendshipChanged$.pipe(takeUntil(this.destroy$)).subscribe((ev) => {
+      this.applyFriendshipChanged(ev);
+    });
+
     this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => this.onIncomingMessage(msg));
     this.chatSocket.messageUpdated$
       .pipe(takeUntil(this.destroy$))
@@ -215,17 +231,25 @@ export class ChatShellComponent implements OnDestroy {
       .subscribe(({ conversationId, messageIds }) => this.onMessageDeleted({ conversationId, messageIds }));
     this.chatSocket.readStatus$
       .pipe(takeUntil(this.destroy$))
-      .subscribe(({ conversationId, userId }) => {
-        // Когда текущий пользователь пометил сообщения прочитанными,
-        // обновляем unreadCount на вкладке списка.
+      .subscribe(({ conversationId, userId, lastReadSeq }) => {
+        // Текущий пользователь сдвинул read-cursor (скролл в чате) — подтягиваем счётчики.
         if (!this.currentUserId) return;
         if (userId !== this.currentUserId) return;
         if (!conversationId) return;
 
+        this.conversations.update((list) => {
+          const idx = list.findIndex((c) => c.id === conversationId);
+          if (idx < 0) return list;
+          return list.map((c) =>
+            c.id === conversationId ? { ...c, myLastReadSeq: lastReadSeq } : c,
+          );
+        });
+
         if (this.refreshUnreadDebounceTimer) clearTimeout(this.refreshUnreadDebounceTimer);
         this.refreshUnreadDebounceTimer = setTimeout(() => {
-          this.refresh();
-        }, 400);
+          this.refreshUnreadDebounceTimer = null;
+          this.pullConversationsSilently();
+        }, 100);
       });
 
     this.router.events
@@ -283,21 +307,22 @@ export class ChatShellComponent implements OnDestroy {
   }
 
   private syncOutletChildParams() {
-    const child = this.route.firstChild;
-    if (!child) {
+    // После смены вкладки (например groups → chats) в момент NavigationEnd или в ctor
+    // firstChild иногда есть, а snapshot ещё не готов — без проверки падаем на paramMap.
+    const pm = this.route.firstChild?.snapshot?.paramMap;
+    if (!pm) {
       this.conversationId.set(null);
       this.profileUsername.set(null);
       return;
     }
-    const snap = child.snapshot;
-    this.conversationId.set(snap.paramMap.get('conversationId'));
-    this.profileUsername.set(snap.paramMap.get('username'));
+    this.conversationId.set(pm.get('conversationId'));
+    this.profileUsername.set(pm.get('username'));
   }
 
   refresh(ev?: CustomEvent) {
     this.loading.set(true);
     const archived = this.archiveMode() === 'archived';
-    this.chatSocket.listConversations({ archived }).subscribe({
+    this.fetchConversationList$(archived).subscribe({
       next: (rows) => {
         const list = this.sortConversations(rows ?? []);
         this.conversations.set(list);
@@ -306,14 +331,110 @@ export class ChatShellComponent implements OnDestroy {
         this.syncJoinedConversationRooms(list);
       },
       error: () => {
-        this.conversations.set([]);
-        this.syncJoinedConversationRooms([]);
+        this.syncJoinedConversationRooms(this.conversations());
       },
       complete: () => {
         this.loading.set(false);
         (ev?.target as { complete?: () => void } | undefined)?.complete?.();
       },
     });
+  }
+
+  /** Повтор при временных ошибках БД на сервере (ETIMEDOUT и т.п.). */
+  private fetchConversationList$(archived: boolean): Observable<ConversationListItem[]> {
+    return defer(() => this.chatSocket.listConversations({ archived })).pipe(
+      retry({
+        count: 5,
+        delay: (_err, n) => timer(Math.min(10_000, 350 * n * n)),
+      }),
+    );
+  }
+
+  /** Перезагрузка списка без спиннера — при сдвиге read-cursor во время скролла в открытом чате. */
+  private pullConversationsSilently(): void {
+    const archived = this.archiveMode() === 'archived';
+    this.fetchConversationList$(archived).subscribe({
+      next: (rows) => {
+        const list = this.sortConversations(rows ?? []);
+        this.conversations.set(list);
+        this.pruneTypingToConversations(list.map((c) => c.id));
+        this.syncBrowserTabIndicator();
+        this.syncJoinedConversationRooms(list);
+      },
+      error: () => {},
+    });
+  }
+
+  /** Сразу после push с сокета — не ждать успешный conversation:list. */
+  private applyFriendshipChanged(ev: FriendshipChangedEvent): void {
+    if (ev.kind === 'unblocked') {
+      const { unblockedByUserId, conversationId } = ev;
+      if (!unblockedByUserId && !conversationId) return;
+      this.conversations.update((list) =>
+        list.map((c) => {
+          if (c.type !== 'direct') return c;
+          const match =
+            (!!conversationId && c.id === conversationId) ||
+            (!!unblockedByUserId && c.otherUserId === unblockedByUserId);
+          if (!match) return c;
+          return { ...c, directBlockStatus: 'none' };
+        }),
+      );
+      const cid =
+        conversationId ??
+        this.conversations().find((c) => c.type === 'direct' && c.otherUserId === unblockedByUserId)?.id;
+      if (cid) this.mergeConversationRowFromGet(cid);
+      return;
+    }
+    const { blockedByUserId, conversationId } = ev;
+    if (!blockedByUserId && !conversationId) return;
+    this.conversations.update((list) =>
+      list.map((c) => {
+        if (c.type !== 'direct') return c;
+        const match =
+          (!!conversationId && c.id === conversationId) ||
+          (!!blockedByUserId && c.otherUserId === blockedByUserId);
+        if (!match) return c;
+        return { ...c, directBlockStatus: 'blocked_by_them', avatarUrl: null };
+      }),
+    );
+    const cid =
+      conversationId ??
+      this.conversations().find((c) => c.type === 'direct' && c.otherUserId === blockedByUserId)?.id;
+    if (cid) this.mergeConversationRowFromGet(cid);
+  }
+
+  private mergeConversationRowFromGet(conversationId: string): void {
+    defer(() => this.chatSocket.getConversation(conversationId))
+      .pipe(
+        retry({
+          count: 4,
+          delay: (_err, n) => timer(Math.min(8000, 300 * n * n)),
+        }),
+      )
+      .subscribe({
+      next: (raw) => {
+        const convo = raw as Record<string, unknown>;
+        const parts = convo['participants'] as
+          | Array<{ userId?: string; user?: { avatarUrl?: string | null } }>
+          | undefined;
+        const dbs = parseDirectBlockStatus(convo['directBlockStatus']) ?? undefined;
+        const me = this.currentUserId;
+        const partner = parts?.find((p) => p.userId && p.userId !== me);
+        const avatar = partner?.user?.avatarUrl;
+        this.conversations.update((list) =>
+          list.map((c) => {
+            if (c.id !== conversationId) return c;
+            return {
+              ...c,
+              directBlockStatus: dbs ?? c.directBlockStatus ?? 'none',
+              avatarUrl: typeof avatar === 'string' ? avatar : c.avatarUrl,
+            };
+          }),
+        );
+      },
+      error: () => {},
+      });
   }
 
   private syncJoinedConversationRooms(conversations: ConversationListItem[]): void {
@@ -368,7 +489,6 @@ export class ChatShellComponent implements OnDestroy {
 
       const nextUnreadCount = (() => {
         if (item.type === 'self') return 0;
-        if (isViewing) return 0;
         if (isFromMe) return item.unreadCount;
         if (myId == null) return item.unreadCount; // пока не знаем кто я — не трогаем unread
         return msgAfterMyReadSeq ? item.unreadCount + 1 : item.unreadCount;

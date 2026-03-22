@@ -728,6 +728,18 @@ button.tg-header-open-profile {
   z-index: 30;
 }
 
+.tg-chat-footer--blocked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.tg-blocked-by-me-text {
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
 .tg-voice-rec {
   width: 100%;
   display: flex;

@@ -14,6 +14,7 @@ import { GroupMember } from './entities/group-member.entity';
 import { VideoRoomJoinToken } from './entities/video-room-join-token.entity';
 import { VideoRoom } from './entities/video-room.entity';
 import { Conversation } from './entities/conversation.entity';
+import { ContentReport } from './entities/content-report.entity';
 import type { JwtPayload } from '../auth/jwt-auth.guard';
 
 const MAX_BIO_LENGTH = 2000;
@@ -37,6 +38,8 @@ export class UserService {
     private readonly videoRoomRepo: Repository<VideoRoom>,
     @InjectRepository(Conversation)
     private readonly convoRepo: Repository<Conversation>,
+    @InjectRepository(ContentReport)
+    private readonly contentReportRepo: Repository<ContentReport>,
   ) {}
 
   async findById(id: string): Promise<User | null> {
@@ -145,6 +148,11 @@ export class UserService {
    * Удаляет пользователя и все связанные с ним данные (сообщения, участникства, друзья, группы, комнаты и т.д.).
    */
   async deleteAccount(userId: string): Promise<void> {
+    await this.contentReportRepo
+      .createQueryBuilder()
+      .delete()
+      .where('"reporterId" = :id OR "reportedUserId" = :id', { id: userId })
+      .execute();
     await this.joinTokenRepo.delete({ userId });
     await this.msgRepo.delete({ senderId: userId });
     await this.partRepo.delete({ userId });

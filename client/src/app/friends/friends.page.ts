@@ -11,6 +11,7 @@ import {
   IonItem,
   IonLabel,
   IonList,
+  IonListHeader,
   IonSearchbar,
   IonSegment,
   IonSegmentButton,
@@ -19,7 +20,13 @@ import {
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { checkmarkOutline, personAddOutline, searchOutline } from 'ionicons/icons';
+import {
+  arrowUndoOutline,
+  checkmarkOutline,
+  closeOutline,
+  personAddOutline,
+  searchOutline,
+} from 'ionicons/icons';
 import { ChatApiService, ApiUser } from '../services/chat-api.service';
 
 type Tab = 'friends' | 'requests';
@@ -37,6 +44,7 @@ type Tab = 'friends' | 'requests';
   IonSegment,
   IonSegmentButton,
   IonList,
+  IonListHeader,
   IonItem,
   IonLabel,
   IonSearchbar,
@@ -52,6 +60,7 @@ export class FriendsPage {
 
   friends = signal<ApiUser[]>([]);
   requests = signal<{ friendshipId: string; from: ApiUser }[]>([]);
+  outgoing = signal<{ friendshipId: string; to: ApiUser }[]>([]);
 
   q = signal('');
 
@@ -68,13 +77,20 @@ export class FriendsPage {
   });
 
   constructor() {
-    addIcons({ personAddOutline, checkmarkOutline, searchOutline });
+    addIcons({
+      personAddOutline,
+      checkmarkOutline,
+      searchOutline,
+      closeOutline,
+      arrowUndoOutline,
+    });
     this.load();
   }
 
   load() {
     this.api.listFriends().subscribe({ next: (x) => this.friends.set(x ?? []) });
     this.api.listFriendRequests().subscribe({ next: (x) => this.requests.set(x ?? []) });
+    this.api.listOutgoingFriendRequests().subscribe({ next: (x) => this.outgoing.set(x ?? []) });
   }
 
   async requestFriend(id: string) {
@@ -105,6 +121,42 @@ export class FriendsPage {
       error: async (e) => {
         const toast = await this.toastCtrl.create({
           message: e?.error?.message || 'Не удалось принять заявку',
+          duration: 2000,
+          color: 'danger',
+        });
+        await toast.present();
+      },
+    });
+  }
+
+  async declineFriend(id: string) {
+    this.api.declineFriendRequest(id).subscribe({
+      next: async () => {
+        const toast = await this.toastCtrl.create({ message: 'Заявка отклонена', duration: 1600, color: 'medium' });
+        await toast.present();
+        this.load();
+      },
+      error: async (e) => {
+        const toast = await this.toastCtrl.create({
+          message: e?.error?.message || 'Не удалось отклонить',
+          duration: 2000,
+          color: 'danger',
+        });
+        await toast.present();
+      },
+    });
+  }
+
+  async revokeFriend(id: string) {
+    this.api.revokeFriendRequest(id).subscribe({
+      next: async () => {
+        const toast = await this.toastCtrl.create({ message: 'Заявка отозвана', duration: 1600, color: 'success' });
+        await toast.present();
+        this.load();
+      },
+      error: async (e) => {
+        const toast = await this.toastCtrl.create({
+          message: e?.error?.message || 'Не удалось отозвать заявку',
           duration: 2000,
           color: 'danger',
         });

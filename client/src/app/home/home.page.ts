@@ -1,4 +1,5 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import {
   IonHeader,
@@ -30,6 +31,7 @@ import {
   videocamOutline,
 } from 'ionicons/icons';
 import { ChatSocketService } from '../services/chat-socket.service';
+import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
 import type { ConversationListItem } from '../services/chat-api.service';
 import { conversationListPreviewIcon, conversationListPreviewText } from '../shared/conversation-preview';
 
@@ -60,6 +62,8 @@ import { conversationListPreviewIcon, conversationListPreviewText } from '../sha
 export class HomePage {
   private chatSocket = inject(ChatSocketService);
   private router = inject(Router);
+  private convListRefresh = inject(ConversationListRefreshService);
+  private destroyRef = inject(DestroyRef);
 
   loading = signal(false);
   conversations = signal<ConversationListItem[]>([]);
@@ -76,6 +80,13 @@ export class HomePage {
       videocamOutline,
     });
     this.refresh();
+
+    this.convListRefresh.listInvalidate$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.chatSocket.listConversations().subscribe({
+        next: (rows) => this.conversations.set(rows ?? []),
+        error: () => {},
+      });
+    });
   }
 
   refresh(ev?: CustomEvent) {

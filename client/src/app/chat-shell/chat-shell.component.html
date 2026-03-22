@@ -70,7 +70,7 @@
                 }
               </ion-note>
             </ion-label>
-            @if (c.type !== 'self' && c.unreadCount > 0 && c.id !== conversationId()) {
+            @if (c.type !== 'self' && c.unreadCount > 0) {
             <ion-badge class="tg-unread-badge" color="medium">{{ formatUnreadCount(c.unreadCount) }}</ion-badge>
             }
           </ion-item>

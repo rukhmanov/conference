@@ -1,5 +1,6 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   IonContent,
@@ -19,7 +20,13 @@ import { AlertController, ToastController } from '@ionic/angular';
 import { CurrentUserService } from '../auth/current-user.service';
 import { ChatApiService } from '../services/chat-api.service';
 import { addIcons } from 'ionicons';
-import { logOutOutline, personCircleOutline, shareOutline, trashOutline } from 'ionicons/icons';
+import {
+  logOutOutline,
+  personCircleOutline,
+  shareOutline,
+  trashOutline,
+  flagOutline,
+} from 'ionicons/icons';
 
 @Component({
   selector: 'app-tabs-settings',
@@ -41,6 +48,7 @@ import { logOutOutline, personCircleOutline, shareOutline, trashOutline } from '
     IonButton,
     IonToast,
     IonTextarea,
+    RouterLink,
   ],
 })
 export class TabsSettingsPage implements OnInit {
@@ -64,7 +72,7 @@ export class TabsSettingsPage implements OnInit {
   });
 
   constructor() {
-    addIcons({ logOutOutline, personCircleOutline, shareOutline, trashOutline });
+    addIcons({ logOutOutline, personCircleOutline, shareOutline, trashOutline, flagOutline });
   }
 
   ngOnInit(): void {

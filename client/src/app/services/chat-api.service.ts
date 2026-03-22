@@ -1,6 +1,14 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { environment } from '../../environments/environment';
+import type { DirectBlockStatus } from '../shared/direct-block-status';
+
+/** Связь контактов между текущим пользователем и другим (сервер). */
+export type FriendshipRelation =
+  | 'none'
+  | 'accepted'
+  | 'pending_sent'
+  | 'pending_received';
 
 export interface ApiUser {
   id: string;
@@ -18,6 +26,29 @@ export interface PublicUserProfile {
   avatarUrl: string | null;
   bio: string | null;
   lastSeenAt: string | null;
+  /** Собеседник ограничил данные профиля (вы у него в блоке). */
+  profileRestricted?: boolean;
+  /** Только с JWT. */
+  blockStatus?: DirectBlockStatus;
+  /** Только с JWT: заявка / контакт с просматриваемым профилем. */
+  friendshipStatus?: FriendshipRelation;
+}
+
+/** Жалоба текущего пользователя (ответ `GET /reports/my`). */
+export interface ContentReportItem {
+  id: string;
+  targetType: 'group' | 'message' | 'user' | string;
+  groupId: string | null;
+  groupNameSnapshot: string | null;
+  reportedUserId: string | null;
+  reportedUsername: string | null;
+  reportedDisplayName: string | null;
+  messageId: string | null;
+  conversationId: string | null;
+  reason: string;
+  details: string | null;
+  status: 'pending' | 'reviewed' | 'dismissed' | string;
+  createdAt: string;
 }
 
 export interface MeResponse extends ApiUser {
@@ -34,6 +65,8 @@ export interface ConversationListItem {
   title: string;
   avatarUrl: string | null;
   otherUserId?: string | null;
+  /** Только direct: блокировка с вашей стороны — не показываем онлайн из сокета. */
+  directBlockStatus?: DirectBlockStatus;
   groupId?: string | null;
   /** Роль в группе (только type === 'group'). */
   myGroupRole?: 'admin' | 'member' | null;
@@ -105,12 +138,32 @@ export class ChatApiService {
     return this.http.get<{ friendshipId: string; from: ApiUser }[]>(`${this.api}/friends/requests`);
   }
 
+  listOutgoingFriendRequests() {
+    return this.http.get<{ friendshipId: string; to: ApiUser }[]>(`${this.api}/friends/sent-requests`);
+  }
+
+  blockUser(friendId: string) {
+    return this.http.post<{ id: string; status: string }>(`${this.api}/friends/block`, { friendId });
+  }
+
+  unblockUser(friendId: string) {
+    return this.http.post<{ ok: true }>(`${this.api}/friends/unblock`, { friendId });
+  }
+
   requestFriend(friendId: string) {
     return this.http.post<{ id: string; status: string }>(`${this.api}/friends/request`, { friendId });
   }
 
   acceptFriend(friendId: string) {
     return this.http.post<{ id: string; status: string }>(`${this.api}/friends/accept`, { friendId });
+  }
+
+  declineFriendRequest(friendId: string) {
+    return this.http.post<{ ok: true }>(`${this.api}/friends/decline`, { friendId });
+  }
+
+  revokeFriendRequest(friendId: string) {
+    return this.http.post<{ ok: true }>(`${this.api}/friends/revoke`, { friendId });
   }
 
   removeFriend(friendId: string) {
@@ -183,6 +236,21 @@ export class ChatApiService {
     return this.http.delete<{ ok: true }>(
       `${this.api}/conversations/${encodeURIComponent(conversationId)}/me`,
     );
+  }
+
+  createContentReport(payload: {
+    targetType: 'group' | 'message';
+    groupId: string;
+    messageId?: string | null;
+    conversationId?: string | null;
+    reason: string;
+    details?: string | null;
+  }) {
+    return this.http.post<ContentReportItem>(`${this.api}/reports`, payload);
+  }
+
+  listMyContentReports() {
+    return this.http.get<ContentReportItem[]>(`${this.api}/reports/my`);
   }
 }
 

@@ -35,6 +35,13 @@ export class Friendship {
   @Column('varchar', { length: 255, nullable: true })
   blockedById: string | null;
 
+  /**
+   * Оба нажали «заблокировать» (ответная блокировка). Иначе по полю blockedById
+   * виден только последний блокирующий, и первый ошибочно получает blocked_by_them.
+   */
+  @Column('boolean', { default: false })
+  mutualBlock: boolean;
+
   @Column('varchar', { length: 16 })
   status: FriendshipStatus;
 

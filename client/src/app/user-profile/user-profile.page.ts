@@ -19,23 +19,31 @@ import {
   IonList,
   ToastController,
   AlertController,
+  PopoverController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
+  arrowUndoOutline,
   chatbubbleOutline,
   callOutline,
+  checkmarkOutline,
+  closeOutline,
   ellipsisHorizontalOutline,
   copyOutline,
   personAddOutline,
   personCircleOutline,
   chevronBackOutline,
+  banOutline,
+  personRemoveOutline,
 } from 'ionicons/icons';
-import { switchMap } from 'rxjs/operators';
+import { switchMap, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { ChatApiService, type PublicUserProfile } from '../services/chat-api.service';
 import { ChatSocketService } from '../services/chat-socket.service';
+import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
 import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
 import { formatChatLastSeen } from '../shared/format-last-seen';
+import { peerRestrictsViewerInDirect } from '../shared/direct-block-status';
 
 @Component({
   selector: 'app-user-profile',
@@ -66,9 +74,11 @@ export class UserProfilePage implements OnInit {
   private router = inject(Router);
   private api = inject(ChatApiService);
   private chatSocket = inject(ChatSocketService);
+  private convListRefresh = inject(ConversationListRefreshService);
   private profileReturn = inject(ProfileReturnConversationService);
   private toastCtrl = inject(ToastController);
   private alertCtrl = inject(AlertController);
+  private popoverCtrl = inject(PopoverController);
 
   readonly user = signal<PublicUserProfile | null>(null);
   readonly loading = signal(true);
@@ -88,20 +98,65 @@ export class UserProfilePage implements OnInit {
     return u ? this.friendIdSet().has(u.id) : false;
   });
 
+  /** Заявки / контакт с этим профилем (только с JWT). */
+  readonly friendshipRelation = computed(() => this.user()?.friendshipStatus ?? 'none');
+
+  readonly profileRestricted = computed(() => !!this.user()?.profileRestricted);
+
+  readonly blockedByThem = computed(() => this.user()?.blockStatus === 'blocked_by_them');
+
+  readonly iBlocked = computed(() => {
+    const s = this.user()?.blockStatus;
+    return s === 'i_blocked' || s === 'mutual_blocked';
+  });
+
+  /** Показать «Добавить в контакты» в меню «Ещё» — только без блокировки и без активной заявки. */
+  readonly canShowAddFriendInMore = computed(() => {
+    const u = this.user();
+    if (!u || this.isSelf() || this.isFriend()) return false;
+    if (this.friendshipRelation() !== 'none') return false;
+    return (u.blockStatus ?? 'none') === 'none';
+  });
+
+  readonly canRevokeOutgoingFriendRequest = computed(() => {
+    if (this.isSelf() || this.isFriend()) return false;
+    if ((this.user()?.blockStatus ?? 'none') !== 'none') return false;
+    return this.friendshipRelation() === 'pending_sent';
+  });
+
+  readonly canRespondToIncomingFriendRequest = computed(() => {
+    if (this.isSelf() || this.isFriend()) return false;
+    if ((this.user()?.blockStatus ?? 'none') !== 'none') return false;
+    return this.friendshipRelation() === 'pending_received';
+  });
+
+  /** Меню «Ещё»: только чужой профиль (у себя пунктов нет). */
+  readonly profileMoreMenuHasItems = computed(() => !this.isSelf());
+
+  /** Личный чат и звонок недоступны, если пользователь вас заблокировал. */
+  readonly canDirectInteract = computed(() => !this.isSelf() && !this.blockedByThem());
+
   readonly peerOnline = computed(() => {
     const u = this.user();
-    return u ? this.chatSocket.onlineUserIds().has(u.id) : false;
+    if (!u || this.profileRestricted() || peerRestrictsViewerInDirect(u.blockStatus)) {
+      return false;
+    }
+    return this.chatSocket.onlineUserIds().has(u.id);
   });
 
   readonly lastSeenEffective = computed(() => {
     const u = this.user();
-    if (!u) return null;
+    if (!u || this.profileRestricted() || peerRestrictsViewerInDirect(u.blockStatus)) {
+      return null;
+    }
     return this.chatSocket.lastSeenAtForUser(u.id) ?? u.lastSeenAt;
   });
 
   readonly statusText = computed(() => {
     const u = this.user();
     if (!u) return '';
+    if ((u.blockStatus ?? 'none') === 'mutual_blocked') return 'заблокирован';
+    if (this.profileRestricted()) return 'данные профиля ограничены';
     if (this.peerOnline()) return 'в сети';
     const iso = this.lastSeenEffective();
     if (iso) {
@@ -120,6 +175,11 @@ export class UserProfilePage implements OnInit {
       personAddOutline,
       personCircleOutline,
       chevronBackOutline,
+      banOutline,
+      personRemoveOutline,
+      checkmarkOutline,
+      closeOutline,
+      arrowUndoOutline,
     });
   }
 
@@ -231,6 +291,16 @@ export class UserProfilePage implements OnInit {
   }
 
   openChat(): void {
+    if (!this.canDirectInteract()) {
+      void this.toastCtrl
+        .create({
+          message: 'Нельзя написать этому пользователю',
+          duration: 2200,
+          color: 'medium',
+        })
+        .then((t) => t.present());
+      return;
+    }
     const u = this.user();
     if (!u?.id) return;
     this.chatSocket
@@ -248,6 +318,16 @@ export class UserProfilePage implements OnInit {
   }
 
   startCall(): void {
+    if (!this.canDirectInteract()) {
+      void this.toastCtrl
+        .create({
+          message: 'Звонок недоступен',
+          duration: 2200,
+          color: 'medium',
+        })
+        .then((t) => t.present());
+      return;
+    }
     const u = this.user();
     if (!u?.id) return;
     this.chatSocket
@@ -273,11 +353,168 @@ export class UserProfilePage implements OnInit {
       });
   }
 
+  private async dismissMorePopover(): Promise<void> {
+    const top = await this.popoverCtrl.getTop();
+    if (top) await top.dismiss();
+  }
+
+  private reloadProfile(): void {
+    const username = this.route.snapshot.paramMap.get('username');
+    if (!username) return;
+    this.api.getUserByUsername(username).subscribe({
+      next: (u) => this.user.set(u),
+      error: () => {},
+    });
+  }
+
+  private refreshFriendsSet(): void {
+    this.api.listFriends().subscribe({
+      next: (list) => this.friendIdSet.set(new Set((list ?? []).map((x) => x.id))),
+      error: () => {},
+    });
+  }
+
+  async confirmRemoveFriend(): Promise<void> {
+    const u = this.user();
+    if (!u?.id || this.isSelf() || !this.isFriend()) return;
+    await this.dismissMorePopover();
+    const alert = await this.alertCtrl.create({
+      header: 'Удалить из друзей?',
+      message: 'Пользователь останется в общих группах и чатах, но пропадёт из списка контактов.',
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Удалить',
+          role: 'destructive',
+          handler: () => {
+            this.api.removeFriend(u.id).subscribe({
+              next: async () => {
+                this.refreshFriendsSet();
+                const t = await this.toastCtrl.create({
+                  message: 'Удалён из контактов',
+                  duration: 2000,
+                  color: 'success',
+                });
+                await t.present();
+              },
+              error: async (e) => {
+                const msg =
+                  (e as { error?: { message?: string } })?.error?.message || 'Не удалось удалить из друзей';
+                const t = await this.toastCtrl.create({ message: String(msg), duration: 2500, color: 'danger' });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async confirmBlockUser(): Promise<void> {
+    const u = this.user();
+    if (!u?.id || this.isSelf()) return;
+    const wasFriend = this.friendIdSet().has(u.id);
+    await this.dismissMorePopover();
+    const alert = await this.alertCtrl.create({
+      header: wasFriend ? 'Удалить из друзей и заблокировать?' : 'Заблокировать пользователя?',
+      message: wasFriend
+        ? 'Контакт будет удалён из списка друзей. Пользователь не сможет писать вам и видеть ваши фото и статус в личных чатах.'
+        : 'Пользователь не сможет писать вам и видеть ваши фото и статус в личных чатах.',
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: wasFriend ? 'Удалить и заблокировать' : 'Заблокировать',
+          role: 'destructive',
+          handler: () => {
+            const id = u.id;
+            const pipeline = wasFriend
+              ? this.api.removeFriend(id).pipe(
+                  catchError(() => of(null)),
+                  switchMap(() => this.api.blockUser(id)),
+                )
+              : this.api.blockUser(id);
+
+            pipeline.subscribe({
+              next: async () => {
+                this.convListRefresh.invalidate();
+                this.reloadProfile();
+                this.refreshFriendsSet();
+                const t = await this.toastCtrl.create({
+                  message: wasFriend
+                    ? 'Удалён из контактов и заблокирован'
+                    : 'Пользователь заблокирован',
+                  duration: 2200,
+                  color: 'success',
+                });
+                await t.present();
+              },
+              error: async (e) => {
+                const msg =
+                  (e as { error?: { message?: string } })?.error?.message ||
+                  'Не удалось выполнить действие';
+                const t = await this.toastCtrl.create({ message: String(msg), duration: 2500, color: 'danger' });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  async confirmUnblockUser(): Promise<void> {
+    const u = this.user();
+    if (!u?.id || this.isSelf()) return;
+    await this.dismissMorePopover();
+    const alert = await this.alertCtrl.create({
+      header: 'Разблокировать?',
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: 'Разблокировать',
+          handler: () => {
+            this.api.unblockUser(u.id).subscribe({
+              next: async () => {
+                this.convListRefresh.invalidate();
+                this.reloadProfile();
+                this.refreshFriendsSet();
+                const t = await this.toastCtrl.create({
+                  message: 'Пользователь разблокирован',
+                  duration: 2000,
+                  color: 'success',
+                });
+                await t.present();
+              },
+              error: async () => {
+                const t = await this.toastCtrl.create({
+                  message: 'Не удалось разблокировать',
+                  duration: 2500,
+                  color: 'danger',
+                });
+                await t.present();
+              },
+            });
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
   addFriend(): void {
     const u = this.user();
     if (!u?.id || this.isSelf()) return;
+    if ((u.blockStatus ?? 'none') !== 'none') {
+      void this.toastCtrl
+        .create({ message: 'Недоступно при блокировке', duration: 2000, color: 'medium' })
+        .then((t) => t.present());
+      return;
+    }
     this.api.requestFriend(u.id).subscribe({
       next: async () => {
+        this.reloadProfile();
         const toast = await this.toastCtrl.create({
           message: 'Заявка отправлена',
           duration: 1600,
@@ -290,6 +527,76 @@ export class UserProfilePage implements OnInit {
           (e as { error?: { message?: string } })?.error?.message || 'Не удалось отправить заявку';
         const toast = await this.toastCtrl.create({ message: msg, duration: 2000, color: 'danger' });
         await toast.present();
+      },
+    });
+  }
+
+  revokeOutgoingFriendRequest(): void {
+    const u = this.user();
+    if (!u?.id) return;
+    void this.dismissMorePopover();
+    this.api.revokeFriendRequest(u.id).subscribe({
+      next: async () => {
+        this.reloadProfile();
+        const t = await this.toastCtrl.create({
+          message: 'Заявка отозвана',
+          duration: 1600,
+          color: 'success',
+        });
+        await t.present();
+      },
+      error: async (e) => {
+        const msg =
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось отозвать заявку';
+        const t = await this.toastCtrl.create({ message: String(msg), duration: 2200, color: 'danger' });
+        await t.present();
+      },
+    });
+  }
+
+  acceptIncomingFriendRequest(): void {
+    const u = this.user();
+    if (!u?.id) return;
+    void this.dismissMorePopover();
+    this.api.acceptFriend(u.id).subscribe({
+      next: async () => {
+        this.refreshFriendsSet();
+        this.reloadProfile();
+        const t = await this.toastCtrl.create({
+          message: 'Заявка принята',
+          duration: 1600,
+          color: 'success',
+        });
+        await t.present();
+      },
+      error: async (e) => {
+        const msg =
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось принять заявку';
+        const t = await this.toastCtrl.create({ message: String(msg), duration: 2200, color: 'danger' });
+        await t.present();
+      },
+    });
+  }
+
+  declineIncomingFriendRequest(): void {
+    const u = this.user();
+    if (!u?.id) return;
+    void this.dismissMorePopover();
+    this.api.declineFriendRequest(u.id).subscribe({
+      next: async () => {
+        this.reloadProfile();
+        const t = await this.toastCtrl.create({
+          message: 'Заявка отклонена',
+          duration: 1600,
+          color: 'medium',
+        });
+        await t.present();
+      },
+      error: async (e) => {
+        const msg =
+          (e as { error?: { message?: string } })?.error?.message || 'Не удалось отклонить';
+        const t = await this.toastCtrl.create({ message: String(msg), duration: 2200, color: 'danger' });
+        await t.present();
       },
     });
   }

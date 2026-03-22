@@ -31,19 +31,44 @@
   }
 
   @if (tab() === 'requests') {
-    <ion-list>
-      @for (r of requests(); track r.friendshipId) {
-        <ion-item>
-          <ion-label>
-            <strong>{{ r.from.displayName }}</strong>
-            <div>{{ r.from.email }}</div>
-          </ion-label>
-          <ion-button slot="end" (click)="acceptFriend(r.from.id)">
-            <ion-icon name="checkmark-outline"></ion-icon>
-          </ion-button>
-        </ion-item>
-      }
-    </ion-list>
+    @if (requests().length) {
+      <ion-list>
+        <ion-list-header>Входящие</ion-list-header>
+        @for (r of requests(); track r.friendshipId) {
+          <ion-item>
+            <ion-label>
+              <strong>{{ r.from.displayName }}</strong>
+              <div>{{ r.from.email }}</div>
+            </ion-label>
+            <ion-button slot="end" fill="clear" color="medium" (click)="declineFriend(r.from.id)" aria-label="Отклонить">
+              <ion-icon name="close-outline"></ion-icon>
+            </ion-button>
+            <ion-button slot="end" (click)="acceptFriend(r.from.id)" aria-label="Принять">
+              <ion-icon name="checkmark-outline"></ion-icon>
+            </ion-button>
+          </ion-item>
+        }
+      </ion-list>
+    }
+    @if (outgoing().length) {
+      <ion-list>
+        <ion-list-header>Исходящие</ion-list-header>
+        @for (r of outgoing(); track r.friendshipId) {
+          <ion-item>
+            <ion-label>
+              <strong>{{ r.to.displayName }}</strong>
+              <div>{{ r.to.email }}</div>
+            </ion-label>
+            <ion-button slot="end" fill="clear" color="medium" (click)="revokeFriend(r.to.id)" aria-label="Отозвать">
+              <ion-icon name="arrow-undo-outline"></ion-icon>
+            </ion-button>
+          </ion-item>
+        }
+      </ion-list>
+    }
+    @if (!requests().length && !outgoing().length) {
+      <p class="ion-padding ion-text-center ion-text-secondary">Нет заявок</p>
+    }
   }
 </ion-content>
 

@@ -1,0 +1,61 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-button (click)="cancel()" [disabled]="submitting">Отмена</ion-button>
+    </ion-buttons>
+    <ion-title>{{ headerTitle() }}</ion-title>
+  </ion-toolbar>
+</ion-header>
+<ion-content class="ion-padding">
+  @if (groupName) {
+    <p class="ion-text-wrap ion-margin-bottom ion-text-secondary">
+      Группа: <strong>{{ groupName }}</strong>
+    </p>
+  }
+  @if (targetType === 'message' && reportedLabel) {
+    <p class="ion-text-wrap ion-margin-bottom ion-text-secondary">
+      Сообщение от: <strong>{{ reportedLabel }}</strong>
+    </p>
+  }
+  <p class="ion-text-wrap ion-margin-bottom ion-text-secondary">
+    Ваши жалобы рассматриваются модератором. Ложные сообщения могут ограничить доступ к функции.
+  </p>
+
+  <form (ngSubmit)="submit()">
+    <ion-list lines="none">
+      <ion-item lines="full">
+        <ion-select
+          label="Причина"
+          labelPlacement="stacked"
+          interface="action-sheet"
+          [formControl]="form.controls.reason"
+          [disabled]="submitting"
+        >
+          @for (opt of reasonOptions; track opt.value) {
+            <ion-select-option [value]="opt.value">{{ opt.label }}</ion-select-option>
+          }
+        </ion-select>
+      </ion-item>
+      <ion-item lines="none">
+        <ion-textarea
+          label="Комментарий (необязательно)"
+          labelPlacement="stacked"
+          [formControl]="form.controls.details"
+          [disabled]="submitting"
+          [counter]="true"
+          [maxlength]="maxDetails"
+          rows="4"
+          placeholder="Кратко опишите, что произошло"
+        ></ion-textarea>
+      </ion-item>
+    </ion-list>
+    <ion-button
+      expand="block"
+      type="submit"
+      class="ion-margin-top"
+      [disabled]="form.invalid || submitting"
+    >
+      Отправить
+    </ion-button>
+  </form>
+</ion-content>

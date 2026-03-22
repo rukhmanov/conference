@@ -8,7 +8,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
+import { Conversation } from './entities/conversation.entity';
 import { StorageService } from '../media/storage.service';
+import { peerRestrictsViewerInDirect } from './block-status.util';
+import { FriendshipService } from './friendship.service';
 
 export type MessageAttachment = {
   type: 'image' | 'video' | 'voice';
@@ -23,7 +26,10 @@ export class MessageService implements OnModuleInit {
     @InjectRepository(Message) private readonly msgRepo: Repository<Message>,
     @InjectRepository(ConversationParticipant)
     private readonly partRepo: Repository<ConversationParticipant>,
+    @InjectRepository(Conversation)
+    private readonly convoRepo: Repository<Conversation>,
     private readonly storage: StorageService,
+    private readonly friendships: FriendshipService,
   ) {}
 
   private seqBackfilled = false;
@@ -68,6 +74,27 @@ export class MessageService implements OnModuleInit {
   ): Promise<void> {
     const ok = await this.partRepo.exist({ where: { conversationId, userId } });
     if (!ok) throw new NotFoundException('Conversation not found');
+  }
+
+  private async loadConversation(conversationId: string): Promise<Conversation | null> {
+    return this.convoRepo.findOne({ where: { id: conversationId } });
+  }
+
+  /** В личке не показываем вложения сообщений того, кто вас заблокировал. */
+  private async resolveAttachmentsForViewer(
+    viewerId: string,
+    conversationId: string,
+    senderId: string,
+    raw: Message['attachments'],
+  ): Promise<MessageAttachment[]> {
+    const convo = await this.loadConversation(conversationId);
+    if (convo?.type === 'direct' && senderId !== viewerId) {
+      const st = await this.friendships.getBlockStatus(viewerId, senderId);
+      if (peerRestrictsViewerInDirect(st)) {
+        return [];
+      }
+    }
+    return this.resolveAttachmentUrls(raw);
   }
 
   async listMessages(params: {
@@ -140,7 +167,12 @@ export class MessageService implements OnModuleInit {
       replyTo?: { id: string; content: string; senderId: string };
     }> = [];
     for (const m of rows) {
-      const attachments = await this.resolveAttachmentUrls(m.attachments);
+      const attachments = await this.resolveAttachmentsForViewer(
+        userId,
+        conversationId,
+        m.senderId,
+        m.attachments,
+      );
       const replyTo = m.replyToId ? replyMap.get(m.replyToId) : undefined;
       result.push({
         id: m.id,
@@ -225,7 +257,12 @@ export class MessageService implements OnModuleInit {
     }> = [];
 
     for (const m of rows) {
-      const attachments = await this.resolveAttachmentUrls(m.attachments);
+      const attachments = await this.resolveAttachmentsForViewer(
+        userId,
+        conversationId,
+        m.senderId,
+        m.attachments,
+      );
       const replyTo = m.replyToId ? replyMap.get(m.replyToId) : undefined;
       result.push({
         id: m.id,
@@ -375,6 +412,9 @@ export class MessageService implements OnModuleInit {
     replyToId?: string | null,
   ) {
     await this.ensureParticipant(conversationId, userId);
+    const convo = await this.loadConversation(conversationId);
+    if (!convo) throw new NotFoundException('Conversation not found');
+    await this.friendships.assertCanSendDirectMessage(userId, convo);
     const text = (content ?? '').trim();
     const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
     if (!text && !hasAttachments) {
@@ -426,7 +466,10 @@ export class MessageService implements OnModuleInit {
       }),
     );
 
-    const resolvedAttachments = await this.resolveAttachmentUrls(
+    const resolvedAttachments = await this.resolveAttachmentsForViewer(
+      userId,
+      conversationId,
+      msg.senderId,
       msg.attachments ?? [],
     );
     return {
@@ -521,7 +564,10 @@ export class MessageService implements OnModuleInit {
     msg.content = text;
     await this.msgRepo.save(msg);
 
-    const resolvedAttachments = await this.resolveAttachmentUrls(
+    const resolvedAttachments = await this.resolveAttachmentsForViewer(
+      userId,
+      conversationId,
+      msg.senderId,
       msg.attachments ?? [],
     );
     return {

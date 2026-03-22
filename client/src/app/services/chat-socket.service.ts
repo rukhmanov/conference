@@ -1,9 +1,14 @@
-import { Injectable, OnDestroy, signal } from '@angular/core';
+import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
 import { environment } from '../../environments/environment';
 import { Observable, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
 import type { ConversationListItem } from './chat-api.service';
+import { ConversationListRefreshService } from './conversation-list-refresh.service';
+
+export type FriendshipChangedEvent =
+  | { kind: 'blocked'; blockedByUserId: string; conversationId: string | null }
+  | { kind: 'unblocked'; unblockedByUserId: string; conversationId: string | null };
 
 export interface ChatMessageAttachment {
   type: 'image' | 'video' | 'voice';
@@ -66,9 +71,15 @@ function logReceivedError(event: string, payload?: unknown): void {
 
 @Injectable({ providedIn: 'root' })
 export class ChatSocketService implements OnDestroy {
+  private convListRefresh = inject(ConversationListRefreshService);
+
   private socket: Socket | null = null;
   private token: string | null = null;
   private connecting = false;
+
+  private friendshipChangedSubject = new Subject<FriendshipChangedEvent>();
+  /** Блок / разблок с сервера (другая сторона) — обновить UI без ожидания list. */
+  readonly friendshipChanged$ = this.friendshipChangedSubject.asObservable();
 
   /** Новое сообщение в диалоге (от других участников) */
   private messageSubject = new Subject<IncomingChatMessage>();
@@ -182,6 +193,49 @@ export class ChatSocketService implements OnDestroy {
         this.lastSeenAtByUserIdState.set(nextSeen);
       }
     });
+
+    this.socket.on(
+      'friendship:blocked',
+      (payload: { blockedByUserId?: string; conversationId?: string | null }) => {
+        logReceived('friendship:blocked', payload);
+        const blockedByUserId =
+          typeof payload?.blockedByUserId === 'string' ? payload.blockedByUserId : '';
+        const conversationId =
+          typeof payload?.conversationId === 'string' && payload.conversationId
+            ? payload.conversationId
+            : null;
+        if (blockedByUserId) {
+          const next = new Set(this.onlineUserIdsState());
+          next.delete(blockedByUserId);
+          this.onlineUserIdsState.set(next);
+        }
+        this.friendshipChangedSubject.next({
+          kind: 'blocked',
+          blockedByUserId,
+          conversationId,
+        });
+        this.convListRefresh.invalidate();
+      },
+    );
+
+    this.socket.on(
+      'friendship:unblocked',
+      (payload: { unblockedByUserId?: string; conversationId?: string | null }) => {
+        logReceived('friendship:unblocked', payload);
+        const unblockedByUserId =
+          typeof payload?.unblockedByUserId === 'string' ? payload.unblockedByUserId : '';
+        const conversationId =
+          typeof payload?.conversationId === 'string' && payload.conversationId
+            ? payload.conversationId
+            : null;
+        this.friendshipChangedSubject.next({
+          kind: 'unblocked',
+          unblockedByUserId,
+          conversationId,
+        });
+        this.convListRefresh.invalidate();
+      },
+    );
   }
 
   private currentConversationId: string | null = null;

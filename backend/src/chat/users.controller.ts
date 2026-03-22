@@ -14,7 +14,10 @@ import {
 } from '@nestjs/common';
 import { Request } from 'express';
 import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { UserService } from './user.service';
+import type { DirectBlockStatus } from './block-status.util';
+import { FriendshipService, type FriendshipRelation } from './friendship.service';
 
 function toMeResponse(user: {
   id: string;
@@ -41,7 +44,10 @@ function toMeResponse(user: {
 
 @Controller('users')
 export class UsersController {
-  constructor(private readonly userService: UserService) {}
+  constructor(
+    private readonly userService: UserService,
+    private readonly friendships: FriendshipService,
+  ) {}
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
@@ -89,18 +95,45 @@ export class UsersController {
     return toMeResponse(user);
   }
 
-  /** Публичный поиск пользователя по никнейму (для ссылки вида /user/:username). */
+  /**
+   * Профиль по нику. С валидным JWT — маскируем данные, если этот пользователь вас заблокировал;
+   * плюс `blockStatus` для кнопок «Заблокировать» / «Разблокировать».
+   */
   @Get('by-username/:username')
-  async getByUsername(@Param('username') username: string) {
+  @UseGuards(OptionalJwtAuthGuard)
+  async getByUsername(
+    @Param('username') username: string,
+    @Req() req: Request & { user?: JwtPayload },
+  ) {
     const user = await this.userService.findByUsername(username);
     if (!user) throw new NotFoundException('Пользователь не найден');
+    const viewerId = req.user?.sub ?? null;
+    let hide = false;
+    let blockStatus: DirectBlockStatus = 'none';
+    let friendshipStatus: FriendshipRelation | undefined;
+    if (viewerId) {
+      hide = await this.friendships.shouldHideProfileFromOwner(user.id, viewerId);
+      blockStatus = await this.friendships.getBlockStatus(viewerId, user.id);
+      friendshipStatus = await this.friendships.getFriendshipRelation(
+        viewerId,
+        user.id,
+      );
+    }
+    // Скрываем фото/био/last seen только если вас заблокировали или взаимно,
+    // не когда заблокировали вы сами (`i_blocked` — у вас собеседник остаётся «видимым»).
     return {
       id: user.id,
       username: user.username,
       displayName: user.displayName,
-      avatarUrl: user.avatarUrl,
-      bio: user.bio,
-      lastSeenAt: user.lastSeenAt ? new Date(user.lastSeenAt).toISOString() : null,
+      avatarUrl: hide ? null : user.avatarUrl,
+      bio: hide ? null : user.bio,
+      lastSeenAt:
+        hide || !user.lastSeenAt
+          ? null
+          : new Date(user.lastSeenAt).toISOString(),
+      profileRestricted: hide,
+      blockStatus,
+      friendshipStatus,
     };
   }
 

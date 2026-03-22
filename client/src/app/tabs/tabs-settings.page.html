@@ -42,6 +42,14 @@
     </ion-item>
     }
 
+    <ion-item button detail="true" routerLink="/chat/tabs/my-reports">
+      <ion-icon name="flag-outline" slot="start" color="medium"></ion-icon>
+      <ion-label>
+        <h2>Мои жалобы</h2>
+        <p class="ion-text-wrap">Жалобы на группы и сообщения в группах</p>
+      </ion-label>
+    </ion-item>
+
     <form [formGroup]="bioForm" (ngSubmit)="saveBio()">
       <ion-item lines="none">
         <ion-textarea

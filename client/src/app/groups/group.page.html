@@ -1,7 +1,10 @@
 <div class="tg-group-page">
   <header class="tg-group-header">
     <ion-buttons slot="start">
-      <ion-back-button defaultHref="/chat/tabs/chats" class="tg-back-btn" text="Назад"></ion-back-button>
+      <ion-button type="button" fill="clear" class="tg-back-btn" (click)="goBack()" aria-label="Назад в чат">
+        <ion-icon slot="start" name="chevron-back-outline" aria-hidden="true"></ion-icon>
+        Назад
+      </ion-button>
     </ion-buttons>
     <div class="tg-group-title-row">
       <span class="tg-group-title">{{ group()?.name ?? 'Группа' }}</span>
@@ -13,6 +16,9 @@
       </ion-button>
       <ion-button fill="clear" (click)="startVideo()" [disabled]="!group()?.conversationId" aria-label="Видеозвонок">
         <ion-icon name="videocam-outline"></ion-icon>
+      </ion-button>
+      <ion-button fill="clear" (click)="openReportGroup()" aria-label="Пожаловаться на группу">
+        <ion-icon name="flag-outline"></ion-icon>
       </ion-button>
       <ion-button fill="clear" (click)="openInfo()" aria-label="Информация о группе">
         <ion-avatar class="tg-header-avatar">

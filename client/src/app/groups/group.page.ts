@@ -2,7 +2,6 @@ import { CommonModule } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
-  IonBackButton,
   IonButton,
   IonButtons,
   IonContent,
@@ -17,16 +16,20 @@ import {
   IonToolbar,
   IonAvatar,
   ToastController,
+  ModalController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import {
   chatbubbleOutline,
+  chevronBackOutline,
   videocamOutline,
   linkOutline,
   personAddOutline,
   peopleOutline,
+  flagOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
+import { ReportModalComponent } from '../reports/report-modal.component';
 
 @Component({
   selector: 'app-group',
@@ -39,7 +42,6 @@ import { ChatApiService } from '../services/chat-api.service';
     IonToolbar,
     IonTitle,
     IonButtons,
-    IonBackButton,
     IonContent,
     IonList,
     IonItem,
@@ -56,6 +58,7 @@ export class GroupPage {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
+  private modalCtrl = inject(ModalController);
 
   loading = signal(false);
   group = signal<{
@@ -99,7 +102,15 @@ export class GroupPage {
   });
 
   constructor() {
-    addIcons({ chatbubbleOutline, videocamOutline, linkOutline, personAddOutline, peopleOutline });
+    addIcons({
+      chatbubbleOutline,
+      chevronBackOutline,
+      videocamOutline,
+      linkOutline,
+      personAddOutline,
+      peopleOutline,
+      flagOutline,
+    });
     this.load();
     this.api.getMe().subscribe({
       next: (u) => this.currentUserId.set(u?.id ?? null),
@@ -120,7 +131,18 @@ export class GroupPage {
 
   openChat() {
     const convoId = this.group()?.conversationId ?? null;
-    this.router.navigate(['/chat/tabs/chats', convoId]);
+    if (!convoId) return;
+    void this.router.navigate(['/chat/tabs/chats', convoId]);
+  }
+
+  /** Назад: в чат группы или в список чатов, если беседы ещё нет. */
+  goBack(): void {
+    const convoId = this.group()?.conversationId?.trim();
+    if (convoId) {
+      void this.router.navigate(['/chat/tabs/chats', convoId]);
+      return;
+    }
+    void this.router.navigate(['/chat/tabs/chats']);
   }
 
   startVideo() {
@@ -135,6 +157,20 @@ export class GroupPage {
 
   openInfo() {
     // Уже на странице группы; можно прокрутить к участникам или оставить как есть
+  }
+
+  async openReportGroup(): Promise<void> {
+    const g = this.group();
+    if (!g?.id) return;
+    const modal = await this.modalCtrl.create({
+      component: ReportModalComponent,
+      componentProps: {
+        targetType: 'group',
+        groupId: g.id,
+        groupName: g.name,
+      },
+    });
+    await modal.present();
   }
 
   async copyInviteLink() {

@@ -14,6 +14,9 @@ import { Group } from './entities/group.entity';
 import { GroupMember } from './entities/group-member.entity';
 import { User } from './entities/user.entity';
 import { Message } from './entities/message.entity';
+import { peerRestrictsViewerInDirect } from './block-status.util';
+import type { DirectBlockStatus } from './block-status.util';
+import { FriendshipService, type FriendshipRelation } from './friendship.service';
 
 function normalizePair(
   a: string,
@@ -35,6 +38,7 @@ export class ConversationService implements OnModuleInit {
     @InjectRepository(GroupMember)
     private readonly groupMemberRepo: Repository<GroupMember>,
     @InjectRepository(Message) private readonly msgRepo: Repository<Message>,
+    private readonly friendships: FriendshipService,
   ) {
     // Отключаем шумные лог-строки backfill/read-receipts и т.п.
     this.logger.log = () => {};
@@ -255,6 +259,25 @@ export class ConversationService implements OnModuleInit {
     return convo;
   }
 
+  /** Id существующей лички между двумя пользователями, без создания. */
+  async findDirectConversationIdBetween(
+    userId: string,
+    otherUserId: string,
+  ): Promise<string | null> {
+    const other = otherUserId?.trim();
+    if (!other || other === userId) return null;
+    const pair = normalizePair(userId, other);
+    const row = await this.convoRepo.findOne({
+      where: {
+        type: 'direct',
+        userAId: pair.userAId,
+        userBId: pair.userBId,
+      },
+      select: ['id'],
+    });
+    return row?.id ?? null;
+  }
+
   private async ensureDirectParticipant(
     conversationId: string,
     userId: string,
@@ -326,9 +349,30 @@ export class ConversationService implements OnModuleInit {
       }
     }
 
+    let directCannotSend = false;
+    let directBlockStatus: DirectBlockStatus | undefined;
+    let friendshipWithPartner: FriendshipRelation = 'none';
+    if (convo.type === 'direct' && convo.userAId && convo.userBId) {
+      const partnerId =
+        convo.userAId === userId ? convo.userBId : convo.userAId;
+      const st = await this.friendships.getBlockStatus(userId, partnerId);
+      directBlockStatus = st;
+      directCannotSend = peerRestrictsViewerInDirect(st);
+      friendshipWithPartner = await this.friendships.getFriendshipRelation(
+        userId,
+        partnerId,
+      );
+    }
+
     return {
       id: convo.id,
       type: convo.type,
+      directCannotSend:
+        convo.type === 'direct' ? directCannotSend : undefined,
+      directBlockStatus:
+        convo.type === 'direct' ? (directBlockStatus ?? 'none') : undefined,
+      friendshipWithPartner:
+        convo.type === 'direct' ? friendshipWithPartner : undefined,
       group: group
         ? {
             id: group.id,
@@ -337,27 +381,35 @@ export class ConversationService implements OnModuleInit {
             myRole: myGroupRole,
           }
         : null,
-      participants: participants.map((p) => ({
-        userId: p.userId,
-        joinedAt: p.joinedAt,
-        lastReadSeq: p.lastReadSeq,
-        lastReadAt: p.lastReadAt,
-        user: (() => {
+      participants: await Promise.all(
+        participants.map(async (p) => {
           const u = users.find((x) => x.id === p.userId);
-          return u
-            ? {
-                id: u.id,
-                email: u.email,
-                displayName: u.displayName,
-                avatarUrl: u.avatarUrl,
-                username: u.username ?? null,
-                lastSeenAt: u.lastSeenAt
-                  ? new Date(u.lastSeenAt as string | Date).toISOString()
-                  : null,
-              }
-            : null;
-        })(),
-      })),
+          const blockSt =
+            convo.type === 'direct' && p.userId !== userId && u != null
+              ? await this.friendships.getBlockStatus(userId, p.userId)
+              : 'none';
+          const maskPeer = peerRestrictsViewerInDirect(blockSt);
+          return {
+            userId: p.userId,
+            joinedAt: p.joinedAt,
+            lastReadSeq: p.lastReadSeq,
+            lastReadAt: p.lastReadAt,
+            user: u
+              ? {
+                  id: u.id,
+                  email: u.email,
+                  displayName: u.displayName,
+                  avatarUrl: maskPeer ? null : u.avatarUrl,
+                  username: u.username ?? null,
+                  lastSeenAt:
+                    maskPeer || !u.lastSeenAt
+                      ? null
+                      : new Date(u.lastSeenAt as string | Date).toISOString(),
+                }
+              : null,
+          };
+        }),
+      ),
       createdAt: convo.createdAt,
       updatedAt: convo.updatedAt,
     };
@@ -491,6 +543,15 @@ export class ConversationService implements OnModuleInit {
       ]),
     );
 
+    const uniqueDirectPeers = [...new Set(directOtherIds)];
+    const directBlockStatusByPeerId = new Map<string, DirectBlockStatus>();
+    await Promise.all(
+      uniqueDirectPeers.map(async (oid) => {
+        const st = await this.friendships.getBlockStatus(userId, oid);
+        directBlockStatusByPeerId.set(oid, st);
+      }),
+    );
+
     return convos
       .map((c) => {
         const m = lastMsg.get(c.id);
@@ -529,12 +590,18 @@ export class ConversationService implements OnModuleInit {
                 ? c.userAId
                 : null;
           const u = otherId ? otherById.get(otherId) : null;
+          const directBlockStatus = otherId
+            ? (directBlockStatusByPeerId.get(otherId) ?? 'none')
+            : 'none';
+          const hideAvatar =
+            !!otherId && peerRestrictsViewerInDirect(directBlockStatus);
           return {
             id: c.id,
             type: c.type,
             title: u?.displayName ?? 'Диалог',
-            avatarUrl: u?.avatarUrl ?? null,
+            avatarUrl: hideAvatar ? null : u?.avatarUrl ?? null,
             otherUserId: otherId,
+            directBlockStatus,
             myLastReadSeq:
               lastReadSeqByConversationId.get(c.id) != null
                 ? Number(lastReadSeqByConversationId.get(c.id))
