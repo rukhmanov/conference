@@ -32,54 +32,21 @@ docker compose up --build
 
 ## Боевой сервер
 
-### Вариант A: Внешняя БД (как в credentionals)
+### Вариант A: Продакшен на своём сервере
 
-1. Подключись по SSH:
+1. Установи Docker (если ещё нет): `apt update && apt install -y docker.io docker-compose-plugin`
+2. Склонируй репозиторий, в корне создай `.env` (ориентир — `.env.example`). Обязательно задай **свои** значения:
+   - `PUBLIC_APP_URL` — URL, по которому открывается приложение (например `https://chat.example.com`)
+   - `JWT_SECRET`, пароли БД, OAuth — из секретов, не из репозитория
+   - **LiveKit** (иначе видеозвонки не подключатся):
+     - Подними [LiveKit Server](https://docs.livekit.io/home/self-hosting/deployment/) или используй LiveKit Cloud
+     - `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET` — как на сервере LiveKit
+     - `LIVEKIT_URL` — публичный WebSocket для браузера, обычно `wss://<хост-livekit>` (без пути `/rtc`)
+     - Если бэкенд в Docker ходит к LiveKit по внутреннему адресу, а браузер — по другому, задай **`LIVEKIT_PUBLIC_URL`** (тот же `wss://`, что должен видеть клиент)
+3. Запуск: `docker compose -f docker-compose.prod.yml up -d --build` (или обычный `docker compose` — см. свой compose-файл)
+4. Логи: `docker compose -f docker-compose.prod.yml logs -f`
 
-```bash
-ssh root@185.152.92.217
-```
-
-2. Установи Docker (если ещё нет):
-
-```bash
-apt update && apt install -y docker.io docker-compose-plugin
-```
-
-3. Склонируй репозиторий и создай `.env`:
-
-```bash
-cd /opt  # или другая папка
-git clone <URL_РЕПОЗИТОРИЯ> chat
-cd chat
-```
-
-4. Создай `.env` с прод-значениями из credentionals:
-
-```bash
-# Внешняя БД
-DATABASE_URL=postgresql://parsifal:08PUvgf21F1P8alK4Fylc83c@91.210.168.138:5432/parsifal_db
-
-PUBLIC_APP_URL=https://parsefal.ru
-CLIENT_PORT=8080
-
-JWT_SECRET=blackbaby
-GOOGLE_CLIENT_ID=809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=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
-YANDEX_CLIENT_ID=043101fe4b31450cad5e3215c18512f2
-YANDEX_CLIENT_SECRET=a255e79ba89c46b2a8a3cebe2c218496
-LIVEKIT_API_KEY=blackbabydevkey
-LIVEKIT_API_SECRET=blackbabysecret
-LIVEKIT_URL=wss://conference.parsefal.ru
-```
-
-5. Запуск (без локальной БД, используется внешняя):
-
-```bash
-docker compose -f docker-compose.prod.yml up -d --build
-```
-
-6. Проверь логи: `docker compose -f docker-compose.prod.yml logs -f`
+Устаревший хост `conference.parsefal.ru` в `LIVEKIT_URL` приводит к `ERR_NAME_NOT_RESOLVED` в браузере — замени на рабочий URL своего LiveKit.
 
 ### Вариант B: Локальная БД в Docker
 
@@ -90,7 +57,7 @@ POSTGRES_USER=chat
 POSTGRES_PASSWORD=надёжный_пароль
 POSTGRES_DB=chat_db
 
-PUBLIC_APP_URL=https://parsefal.ru
+PUBLIC_APP_URL=https://your-domain.com
 CLIENT_PORT=8080
 
 JWT_SECRET=надёжный_jwt_секрет
@@ -100,7 +67,8 @@ YANDEX_CLIENT_ID=...
 YANDEX_CLIENT_SECRET=...
 LIVEKIT_API_KEY=...
 LIVEKIT_API_SECRET=...
-LIVEKIT_URL=...
+LIVEKIT_URL=wss://livekit.your-domain.com
+# при необходимости: LIVEKIT_PUBLIC_URL=wss://...
 ```
 
 2. Запуск:
@@ -109,19 +77,12 @@ LIVEKIT_URL=...
 docker compose up -d --build
 ```
 
-### HTTPS (parsefal.ru)
+### HTTPS
 
-1. Убедись, что DNS: A-запись `parsefal.ru` → `185.152.92.217`
-2. В `.env` и `SERVER_DOTENV`: `PUBLIC_APP_URL=https://parsefal.ru`, `CLIENT_PORT=8080`
-3. На сервере один раз:
-
-```bash
-ssh root@185.152.92.217
-cd /var/www/chat
-sudo bash scripts/setup-https.sh
-```
-
-4. Обнови `SERVER_DOTENV` в GitHub Secrets: добавь `PUBLIC_APP_URL=https://parsefal.ru` и перезапусти деплой.
+1. Настрой DNS: A-запись твоего домена на IP сервера
+2. В `.env`: `PUBLIC_APP_URL=https://твой-домен`, `CLIENT_PORT=8080`
+3. На сервере при необходимости запусти `scripts/setup-https.sh` (подправь `nginx/parsefal.conf` под свой `server_name`)
+4. В CI-секретах укажи тот же `PUBLIC_APP_URL`
 
 Nginx на хосте будет слушать 80/443 и проксировать на `localhost:8080` (Docker).
 
@@ -147,7 +108,8 @@ Nginx на хосте будет слушать 80/443 и проксироват
 Описание переменных — в `.env.example`. Критичные:
 
 - **POSTGRES_*** — доступ к PostgreSQL (то же подставляется в `DATABASE_URL` для бэкенда).
-- **PUBLIC_APP_URL** — URL, по которому пользователи заходят в приложение (тот же домен для API при прокси через nginx).
+- **PUBLIC_APP_URL** — URL, по которому пользователи заходят в приложение (тот же домен для API при прокси через nginx). От него же строятся ссылки в звонок: `{PUBLIC_APP_URL}/conference`, если не задан **CONFERENCE_BASE_URL**.
+- **LIVEKIT_URL** / **LIVEKIT_PUBLIC_URL** — WebSocket LiveKit для клиента; без рабочего URL видеозвонки не подключатся.
 - **JWT_SECRET** — секрет для JWT (обязательно смени на проде).
 
 Секреты (пароли, ключи OAuth, LiveKit) в репозиторий не коммить, храни их только в `.env` на машине/сервере.

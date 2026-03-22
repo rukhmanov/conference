@@ -18,9 +18,11 @@ export class RoomLinkService {
   ) {}
 
   private conferenceBaseUrl(): string {
-    return (
-      process.env.CONFERENCE_BASE_URL || 'https://parsefal.ru/conference'
-    ).replace(/\/$/, '');
+    const explicit = process.env.CONFERENCE_BASE_URL?.trim();
+    if (explicit) return explicit.replace(/\/$/, '');
+    const pub = process.env.PUBLIC_APP_URL?.trim().replace(/\/$/, '');
+    if (pub) return `${pub}/conference`;
+    return 'http://localhost:8080/conference';
   }
 
   private async ensureParticipant(

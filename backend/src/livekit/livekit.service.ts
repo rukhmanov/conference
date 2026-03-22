@@ -53,6 +53,14 @@ export class LivekitService {
 
   constructor() {
     const isProd = process.env.NODE_ENV === 'production';
+    const clientUrl =
+      process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL || '';
+    if (clientUrl.includes('conference.parsefal.ru')) {
+      this.logger.warn(
+        'LIVEKIT_URL/LIVEKIT_PUBLIC_URL указывает на неиспользуемый хост conference.parsefal.ru. ' +
+          'Укажите рабочий WebSocket URL вашего LiveKit (например wss://livekit.example.com или ws://localhost:7880).',
+      );
+    }
     if (isProd && (this.apiKey === 'devkey' || this.apiSecret === 'secret')) {
       this.logger.warn(
         'LIVEKIT_API_KEY/LIVEKIT_API_SECRET не заданы или равны dev-значениям. ' +
