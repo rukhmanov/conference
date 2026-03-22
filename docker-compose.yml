@@ -5,9 +5,9 @@ services:
     restart: unless-stopped
     # В Docker без --bind 0.0.0.0 dev-слушает только 127.0.0.1 внутри контейнера — с хоста ws://localhost:7880 не работает
     command: --dev --bind 0.0.0.0
-    # Должно совпадать с LIVEKIT_API_KEY / LIVEKIT_API_SECRET в backend/.env (по умолчанию в Nest — devkey / secret)
+    # Должно совпадать с LIVEKIT_API_KEY / LIVEKIT_API_SECRET у backend (на проде задайте LIVEKIT_KEYS в .env)
     environment:
-      LIVEKIT_KEYS: "devkey: secret"
+      LIVEKIT_KEYS: ${LIVEKIT_KEYS:-devkey: secret}
     ports:
       - "${LIVEKIT_PORT:-7880}:7880"
       - "7881:7881/udp"

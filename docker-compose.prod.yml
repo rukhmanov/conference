@@ -1,8 +1,21 @@
 # Продакшен: БД и MinIO в контейнерах на сервере
 # Использование: docker compose -f docker-compose.prod.yml up -d --build
 # POSTGRES_* и S3_* (или MINIO_*) в .env на сервере
+#
+# LiveKit: в .env задайте LIVEKIT_KEYS="api_key: secret" — те же, что LIVEKIT_API_KEY и LIVEKIT_API_SECRET у backend.
 
 services:
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    command: --dev --bind 0.0.0.0
+    environment:
+      LIVEKIT_KEYS: ${LIVEKIT_KEYS:-devkey: secret}
+    ports:
+      - "${LIVEKIT_PORT:-7880}:7880"
+      - "7881:7881/udp"
+      - "7882:7882/udp"
+
   minio:
     image: minio/minio:latest
     restart: unless-stopped
@@ -46,9 +59,9 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
       YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
-      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
-      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
-      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-secret}
+      LIVEKIT_URL: ${LIVEKIT_URL:-ws://livekit:7880}
       LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-}
       S3_ENDPOINT: http://minio:9000
       S3_BUCKET: ${S3_BUCKET:-chat-media}
@@ -58,6 +71,7 @@ services:
     depends_on:
       db: { condition: service_healthy }
       minio: { condition: service_started }
+      livekit: { condition: service_started }
 
   client:
     build:
@@ -71,6 +85,7 @@ services:
       - "${CLIENT_PORT:-8080}:80"
     depends_on:
       - backend
+      - livekit
 
 volumes:
   postgres_data:
