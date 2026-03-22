@@ -80,6 +80,7 @@ services:
       - "${CLIENT_PORT:-8080}:80"
     depends_on:
       - backend
+      - livekit
 
 volumes:
   postgres_data:
