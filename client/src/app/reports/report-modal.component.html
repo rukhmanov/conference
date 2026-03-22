@@ -21,7 +21,7 @@
     Ваши жалобы рассматриваются модератором. Ложные сообщения могут ограничить доступ к функции.
   </p>
 
-  <form id="report-form" (ngSubmit)="submit()">
+  <form [formGroup]="form" id="report-form" (ngSubmit)="submit()">
     <ion-list lines="full">
       <ion-radio-group [formControl]="form.controls.reason">
         @for (opt of reasonOptions; track opt.value) {

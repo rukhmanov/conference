@@ -104,6 +104,7 @@ export class ReportModalComponent {
           });
           await t.present();
           await this.modalCtrl.dismiss({ submitted: true }, 'confirm');
+          this.submitting = false;
         },
         error: async (e) => {
           this.submitting = false;

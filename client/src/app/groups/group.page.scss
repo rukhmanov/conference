@@ -26,6 +26,24 @@
   margin-inline-end: 4px;
 }
 
+.tg-group-header-actions--compact {
+  display: none;
+}
+
+@media (max-width: 719px) {
+  .tg-back-label {
+    display: none;
+  }
+
+  .tg-group-header-actions--wide {
+    display: none;
+  }
+
+  .tg-group-header-actions--compact {
+    display: flex;
+  }
+}
+
 .tg-group-title-row {
   flex: 1;
   display: flex;

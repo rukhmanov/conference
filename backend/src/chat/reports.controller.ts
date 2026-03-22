@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { ReportService, type CreateReportDto } from './report.service';
@@ -50,8 +58,25 @@ export class ReportsController {
   }
 
   @Get('my')
-  async my(@Req() req: Request & { user: JwtPayload }) {
-    const rows = await this.reports.listForReporter(req.user.sub);
-    return rows.map(toResponse);
+  async my(
+    @Req() req: Request & { user: JwtPayload },
+    @Query('limit') limitStr?: string,
+    @Query('tab') tabStr?: string,
+    @Query('cursor') cursor?: string,
+  ) {
+    const parsed = parseInt(limitStr ?? '30', 10);
+    const limit = Number.isFinite(parsed)
+      ? Math.min(Math.max(parsed, 1), 100)
+      : 30;
+    const tab: 'active' | 'history' =
+      tabStr === 'history' ? 'history' : 'active';
+    const { items, nextCursor } = await this.reports.listForReporterPage(
+      req.user.sub,
+      { limit, tab, cursor: cursor?.trim() || undefined },
+    );
+    return {
+      items: items.map(toResponse),
+      nextCursor,
+    };
   }
 }

@@ -1,0 +1,32 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+ion-header {
+  flex-shrink: 0;
+}
+
+/* Занимает всё оставшееся место под шапкой (двойной toolbar + segment) */
+ion-content {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Пустой экран / загрузка / ошибка: контент по вертикали по центру доступной области */
+.reports-fill {
+  box-sizing: border-box;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 0 24px;
+}
+
+.reports-fill ion-card {
+  flex-shrink: 0;
+  margin: 0 16px;
+}

@@ -180,11 +180,65 @@ export class ReportService {
     return this.reportRepo.save(row);
   }
 
-  async listForReporter(reporterId: string, limit = 100): Promise<ContentReport[]> {
-    return this.reportRepo.find({
-      where: { reporterId },
-      order: { createdAt: 'DESC' },
-      take: limit,
+  /**
+   * Постраничная выдача жалоб репортёра: вкладка «активные» (только pending) или «история».
+   * Курсор — base64url(JSON { t: ISO дата, i: id }) последней записи на предыдущей странице.
+   */
+  async listForReporterPage(
+    reporterId: string,
+    opts: {
+      limit: number;
+      tab: 'active' | 'history';
+      cursor?: string | null;
+    },
+  ): Promise<{ items: ContentReport[]; nextCursor: string | null }> {
+    const limit = Math.min(Math.max(opts.limit, 1), 100);
+    const qb = this.reportRepo
+      .createQueryBuilder('r')
+      .where('r.reporterId = :uid', { uid: reporterId })
+      .orderBy('r.createdAt', 'DESC')
+      .addOrderBy('r.id', 'DESC');
+
+    if (opts.tab === 'active') {
+      qb.andWhere('r.status = :st', { st: 'pending' });
+    } else {
+      qb.andWhere('r.status != :st', { st: 'pending' });
+    }
+
+    if (opts.cursor?.trim()) {
+      const c = this.decodeReportCursor(opts.cursor.trim());
+      qb.andWhere(
+        '(r.createdAt < :cd OR (r.createdAt = :cd AND r.id < :cid))',
+        { cd: c.createdAt, cid: c.id },
+      );
+    }
+
+    const rows = await qb.take(limit + 1).getMany();
+    const hasMore = rows.length > limit;
+    const items = hasMore ? rows.slice(0, limit) : rows;
+    const nextCursor =
+      hasMore && items.length > 0
+        ? this.encodeReportCursor(items[items.length - 1]!)
+        : null;
+    return { items, nextCursor };
+  }
+
+  private encodeReportCursor(row: ContentReport): string {
+    const payload = JSON.stringify({
+      t: row.createdAt.toISOString(),
+      i: row.id,
     });
+    return Buffer.from(payload, 'utf8').toString('base64url');
+  }
+
+  private decodeReportCursor(cursor: string): { createdAt: Date; id: string } {
+    try {
+      const raw = Buffer.from(cursor, 'base64url').toString('utf8');
+      const o = JSON.parse(raw) as { t?: string; i?: string };
+      if (!o?.t || !o?.i) throw new Error('bad shape');
+      return { createdAt: new Date(o.t), id: o.i };
+    } catch {
+      throw new BadRequestException('Invalid cursor');
+    }
   }
 }

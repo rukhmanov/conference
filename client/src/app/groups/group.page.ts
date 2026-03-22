@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonButton,
@@ -11,6 +11,7 @@ import {
   IonLabel,
   IonList,
   IonModal,
+  IonPopover,
   IonSpinner,
   IonTitle,
   IonToolbar,
@@ -27,6 +28,7 @@ import {
   personAddOutline,
   peopleOutline,
   flagOutline,
+  ellipsisVerticalOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ReportModalComponent } from '../reports/report-modal.component';
@@ -50,10 +52,12 @@ import { ReportModalComponent } from '../reports/report-modal.component';
     IonIcon,
     IonSpinner,
     IonModal,
+    IonPopover,
     IonAvatar,
   ],
 })
 export class GroupPage {
+  private content = viewChild(IonContent);
   private api = inject(ChatApiService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -110,6 +114,7 @@ export class GroupPage {
       personAddOutline,
       peopleOutline,
       flagOutline,
+      ellipsisVerticalOutline,
     });
     this.load();
     this.api.getMe().subscribe({
@@ -156,7 +161,9 @@ export class GroupPage {
   }
 
   openInfo() {
-    // Уже на странице группы; можно прокрутить к участникам или оставить как есть
+    const el = document.getElementById('group-participants-anchor');
+    const top = el?.offsetTop ?? 0;
+    void this.content()?.scrollToPoint(0, top, 280);
   }
 
   async openReportGroup(): Promise<void> {

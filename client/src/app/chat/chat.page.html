@@ -530,19 +530,21 @@
           (input)="onDraftInputEl($event)"
           (keydown.enter)="$event.preventDefault(); send()"
         ></textarea>
-        <ion-button
-          fill="clear"
-          class="tg-footer-btn"
-          aria-label="Голосовое"
-          [disabled]="directCannotSend()"
-          (pointerdown)="onVoicePressStart($event)"
-          (pointermove)="onVoicePressMove($event)"
-          (pointerup)="onVoicePressEnd()"
-          (pointercancel)="onVoiceCancelClick()"
-          (pointerleave)="onVoiceCancelClick()"
-        >
-          <ion-icon name="mic-outline"></ion-icon>
-        </ion-button>
+        @if (voiceRecordButtonEnabled) {
+          <ion-button
+            fill="clear"
+            class="tg-footer-btn"
+            aria-label="Голосовое"
+            [disabled]="directCannotSend()"
+            (pointerdown)="onVoicePressStart($event)"
+            (pointermove)="onVoicePressMove($event)"
+            (pointerup)="onVoicePressEnd()"
+            (pointercancel)="onVoiceCancelClick()"
+            (pointerleave)="onVoiceCancelClick()"
+          >
+            <ion-icon name="mic-outline"></ion-icon>
+          </ion-button>
+        }
         <ion-button fill="clear" class="tg-send-btn" (click)="send()" [disabled]="!canSend()" [attr.aria-label]="editingMessageId() ? 'Сохранить' : 'Отправить'">
           <ion-icon [name]="editingMessageId() ? 'checkmark-outline' : 'send-outline'"></ion-icon>
         </ion-button>

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { environment } from '../../environments/environment';
 import type { DirectBlockStatus } from '../shared/direct-block-status';
 
@@ -49,6 +49,12 @@ export interface ContentReportItem {
   details: string | null;
   status: 'pending' | 'reviewed' | 'dismissed' | string;
   createdAt: string;
+}
+
+/** Ответ `GET /reports/my` с пагинацией. */
+export interface MyContentReportsPage {
+  items: ContentReportItem[];
+  nextCursor: string | null;
 }
 
 export interface MeResponse extends ApiUser {
@@ -249,8 +255,20 @@ export class ChatApiService {
     return this.http.post<ContentReportItem>(`${this.api}/reports`, payload);
   }
 
-  listMyContentReports() {
-    return this.http.get<ContentReportItem[]>(`${this.api}/reports/my`);
+  listMyContentReportsPage(params: {
+    tab: 'active' | 'history';
+    limit?: number;
+    cursor?: string | null;
+  }) {
+    let p = new HttpParams()
+      .set('tab', params.tab)
+      .set('limit', String(params.limit ?? 30));
+    if (params.cursor) {
+      p = p.set('cursor', params.cursor);
+    }
+    return this.http.get<MyContentReportsPage>(`${this.api}/reports/my`, {
+      params: p,
+    });
   }
 }
 

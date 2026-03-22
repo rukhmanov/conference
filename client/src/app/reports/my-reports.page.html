@@ -16,45 +16,85 @@
     </ion-segment>
   </ion-toolbar>
 </ion-header>
-<ion-content>
+<ion-content [class.ion-padding-bottom]="!compactBody()">
   <ion-refresher slot="fixed" (ionRefresh)="onRefresh($event)">
     <ion-refresher-content></ion-refresher-content>
   </ion-refresher>
 
-  @if (loading() && !all()) {
-    <div class="ion-padding ion-text-center">
-      <ion-spinner name="crescent"></ion-spinner>
+  @if (loading() && !currentTabLoaded()) {
+    <div class="reports-fill">
+      <ion-card>
+        <ion-card-content class="ion-text-center ion-padding-vertical">
+          <ion-spinner name="crescent" aria-label="Загрузка"></ion-spinner>
+          <p class="ion-text-secondary ion-margin-top ion-no-margin">Загрузка списка…</p>
+        </ion-card-content>
+      </ion-card>
     </div>
   } @else if (error()) {
-    <p class="ion-padding ion-text-center">{{ error() }}</p>
+    <div class="reports-fill">
+      <ion-card>
+        <ion-card-content>
+          <p class="ion-no-margin ion-text-wrap">
+            <strong>Ошибка</strong><br />
+            <span class="ion-text-secondary">{{ error() }}</span>
+          </p>
+        </ion-card-content>
+      </ion-card>
+    </div>
+  } @else if (currentTabLoaded() && currentItems().length === 0) {
+    <div class="reports-fill">
+      <ion-card>
+        <ion-card-content class="ion-text-center">
+          <ion-icon name="flag-outline" color="medium" size="large" aria-hidden="true"></ion-icon>
+          @if (tab() === 'active') {
+            <h2 class="ion-margin-top ion-no-margin">Нет активных жалоб</h2>
+            <p class="ion-text-wrap ion-text-secondary ion-margin-top">
+              Здесь появятся жалобы со статусом «на рассмотрении».
+            </p>
+          } @else {
+            <h2 class="ion-margin-top ion-no-margin">История пуста</h2>
+            <p class="ion-text-wrap ion-text-secondary ion-margin-top">
+              Завершённые жалобы (рассмотренные или закрытые) будут отображаться в этой вкладке.
+            </p>
+          }
+          <p class="ion-text-wrap ion-text-secondary ion-margin-top ion-margin-bottom">
+            Учитываются только жалобы на <strong>группы</strong> и <strong>сообщения в групповых чатах</strong>. Статус обновится после решения модератора.
+          </p>
+        </ion-card-content>
+      </ion-card>
+    </div>
   } @else {
-    <p class="ion-padding ion-text-wrap ion-text-secondary">
-      Жалобы на группы и на сообщения в групповых чатах. Статусы обновляются после рассмотрения модератором.
-    </p>
-    @if (filtered().length === 0) {
-      <p class="ion-padding ion-text-center ion-text-secondary">
-        @if (tab() === 'active') {
-          Нет активных жалоб на рассмотрении.
-        } @else {
-          История пуста.
-        }
-      </p>
-    } @else {
-      <ion-list lines="full">
-        @for (r of filtered(); track r.id) {
-          <ion-item>
-            <ion-label>
-              <h2>{{ targetTitle(r) }}</h2>
-              <p>{{ targetSubtitle(r) }} · {{ reasonLabel(r.reason) }}</p>
-              @if (r.details?.trim()) {
-                <p class="ion-text-wrap">{{ r.details }}</p>
-              }
-              <p class="ion-text-secondary">{{ formatWhen(r.createdAt) }}</p>
-            </ion-label>
-            <ion-badge slot="end" [color]="statusColor(r.status)">{{ statusLabel(r.status) }}</ion-badge>
-          </ion-item>
-        }
-      </ion-list>
-    }
+    <ion-list inset="true" lines="none" class="ion-margin-top">
+      <ion-item lines="none">
+        <ion-icon name="information-circle-outline" slot="start" color="medium" aria-hidden="true"></ion-icon>
+        <ion-label class="ion-text-wrap">
+          <p class="ion-text-secondary ion-no-margin">
+            Статусы обновляются после рассмотрения модератором.
+          </p>
+        </ion-label>
+      </ion-item>
+    </ion-list>
+    <ion-list lines="full" class="ion-margin-top">
+      @for (r of currentItems(); track r.id) {
+        <ion-item>
+          <ion-label>
+            <h2>{{ targetTitle(r) }}</h2>
+            <p>{{ targetSubtitle(r) }} · {{ reasonLabel(r.reason) }}</p>
+            @if (r.details?.trim()) {
+              <p class="ion-text-wrap">{{ r.details }}</p>
+            }
+            <p class="ion-text-secondary">{{ formatWhen(r.createdAt) }}</p>
+          </ion-label>
+          <ion-badge slot="end" [color]="statusColor(r.status)">{{ statusLabel(r.status) }}</ion-badge>
+        </ion-item>
+      }
+    </ion-list>
+    <ion-infinite-scroll
+      threshold="120px"
+      [disabled]="!hasMore() || loading() || loadingMore()"
+      (ionInfinite)="onInfinite($event)"
+    >
+      <ion-infinite-scroll-content loadingText="Загрузка…"></ion-infinite-scroll-content>
+    </ion-infinite-scroll>
   }
 </ion-content>

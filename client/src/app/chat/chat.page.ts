@@ -295,6 +295,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   selectedMessageIds = signal<Set<string>>(new Set());
 
   // Голосовые (Telegram-style)
+  /** Временно: false — кнопка микрофона в футере отключена; true — снова включить. */
+  readonly voiceRecordButtonEnabled = false;
   voiceRecording = signal(false);
   voiceCancelling = signal(false);
   voiceDurationMs = signal(0);
@@ -1876,6 +1878,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   // ===== Voice recording gestures =====
   async onVoicePressStart(ev: PointerEvent | MouseEvent | TouchEvent): Promise<void> {
+    if (!this.voiceRecordButtonEnabled) return;
     // Игнорируем повторный старт, пока ещё не завершили предыдущий
     if (this.sending() || this.uploadingAttachment() || this.editingMessageId()) return;
     const convoId = this.conversationId();
