@@ -2,7 +2,7 @@
 # Использование: docker compose -f docker-compose.prod.yml up -d --build
 # POSTGRES_* и S3_* (или MINIO_*) в .env на сервере
 #
-# LiveKit: в .env задайте LIVEKIT_KEYS="api_key: secret" — те же, что LIVEKIT_API_KEY и LIVEKIT_API_SECRET у backend.
+# LiveKit: в .env задайте LIVEKIT_KEYS="api_key: secret" (пробел после : обязателен для livekit-server) — ключ/секрет те же, что LIVEKIT_API_* у backend.
 
 services:
   livekit:
