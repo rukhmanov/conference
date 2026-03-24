@@ -155,7 +155,11 @@ export class GroupPage {
     if (!convoId) return;
     this.api.createRoomLink(convoId).subscribe({
       next: (r) => {
-        if (r?.roomName) void this.router.navigate(['/conference/room', r.roomName]);
+        if (r?.roomName) {
+          void this.router.navigate(['/conference/room', r.roomName], {
+            queryParams: { chat: convoId },
+          });
+        }
       },
     });
   }

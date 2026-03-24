@@ -10,7 +10,7 @@ import {
   IonInput,
   IonItem,
 } from '@ionic/angular/standalone';
-import { HeaderUserMenuComponent } from '../shared/header-user-menu/header-user-menu.component';
+import { HeaderUserMenuComponent } from '../../shared/header-user-menu/header-user-menu.component';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { addIcons } from 'ionicons';

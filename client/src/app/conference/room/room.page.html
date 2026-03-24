@@ -1,11 +1,11 @@
 <ion-header [translucent]="true">
   <ion-toolbar>
     <ion-buttons slot="start">
-      <ion-button [routerLink]="['/conference/home']" fill="clear" aria-label="На главную">
+      <ion-button fill="clear" (click)="goToChat()" aria-label="В чат">
         <ion-icon name="arrow-back-outline"></ion-icon>
       </ion-button>
     </ion-buttons>
-    <ion-title>{{ joined() ? (roomName || 'Комната') : 'Войти в комнату' }}</ion-title>
+    <ion-title>{{ joined() ? (roomName || 'Комната') : 'В чат' }}</ion-title>
     <ion-buttons slot="end">
       <app-header-user-menu></app-header-user-menu>
     </ion-buttons>
@@ -163,31 +163,36 @@
     }
 
     <div class="controls">
-      <ion-button fill="clear" [color]="micEnabled() ? 'primary' : 'danger'" (click)="toggleMic()"
-        [attr.aria-label]="micEnabled() ? 'Выключить микрофон' : 'Включить микрофон'">
-        <ion-icon [name]="micEnabled() ? 'mic-outline' : 'mic-off-outline'"></ion-icon>
-      </ion-button>
-      <ion-button fill="clear" [color]="cameraEnabled() ? 'primary' : 'danger'" (click)="toggleCamera()"
-        [attr.aria-label]="cameraEnabled() ? 'Выключить камеру' : 'Включить камеру'">
-        <ion-icon [name]="cameraEnabled() ? 'videocam-outline' : 'videocam-off-outline'"></ion-icon>
-      </ion-button>
-      <ion-button fill="clear" [color]="screenShareEnabled() ? 'danger' : (canShareScreen() ? 'primary' : 'medium')"
-        [disabled]="!canShareScreen()"
-        (click)="screenShareEnabled() ? toggleScreenShare(false) : chooseScreenShareSource()"
-        [attr.aria-label]="screenShareEnabled() ? 'Остановить показ экрана' : 'Поделиться экраном'">
-        <ion-icon name="desktop-outline"></ion-icon>
-      </ion-button>
-      <ion-button fill="clear" (click)="shareLink()" aria-label="Поделиться ссылкой">
-        <ion-icon name="share-outline"></ion-icon>
-      </ion-button>
-      <ion-button fill="clear" [color]="roomChatOpen() ? 'primary' : 'medium'" (click)="roomChatOpen.set(!roomChatOpen())"
-        aria-label="Чат в комнате">
-        <ion-icon name="chatbubble-outline"></ion-icon>
-      </ion-button>
-      <ion-button fill="solid" color="danger" (click)="leave()">
-        <ion-icon name="exit-outline"></ion-icon>
-        Выйти
-      </ion-button>
+      <div class="controls-side controls-side-start" aria-hidden="true"></div>
+      <div class="controls-media">
+        <ion-button fill="clear" [color]="micEnabled() ? 'primary' : 'danger'" (click)="toggleMic()"
+          [attr.aria-label]="micEnabled() ? 'Выключить микрофон' : 'Включить микрофон'">
+          <ion-icon [name]="micEnabled() ? 'mic-outline' : 'mic-off-outline'"></ion-icon>
+        </ion-button>
+        <ion-button fill="clear" [color]="cameraEnabled() ? 'primary' : 'danger'" (click)="toggleCamera()"
+          [attr.aria-label]="cameraEnabled() ? 'Выключить камеру' : 'Включить камеру'">
+          <ion-icon [name]="cameraEnabled() ? 'videocam-outline' : 'videocam-off-outline'"></ion-icon>
+        </ion-button>
+        <ion-button fill="clear" [color]="screenShareEnabled() ? 'danger' : (canShareScreen() ? 'primary' : 'medium')"
+          [disabled]="!canShareScreen()"
+          (click)="screenShareEnabled() ? toggleScreenShare(false) : chooseScreenShareSource()"
+          [attr.aria-label]="screenShareEnabled() ? 'Остановить показ экрана' : 'Поделиться экраном'">
+          <ion-icon name="desktop-outline"></ion-icon>
+        </ion-button>
+        <ion-button fill="clear" (click)="shareLink()" aria-label="Поделиться ссылкой">
+          <ion-icon name="share-outline"></ion-icon>
+        </ion-button>
+        <ion-button fill="clear" [color]="roomChatOpen() ? 'primary' : 'medium'" (click)="roomChatOpen.set(!roomChatOpen())"
+          aria-label="Чат в комнате">
+          <ion-icon name="chatbubble-outline"></ion-icon>
+        </ion-button>
+      </div>
+      <div class="controls-side controls-side-end">
+        <ion-button class="controls-leave" fill="solid" color="danger" (click)="leave()">
+          <ion-icon name="exit-outline"></ion-icon>
+          Выйти
+        </ion-button>
+      </div>
     </div>
     @if (roomChatOpen()) {
       <div class="room-chat-panel">

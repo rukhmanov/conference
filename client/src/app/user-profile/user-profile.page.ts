@@ -37,7 +37,7 @@ import {
   banOutline,
   personRemoveOutline,
 } from 'ionicons/icons';
-import { switchMap, catchError } from 'rxjs/operators';
+import { switchMap, catchError, map } from 'rxjs/operators';
 import { of } from 'rxjs';
 import { ChatApiService, type FriendshipRelation, type PublicUserProfile } from '../services/chat-api.service';
 import { ContactsRealtimeService } from '../services/contacts-realtime.service';
@@ -354,12 +354,20 @@ export class UserProfilePage implements OnInit {
       .whenReady()
       .pipe(
         switchMap(() => this.chatSocket.createDirectConversation(u.id)),
-        switchMap((res) => (res?.id ? this.api.createRoomLink(res.id) : of(null))),
+        switchMap((res) => {
+          if (!res?.id) return of(null);
+          const conversationId = res.id;
+          return this.api.createRoomLink(conversationId).pipe(
+            map((r) => (r?.roomName ? { roomName: r.roomName, conversationId } : null)),
+          );
+        }),
       )
       .subscribe({
-        next: (r) => {
-          if (r?.roomName) {
-            void this.router.navigate(['/conference/room', r.roomName]);
+        next: (x) => {
+          if (x?.roomName && x.conversationId) {
+            void this.router.navigate(['/conference/room', x.roomName], {
+              queryParams: { chat: x.conversationId },
+            });
           }
         },
         error: async () => {

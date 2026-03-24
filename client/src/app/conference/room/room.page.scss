@@ -327,13 +327,43 @@
   right: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 0.25rem;
   padding: 12px 8px;
+  padding-inline-start: max(8px, env(safe-area-inset-start));
+  padding-inline-end: max(8px, env(safe-area-inset-end));
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
   background: var(--ion-toolbar-background, var(--ion-background-color));
   border-top: 1px solid var(--ion-color-light-shade);
   z-index: 10;
+
+  /* Равные колонки: центральная группа визуально по центру экрана, «Выйти» справа */
+  .controls-side {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .controls-side-start {
+    justify-content: flex-start;
+  }
+
+  .controls-side-end {
+    justify-content: flex-end;
+  }
+
+  .controls-media {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+  }
+
+  .controls-leave {
+    flex-shrink: 0;
+  }
 
   ion-button {
     --padding-start: 12px;

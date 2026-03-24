@@ -2491,7 +2491,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.api.createRoomLink(id).subscribe({
       next: (r) => {
         if (r?.roomName) {
-          void this.router.navigate(['/conference/room', r.roomName]);
+          void this.router.navigate(['/conference/room', r.roomName], {
+            queryParams: { chat: id },
+          });
         }
       },
     });

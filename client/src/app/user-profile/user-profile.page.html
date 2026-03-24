@@ -41,12 +41,13 @@
       </div>
     </div>
 
+    @if (!isSelf()) {
     <div class="tg-profile-actions">
-      <ion-button class="tg-profile-action" expand="block" (click)="openChat()" [disabled]="isSelf() || !canDirectInteract()">
+      <ion-button class="tg-profile-action" expand="block" (click)="openChat()" [disabled]="!canDirectInteract()">
         <ion-icon name="chatbubble-outline" slot="start"></ion-icon>
         Чат
       </ion-button>
-      <ion-button class="tg-profile-action" expand="block" (click)="startCall()" [disabled]="isSelf() || !canDirectInteract()">
+      <ion-button class="tg-profile-action" expand="block" (click)="startCall()" [disabled]="!canDirectInteract()">
         <ion-icon name="call-outline" slot="start"></ion-icon>
         Звонок
       </ion-button>
@@ -106,6 +107,7 @@
         </ion-popover>
       }
     </div>
+    }
 
     <ion-list lines="full" class="tg-profile-info-list">
       <ion-item class="tg-profile-card-row tg-profile-username-row" lines="full">

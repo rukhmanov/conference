@@ -46,4 +46,21 @@ export class RoomLinkService {
 
     return { roomName: room.livekitRoomName };
   }
+
+  /** UUID комнаты LiveKit → id беседы, если пользователь её участник. */
+  async resolveConversationForParticipant(params: {
+    livekitRoomName: string;
+    userId: string;
+  }): Promise<string | null> {
+    const name = params.livekitRoomName?.trim();
+    if (!name) return null;
+    const vr = await this.videoRoomRepo.findOne({
+      where: { livekitRoomName: name },
+    });
+    if (!vr) return null;
+    const ok = await this.partRepo.exist({
+      where: { conversationId: vr.conversationId, userId: params.userId },
+    });
+    return ok ? vr.conversationId : null;
+  }
 }

@@ -2,7 +2,7 @@ import { Component, OnDestroy, computed, signal, inject, NgZone } from '@angular
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
-import { Router, ActivatedRoute, RouterLink } from '@angular/router';
+import { Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import {
   IonHeader,
@@ -21,11 +21,12 @@ import {
   ToastController,
   ActionSheetController,
 } from '@ionic/angular/standalone';
-import { HeaderUserMenuComponent } from '../shared/header-user-menu/header-user-menu.component';
+import { HeaderUserMenuComponent } from '../../shared/header-user-menu/header-user-menu.component';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import type { RemoteParticipant } from 'livekit-client';
 import { LocalAudioTrack, LocalVideoTrack } from 'livekit-client';
 import { LivekitService } from '../../services/livekit.service';
+import { ChatApiService } from '../../services/chat-api.service';
 import { CurrentUserService } from '../../auth/current-user.service';
 import { coalesceLiveKitWebSocketUrl } from '../../shared/livekit-connect-url';
 import { addIcons } from 'ionicons';
@@ -86,14 +87,14 @@ export interface ParticipantView {
   IonList,
   IonToggle,
   IonIcon,
-  HeaderUserMenuComponent,
-  RouterLink,
+    HeaderUserMenuComponent,
   ],
 })
 export class RoomPage implements OnDestroy {
   private livekit = inject(LivekitService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private chatApi = inject(ChatApiService);
   private toastCtrl = inject(ToastController);
   private actionSheetCtrl = inject(ActionSheetController);
   private currentUserService = inject(CurrentUserService);
@@ -101,6 +102,8 @@ export class RoomPage implements OnDestroy {
 
   room = signal<Room | null>(null);
   roomName = '';
+  /** Беседа чата, с которой связана эта видеокомната (query `chat` или ответ API). */
+  linkedConversationId = signal<string | null>(null);
   participantName = '';
   joined = signal(false);
   connecting = signal(false);
@@ -262,6 +265,8 @@ export class RoomPage implements OnDestroy {
   ngOnInit(): void {
     const id = this.route.snapshot.paramMap.get('roomId');
     if (id) this.roomName = id;
+    const chatFromUrl = this.route.snapshot.queryParamMap.get('chat')?.trim();
+    if (chatFromUrl) this.linkedConversationId.set(chatFromUrl);
     const displayName = this.currentUserService.getDisplayName();
     this.participantName = displayName || 'Аноним';
     if (this.isAuthenticated()) {
@@ -698,6 +703,36 @@ export class RoomPage implements OnDestroy {
     }
   }
 
+  /** Вернуться в привязанный чат (имя комнаты LiveKit ≠ id беседы). */
+  goToChat(): void {
+    const fromLink = this.linkedConversationId();
+    if (fromLink) {
+      void this.router.navigate(['/chat/tabs/chats', fromLink]);
+      return;
+    }
+    const livekitName = this.route.snapshot.paramMap.get('roomId') ?? this.roomName?.trim();
+    if (!livekitName) {
+      void this.router.navigate(['/chat/tabs/chats']);
+      return;
+    }
+    if (typeof localStorage === 'undefined' || !localStorage.getItem('auth_token')?.trim()) {
+      void this.router.navigate(['/chat/tabs/chats']);
+      return;
+    }
+    this.chatApi.getConversationIdByLivekitRoom(livekitName).subscribe({
+      next: (res) => {
+        if (res?.conversationId) {
+          void this.router.navigate(['/chat/tabs/chats', res.conversationId]);
+        } else {
+          void this.router.navigate(['/chat/tabs/chats']);
+        }
+      },
+      error: () => {
+        void this.router.navigate(['/chat/tabs/chats']);
+      },
+    });
+  }
+
   async sendRoomChat(): Promise<void> {
     const r = this.room();
     const text = this.roomChatDraft().trim();
@@ -736,7 +771,7 @@ export class RoomPage implements OnDestroy {
       audioEls.forEach((el) => el.remove());
       (this as { _remoteAudioElements?: HTMLAudioElement[] })._remoteAudioElements = [];
     }
-    this.router.navigate(['/conference/home']);
+    this.goToChat();
   }
 
   ngOnDestroy() {

@@ -237,6 +237,14 @@ export class ChatApiService {
     );
   }
 
+  /** Беседа, к которой привязана видеокомната (имя комнаты LiveKit). */
+  getConversationIdByLivekitRoom(livekitRoomName: string) {
+    const q = encodeURIComponent(livekitRoomName.trim());
+    return this.http.get<{ conversationId: string }>(
+      `${this.api}/conversations/by-livekit-room/${q}`,
+    );
+  }
+
   /** Убрать личный чат из списка (снимается только ваше участие). */
   removeSelfFromDirectConversation(conversationId: string) {
     return this.http.delete<{ ok: true }>(
