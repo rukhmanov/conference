@@ -263,6 +263,45 @@ button.tg-header-open-profile {
   padding: 24px;
 }
 
+/** Скелетон-пузырь на всю ширину ряда (см. `.tg-msg-row.tg-msg-in.tg-msg-row-skeleton` ниже). */
+.tg-bubble.tg-bubble-skeleton {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 5.25rem;
+  padding-top: 10px;
+  padding-bottom: 8px;
+}
+
+/** Линии скелетона: выше и с большим интервалом, чем раньше. */
+.tg-bubble-skeleton .tg-skel-line {
+  display: block;
+  margin-bottom: 12px;
+  height: 16px;
+  border-radius: 5px;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.tg-skel-line--a {
+  width: 92%;
+}
+
+.tg-skel-line--b {
+  width: 58%;
+}
+
+.tg-skel-line--c {
+  width: 78%;
+}
+
+.tg-skel-line--d {
+  width: 84%;
+}
+
 .tg-messages {
   display: flex;
   flex-direction: column;
@@ -298,6 +337,13 @@ button.tg-header-open-profile {
 .tg-msg-row.tg-msg-in {
   align-self: flex-start;
   align-items: flex-start;
+}
+
+/** Скелетон: без этого ряд с `tg-msg-in` даёт align-self:flex-start и ширину по контенту (~28px). */
+.tg-msg-row.tg-msg-in.tg-msg-row-skeleton {
+  align-self: stretch;
+  max-width: 100%;
+  width: 100%;
 }
 
 .tg-msg-line {

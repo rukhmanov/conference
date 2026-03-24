@@ -5,7 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository } from 'typeorm';
+import { Brackets, In, Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 import { Conversation } from './entities/conversation.entity';
@@ -97,6 +97,126 @@ export class MessageService implements OnModuleInit {
     return this.resolveAttachmentUrls(raw);
   }
 
+  /** Для direct: скрывать вложения от отправителя, если он заблокировал viewer (кэш по senderId). */
+  private directHidesPeerAttachments(
+    convo: Conversation | null,
+    viewerId: string,
+    senderId: string,
+    hideBySender: Map<string, boolean>,
+  ): boolean {
+    if (convo?.type !== 'direct' || senderId === viewerId) return false;
+    return hideBySender.get(senderId) ?? false;
+  }
+
+  private async buildDirectBlockAttachmentHideMap(
+    viewerId: string,
+    convo: Conversation | null,
+    senderIds: Iterable<string>,
+  ): Promise<Map<string, boolean>> {
+    const hide = new Map<string, boolean>();
+    if (convo?.type !== 'direct') return hide;
+    const others = [...new Set(senderIds)].filter((s) => s !== viewerId);
+    await Promise.all(
+      others.map(async (senderId) => {
+        const st = await this.friendships.getBlockStatus(viewerId, senderId);
+        hide.set(senderId, peerRestrictsViewerInDirect(st));
+      }),
+    );
+    return hide;
+  }
+
+  /** Параллельные presign/getUrl с ограничением одновременных запросов к хранилищу. */
+  private async prefetchUrlsForKeys(keys: string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(keys.filter(Boolean))];
+    if (!unique.length) return new Map();
+    const concurrency = 16;
+    const out = new Map<string, string>();
+    let cursor = 0;
+    const worker = async (): Promise<void> => {
+      while (true) {
+        const i = cursor++;
+        if (i >= unique.length) return;
+        const key = unique[i];
+        const url = await this.storage.getUrl(key);
+        if (url) out.set(key, url);
+      }
+    };
+    const n = Math.min(concurrency, unique.length);
+    await Promise.all(Array.from({ length: n }, () => worker()));
+    return out;
+  }
+
+  private mapAttachmentsWithUrlMap(
+    raw: Message['attachments'],
+    urlByKey: Map<string, string>,
+  ): MessageAttachment[] {
+    if (!raw?.length) return [];
+    return raw.map((a) => ({
+      type: a.type,
+      key: a.key,
+      durationMs: a.durationMs,
+      ...(urlByKey.has(a.key) ? { url: urlByKey.get(a.key)! } : {}),
+    }));
+  }
+
+  /** Карта цитат replyTo по id (один запрос с IN вместо OR по id). */
+  private async fetchReplySnapshotMap(
+    replyToIds: string[],
+  ): Promise<
+    Map<string, { id: string; content: string; senderId: string }>
+  > {
+    const replyMap = new Map<
+      string,
+      { id: string; content: string; senderId: string }
+    >();
+    if (!replyToIds.length) return replyMap;
+    const replyMsgs = await this.msgRepo.find({
+      where: { id: In(replyToIds) },
+      select: ['id', 'content', 'senderId'],
+    });
+    for (const r of replyMsgs) {
+      replyMap.set(r.id, {
+        id: r.id,
+        content: r.content,
+        senderId: r.senderId,
+      });
+    }
+    return replyMap;
+  }
+
+  /**
+   * Одна загрузка диалога + параллельные block-status и getUrl по уникальным ключам.
+   * `preloadedConvo` — если уже загрузили conversations (см. listMessages), второй запрос к БД не делаем.
+   */
+  private async resolveAttachmentsForMessagesBatch(
+    viewerId: string,
+    conversationId: string,
+    rows: Message[],
+    preloadedConvo?: Conversation | null,
+  ): Promise<MessageAttachment[][]> {
+    const convo =
+      preloadedConvo !== undefined
+        ? preloadedConvo
+        : await this.loadConversation(conversationId);
+    const hideMap = await this.buildDirectBlockAttachmentHideMap(
+      viewerId,
+      convo,
+      rows.map((r) => r.senderId),
+    );
+    const keys: string[] = [];
+    for (const m of rows) {
+      if (this.directHidesPeerAttachments(convo, viewerId, m.senderId, hideMap)) continue;
+      for (const a of m.attachments ?? []) keys.push(a.key);
+    }
+    const urlByKey = await this.prefetchUrlsForKeys(keys);
+    return rows.map((m) => {
+      if (this.directHidesPeerAttachments(convo, viewerId, m.senderId, hideMap)) {
+        return [];
+      }
+      return this.mapAttachmentsWithUrlMap(m.attachments, urlByKey);
+    });
+  }
+
   async listMessages(params: {
     conversationId: string;
     userId: string;
@@ -104,7 +224,10 @@ export class MessageService implements OnModuleInit {
     limit?: number;
   }) {
     const { conversationId, userId } = params;
-    await this.ensureParticipant(conversationId, userId);
+    const [, convo] = await Promise.all([
+      this.ensureParticipant(conversationId, userId),
+      this.loadConversation(conversationId),
+    ]);
 
     const limit = Math.max(1, Math.min(100, params.limit ?? 50));
     const qb = this.msgRepo
@@ -137,23 +260,16 @@ export class MessageService implements OnModuleInit {
     const replyToIds = [
       ...new Set(rows.map((m) => m.replyToId).filter(Boolean)),
     ] as string[];
-    const replyMap = new Map<
-      string,
-      { id: string; content: string; senderId: string }
-    >();
-    if (replyToIds.length > 0) {
-      const replyMsgs = await this.msgRepo.find({
-        where: replyToIds.map((id) => ({ id })),
-        select: ['id', 'content', 'senderId'],
-      });
-      for (const r of replyMsgs) {
-        replyMap.set(r.id, {
-          id: r.id,
-          content: r.content,
-          senderId: r.senderId,
-        });
-      }
-    }
+
+    const [replyMap, attachmentsByRow] = await Promise.all([
+      this.fetchReplySnapshotMap(replyToIds),
+      this.resolveAttachmentsForMessagesBatch(
+        userId,
+        conversationId,
+        rows,
+        convo,
+      ),
+    ]);
 
     const result: Array<{
       id: string;
@@ -166,20 +282,15 @@ export class MessageService implements OnModuleInit {
       replyToId?: string | null;
       replyTo?: { id: string; content: string; senderId: string };
     }> = [];
-    for (const m of rows) {
-      const attachments = await this.resolveAttachmentsForViewer(
-        userId,
-        conversationId,
-        m.senderId,
-        m.attachments,
-      );
+    for (let i = 0; i < rows.length; i++) {
+      const m = rows[i];
       const replyTo = m.replyToId ? replyMap.get(m.replyToId) : undefined;
       result.push({
         id: m.id,
         conversationId: m.conversationId,
         senderId: m.senderId,
         content: m.content,
-        attachments,
+        attachments: attachmentsByRow[i] ?? [],
         createdAt: m.createdAt,
         seq: m.seq,
         replyToId: m.replyToId ?? undefined,
@@ -196,7 +307,10 @@ export class MessageService implements OnModuleInit {
     limit?: number;
   }) {
     const { conversationId, userId } = params;
-    await this.ensureParticipant(conversationId, userId);
+    const [, convo] = await Promise.all([
+      this.ensureParticipant(conversationId, userId),
+      this.loadConversation(conversationId),
+    ]);
 
     const limit = Math.max(1, Math.min(100, params.limit ?? 50));
     const qb = this.msgRepo
@@ -226,23 +340,16 @@ export class MessageService implements OnModuleInit {
     const replyToIds = [
       ...new Set(rows.map((m) => m.replyToId).filter(Boolean)),
     ] as string[];
-    const replyMap = new Map<
-      string,
-      { id: string; content: string; senderId: string }
-    >();
-    if (replyToIds.length > 0) {
-      const replyMsgs = await this.msgRepo.find({
-        where: replyToIds.map((id) => ({ id })),
-        select: ['id', 'content', 'senderId'],
-      });
-      for (const r of replyMsgs) {
-        replyMap.set(r.id, {
-          id: r.id,
-          content: r.content,
-          senderId: r.senderId,
-        });
-      }
-    }
+
+    const [replyMap, attachmentsByRow] = await Promise.all([
+      this.fetchReplySnapshotMap(replyToIds),
+      this.resolveAttachmentsForMessagesBatch(
+        userId,
+        conversationId,
+        rows,
+        convo,
+      ),
+    ]);
 
     const result: Array<{
       id: string;
@@ -256,20 +363,15 @@ export class MessageService implements OnModuleInit {
       replyTo?: { id: string; content: string; senderId: string };
     }> = [];
 
-    for (const m of rows) {
-      const attachments = await this.resolveAttachmentsForViewer(
-        userId,
-        conversationId,
-        m.senderId,
-        m.attachments,
-      );
+    for (let i = 0; i < rows.length; i++) {
+      const m = rows[i];
       const replyTo = m.replyToId ? replyMap.get(m.replyToId) : undefined;
       result.push({
         id: m.id,
         conversationId: m.conversationId,
         senderId: m.senderId,
         content: m.content,
-        attachments,
+        attachments: attachmentsByRow[i] ?? [],
         createdAt: m.createdAt,
         seq: m.seq,
         replyToId: m.replyToId ?? undefined,
@@ -284,17 +386,15 @@ export class MessageService implements OnModuleInit {
     attachments: Message['attachments'],
   ): Promise<MessageAttachment[]> {
     if (!attachments?.length) return [];
-    const out: MessageAttachment[] = [];
-    for (const a of attachments) {
-      const url = await this.storage.getUrl(a.key);
-      out.push({
-        type: a.type,
-        key: a.key,
-        durationMs: a.durationMs,
-        ...(url ? { url } : {}),
-      });
-    }
-    return out;
+    const urls = await Promise.all(
+      attachments.map((a) => this.storage.getUrl(a.key)),
+    );
+    return attachments.map((a, i) => ({
+      type: a.type,
+      key: a.key,
+      durationMs: a.durationMs,
+      ...(urls[i] ? { url: urls[i] } : {}),
+    }));
   }
 
   async searchMessages(params: {

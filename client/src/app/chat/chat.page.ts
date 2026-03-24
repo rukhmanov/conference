@@ -17,6 +17,7 @@ import {
   IonList,
   IonAvatar,
   IonProgressBar,
+  IonSkeletonText,
   AlertController,
   ToastController,
   ModalController,
@@ -65,8 +66,8 @@ import type { ChatMessageAttachment } from '../services/chat-socket.service';
 import { VoiceRecorderService } from '../services/voice-recorder.service';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { environment } from '../../environments/environment';
-import { forkJoin, of, Subject } from 'rxjs';
-import { catchError, switchMap, takeUntil, tap } from 'rxjs/operators';
+import { forkJoin, of, Subject, Subscription } from 'rxjs';
+import { catchError, distinctUntilChanged, map, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { EmojiPopoverComponent } from './emoji/emoji-popover.component';
 import { ReportModalComponent } from '../reports/report-modal.component';
 import { conversationListPreviewText } from '../shared/conversation-preview';
@@ -143,16 +144,27 @@ export type ChatParticipantInfo = {
     IonList,
     IonAvatar,
     IonProgressBar,
+    IonSkeletonText,
     EmojiPopoverComponent,
   ],
 })
 export class ChatPage implements AfterViewInit, OnDestroy {
+  /** Строки-заглушки при загрузке истории: крупная область контента рисуется сразу (LCP), а не после ответа сокета. */
+  readonly loadSkeletonRows = [0, 1, 2, 3, 4, 5] as const;
   @ViewChild(IonContent) private content?: IonContent;
   @ViewChild('scrollContainer') private scrollContainerRef?: ElementRef<HTMLElement>;
   @ViewChild('addFriendPopover') private addFriendPopover?: IonPopover;
   @ViewChild('emojiPopover') private emojiPopover?: IonPopover;
   @ViewChild('draftInput') private draftInputRef?: ElementRef<HTMLTextAreaElement>;
   private contentScrollEl: HTMLElement | null = null;
+
+  /**
+   * Рост высоты ленты (lazy-картинки, декод и т.д.) после скролла к низу сдвигает контент:
+   * если держим низ, догоняем scrollTop.
+   */
+  private lastScrollBottomMetrics: { top: number; max: number } | null = null;
+  private bottomPinResizeObserver: ResizeObserver | null = null;
+  private bottomPinDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Свайп влево для ответа: состояние жеста на контейнере прокрутки (capture phase). */
   private swipeRow: HTMLElement | null = null;
@@ -178,6 +190,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
   private destroy$ = new Subject<void>();
+  /** Отмена предыдущей цепочки load() при смене чата. */
+  private loadPipelineSub: Subscription | null = null;
+  private historyOlderSub: Subscription | null = null;
+  private historyNewerSub: Subscription | null = null;
   /** Троттлинг авто-пометки прочитанным у нижней границы / потоке входящих. */
   private lastAutoMarkAsReadAtMs = 0;
   private autoMarkAsReadThrottleMs = 400;
@@ -629,18 +645,48 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
+    this.route.paramMap
+      .pipe(
+        map((pm) => pm.get('conversationId')?.trim() ?? ''),
+        distinctUntilChanged(),
+        takeUntil(this.destroy$),
+      )
+      .subscribe((id) => {
+        const prev = this.conversationId();
+        if (prev && prev !== id) {
+          this.chatSocket.leaveConversation(prev);
+        }
+        this.conversationId.set(id);
+        this.loadPipelineSub?.unsubscribe();
+        this.loadPipelineSub = null;
+        this.historyOlderSub?.unsubscribe();
+        this.historyOlderSub = null;
+        this.historyNewerSub?.unsubscribe();
+        this.historyNewerSub = null;
+        this.loadingHistory.set(false);
+        this.loadingNewerHistory.set(false);
+        if (!id) {
+          this.loading.set(false);
+          this.messages.set([]);
+          this.hasMoreHistory.set(false);
+          this.hasMoreNewerHistory.set(false);
+          return;
+        }
+        this.load();
+      });
+
     const el = this.scrollContainerRef?.nativeElement;
-    if (!el) return;
-    el.addEventListener('touchstart', this.swipeBoundTouchStart, { capture: true, passive: true });
-    el.addEventListener('touchmove', this.swipeBoundTouchMove, { capture: true, passive: false });
-    el.addEventListener('touchend', this.swipeBoundTouchEnd, { capture: true });
-    el.addEventListener('touchcancel', this.swipeBoundTouchEnd, { capture: true });
+    if (el) {
+      el.addEventListener('touchstart', this.swipeBoundTouchStart, { capture: true, passive: true });
+      el.addEventListener('touchmove', this.swipeBoundTouchMove, { capture: true, passive: false });
+      el.addEventListener('touchend', this.swipeBoundTouchEnd, { capture: true });
+      el.addEventListener('touchcancel', this.swipeBoundTouchEnd, { capture: true });
+      this.attachBottomPinObserver();
+    }
 
     void this.content?.getScrollElement().then((s) => (this.contentScrollEl = s));
 
     setTimeout(() => this.resizeDraftHeight(), 0);
-    // Загружаем после инициализации view, чтобы IonContent уже был доступен.
-    this.load();
   }
 
   private onSwipeTouchStart(e: TouchEvent): void {
@@ -705,6 +751,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const nearBottomThreshold = 150;
     const atBottom = distanceFromBottom < 120;
     this.isAtBottom.set(atBottom);
+    const maxTop = Math.max(0, scrollHeight - clientHeight);
+    this.lastScrollBottomMetrics = { top: scrollTop, max: maxTop };
 
     if (distanceFromBottom < nearBottomThreshold) {
       this.loadNewerMessages();
@@ -745,8 +793,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       prevScrollHeight = el.scrollHeight;
     });
 
-    this.chatSocket.listMessages(convoId, { before: this.oldestMessageId, limit: 50 }).subscribe({
+    const targetConvo = convoId;
+    this.historyOlderSub?.unsubscribe();
+    this.historyOlderSub = this.chatSocket.listMessages(convoId, { before: this.oldestMessageId, limit: 50 }).subscribe({
       next: (rows) => {
+        if (this.conversationId() !== targetConvo) return;
         const olderDesc = rows ?? [];
         if (!olderDesc.length) {
           this.hasMoreHistory.set(false);
@@ -763,6 +814,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         // при ошибке просто перестаём пытаться догружать
       },
       complete: () => {
+        if (this.conversationId() !== targetConvo) return;
         this.loadingHistory.set(false);
         if (!scrollEl) return;
 
@@ -785,8 +837,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     this.loadingNewerHistory.set(true);
 
-    this.chatSocket.listMessagesAfter(convoId, { after: this.newestMessageId, limit: 50 }).subscribe({
+    const targetConvo = convoId;
+    this.historyNewerSub?.unsubscribe();
+    this.historyNewerSub = this.chatSocket.listMessagesAfter(convoId, { after: this.newestMessageId, limit: 50 }).subscribe({
       next: (rows: ChatMessage[]) => {
+        if (this.conversationId() !== targetConvo) return;
         const newerAsc = rows ?? [];
         if (!newerAsc.length) {
           this.hasMoreNewerHistory.set(false);
@@ -800,6 +855,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         // при ошибке просто перестаём пытаться догружать
       },
       complete: () => {
+        if (this.conversationId() !== targetConvo) return;
         this.loadingNewerHistory.set(false);
       },
     });
@@ -812,7 +868,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   onScrollToBottomClick(): void {
-    this.scrollToBottom();
+    void this.scrollToBottom(220);
+  }
+
+  /** Из шаблона: превью в сообщении получило размеры — поджать низ, если уже стояли у низа. */
+  onChatMediaLayoutChanged(): void {
+    requestAnimationFrame(() => this.tryPinScrollToBottomAfterContentResize());
   }
 
   toggleSearch(): void {
@@ -959,9 +1020,58 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     scrollEl.scrollTo({ top: clampedTop, behavior: 'auto' });
   }
 
-  private async scrollToBottom(): Promise<void> {
+  /**
+   * Автоскролл — duration 0: анимация по «старой» высоте + поздняя подгрузка картинок оставляют низ за кадром.
+   * Плавно только по кнопке «вниз».
+   */
+  private async scrollToBottom(durationMs = 0): Promise<void> {
     if (!this.content) return;
-    await this.content.scrollToBottom(220);
+    await this.content.scrollToBottom(durationMs);
+    void this.refreshScrollBottomPinMetrics();
+  }
+
+  private refreshScrollBottomPinMetrics(): void {
+    void this.content?.getScrollElement().then((el) => {
+      this.contentScrollEl = el;
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      this.lastScrollBottomMetrics = { top: el.scrollTop, max };
+    });
+  }
+
+  private tryPinScrollToBottomAfterContentResize(): void {
+    void this.content?.getScrollElement().then((el) => {
+      this.contentScrollEl = el;
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      const pin = this.lastScrollBottomMetrics;
+      if (pin != null && pin.top >= pin.max - 12) {
+        el.scrollTop = max;
+      }
+      this.lastScrollBottomMetrics = { top: el.scrollTop, max };
+    });
+  }
+
+  private attachBottomPinObserver(): void {
+    this.detachBottomPinObserver();
+    const host = this.scrollContainerRef?.nativeElement;
+    if (!host || typeof ResizeObserver === 'undefined') return;
+    const obs = new ResizeObserver(() => {
+      if (this.bottomPinDebounceTimer) clearTimeout(this.bottomPinDebounceTimer);
+      this.bottomPinDebounceTimer = setTimeout(() => {
+        this.bottomPinDebounceTimer = null;
+        this.tryPinScrollToBottomAfterContentResize();
+      }, 40);
+    });
+    obs.observe(host);
+    this.bottomPinResizeObserver = obs;
+  }
+
+  private detachBottomPinObserver(): void {
+    if (this.bottomPinDebounceTimer) {
+      clearTimeout(this.bottomPinDebounceTimer);
+      this.bottomPinDebounceTimer = null;
+    }
+    this.bottomPinResizeObserver?.disconnect();
+    this.bottomPinResizeObserver = null;
   }
 
   ngOnDestroy(): void {
@@ -995,8 +1105,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       }
       this.chatSocket.leaveConversation(id);
     }
+    this.detachBottomPinObserver();
     this.mediaUrlSafeCache.clear();
     this.stopVoicePlayback();
+    this.loadPipelineSub?.unsubscribe();
+    this.loadPipelineSub = null;
+    this.historyOlderSub?.unsubscribe();
+    this.historyOlderSub = null;
+    this.historyNewerSub?.unsubscribe();
+    this.historyNewerSub = null;
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -1290,25 +1407,38 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   load() {
     const id = this.conversationId();
     if (!id) return;
+    const targetConversationId = id;
+    this.loadPipelineSub?.unsubscribe();
+    this.loadPipelineSub = null;
+    this.historyOlderSub?.unsubscribe();
+    this.historyOlderSub = null;
+    this.historyNewerSub?.unsubscribe();
+    this.historyNewerSub = null;
+
     this.unreadEntryLandingScrollTop = null;
     this.chatSocket.joinConversation(id);
     this.loading.set(true);
 
-    forkJoin({
+    this.loadPipelineSub = forkJoin({
       convo: this.chatSocket.getConversation(id).pipe(catchError(() => of(null))),
       me: this.api.getMe().pipe(catchError(() => of(null))),
     })
       .pipe(
         tap(({ me }) => {
+          if (this.conversationId() !== targetConversationId) return;
           if (me?.id) this.currentUserId.set(me.id);
         }),
         switchMap(({ convo }) => {
+          if (this.conversationId() !== targetConversationId) {
+            return of<ChatMessage[]>([]);
+          }
           this.applyConversationPayload((convo as Record<string, unknown> | null | undefined) ?? null);
           return this.chatSocket.listMessages(id, { limit: 50 }).pipe(catchError(() => of([])));
         }),
       )
       .subscribe({
         next: (rows) => {
+          if (this.conversationId() !== targetConversationId) return;
           const list = (rows ?? []).slice().reverse();
           this.messages.set(list);
           this.oldestMessageId = list.length ? list[0].id : null;
@@ -1317,12 +1447,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.hasMoreNewerHistory.set(false);
         },
         error: () => {
+          if (this.conversationId() !== targetConversationId) return;
           this.messages.set([]);
           this.hasMoreHistory.set(false);
           this.hasMoreNewerHistory.set(false);
           this.loading.set(false);
         },
         complete: () => {
+          if (this.conversationId() !== targetConversationId) return;
           this.loading.set(false);
           setTimeout(() => this.applyInitialScrollAfterLoad(), 0);
         },

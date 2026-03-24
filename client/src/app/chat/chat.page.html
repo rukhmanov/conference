@@ -206,8 +206,23 @@
   <div class="tg-chat-main-wrap" [class.tg-context-open]="messageContextMessageId()">
   <main class="tg-chat-main" #scrollContainer [class.tg-context-open]="messageContextMessageId()">
     @if (loading()) {
-      <div class="tg-loading">
-        <ion-spinner></ion-spinner>
+      <div class="tg-messages" aria-busy="true" aria-label="Загрузка сообщений">
+        @for (row of loadSkeletonRows; track row) {
+          <div class="tg-msg-row tg-msg-in tg-msg-row-skeleton">
+            <div class="tg-bubble tg-bubble-skeleton">
+              @if (row === 0) {
+                <ion-skeleton-text [animated]="true" class="tg-skel-line tg-skel-line--a"></ion-skeleton-text>
+                <ion-skeleton-text [animated]="true" class="tg-skel-line tg-skel-line--c"></ion-skeleton-text>
+                <ion-skeleton-text [animated]="true" class="tg-skel-line tg-skel-line--d"></ion-skeleton-text>
+                <ion-skeleton-text [animated]="true" class="tg-skel-line tg-skel-line--b"></ion-skeleton-text>
+              } @else {
+                <ion-skeleton-text [animated]="true" class="tg-skel-line tg-skel-line--a"></ion-skeleton-text>
+                <ion-skeleton-text [animated]="true" class="tg-skel-line tg-skel-line--c"></ion-skeleton-text>
+                <ion-skeleton-text [animated]="true" class="tg-skel-line tg-skel-line--b"></ion-skeleton-text>
+              }
+            </div>
+          </div>
+        }
       </div>
     } @else {
       <div class="tg-messages">
@@ -294,12 +309,12 @@
                         </span>
                       } @else {
                         <button type="button" class="tg-media-link" (click)="onMediaClick($event, m, att)">
-                          <img [src]="getMediaUrlSafe(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (error)="markImageBroken(att.key)" />
+                          <img [src]="getMediaUrlSafe(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (load)="onChatMediaLayoutChanged()" (error)="markImageBroken(att.key)" />
                         </button>
                       }
                     }
                     @if (att.type === 'video') {
-                      <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata" playsinline></video>
+                      <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata" playsinline (loadedmetadata)="onChatMediaLayoutChanged()"></video>
                     }
                     @if (att.type === 'voice') {
                       <div class="tg-voice-bubble">
