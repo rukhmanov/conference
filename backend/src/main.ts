@@ -50,6 +50,10 @@ async function bootstrap() {
         'http://127.0.0.1:4201',
         'http://127.0.0.1:8100',
         'http://127.0.0.1:8100',
+        // Capacitor / Ionic WebView (iOS чаще capacitor://, Android — http://localhost)
+        'capacitor://localhost',
+        'ionic://localhost',
+        'http://localhost',
       ];
   app.enableCors({
     origin,
