@@ -1,0 +1,110 @@
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, Repository } from 'typeorm';
+import { PushDevice } from './entities/push-device.entity';
+import { ApnsSenderService } from './apns-sender.service';
+import type { RegisterPushDeviceDto } from './dto/register-push-device.dto';
+
+@Injectable()
+export class PushService {
+  private readonly logger = new Logger(PushService.name);
+
+  constructor(
+    @InjectRepository(PushDevice)
+    private readonly deviceRepo: Repository<PushDevice>,
+    private readonly apns: ApnsSenderService,
+  ) {}
+
+  async register(userId: string, dto: RegisterPushDeviceDto): Promise<void> {
+    const tokenRaw = dto?.token;
+    if (typeof tokenRaw !== 'string' || tokenRaw.trim().length < 10) {
+      throw new BadRequestException('token required');
+    }
+    const deviceToken = this.apns.normalizeDeviceToken(tokenRaw);
+    if (!deviceToken) {
+      throw new BadRequestException('invalid token');
+    }
+    const platform =
+      dto.platform === 'android' ? 'android' : 'ios';
+
+    const existing = await this.deviceRepo.findOne({
+      where: { userId, deviceToken },
+    });
+    if (existing) {
+      existing.platform = platform;
+      await this.deviceRepo.save(existing);
+      return;
+    }
+    await this.deviceRepo.save(
+      this.deviceRepo.create({ userId, deviceToken, platform }),
+    );
+  }
+
+  async unregister(userId: string, tokenRaw: string): Promise<void> {
+    if (typeof tokenRaw !== 'string' || !tokenRaw.trim()) return;
+    const deviceToken = this.apns.normalizeDeviceToken(tokenRaw);
+    await this.deviceRepo.delete({ userId, deviceToken });
+  }
+
+  /**
+   * Уведомить получателей о новом сообщении (только iOS / APNs).
+   */
+  async notifyNewMessage(params: {
+    recipientUserIds: string[];
+    title: string;
+    body: string;
+    conversationId: string;
+    messageId: string;
+  }): Promise<void> {
+    const {
+      recipientUserIds,
+      title,
+      body,
+      conversationId,
+      messageId,
+    } = params;
+
+    if (!recipientUserIds.length) return;
+
+    if (!this.apns.isConfigured()) {
+      this.logger.debug('APNs env incomplete — push skipped');
+      return;
+    }
+
+    const devices = await this.deviceRepo.find({
+      where: { userId: In(recipientUserIds), platform: 'ios' },
+    });
+    if (!devices.length) return;
+
+    const uniqueTokens = [...new Set(devices.map((d) => d.deviceToken))];
+    const custom = {
+      conversationId,
+      messageId,
+    };
+
+    let statusByToken: Map<string, number>;
+    try {
+      statusByToken = await this.apns.sendToDevices(
+        uniqueTokens,
+        { title, body },
+        custom,
+      );
+    } catch (e) {
+      this.logger.warn(
+        `APNs send failed: ${e instanceof Error ? e.message : String(e)}`,
+      );
+      return;
+    }
+
+    for (const [rawToken, status] of statusByToken) {
+      if (status === 410) {
+        const norm = this.apns.normalizeDeviceToken(rawToken);
+        await this.deviceRepo.delete({ deviceToken: norm });
+      }
+    }
+  }
+}

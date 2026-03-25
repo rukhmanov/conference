@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { MediaModule } from '../media/media.module';
+import { PushModule } from '../push/push.module';
 import { User } from './entities/user.entity';
 import { Friendship } from './entities/friendship.entity';
 import { Group } from './entities/group.entity';
@@ -40,6 +41,7 @@ import { ReportsController } from './reports.controller';
       ContentReport,
     ]),
     AuthModule,
+    PushModule,
   ],
   controllers: [
     UsersController,

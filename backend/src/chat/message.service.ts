@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
@@ -12,6 +13,8 @@ import { Conversation } from './entities/conversation.entity';
 import { StorageService } from '../media/storage.service';
 import { peerRestrictsViewerInDirect } from './block-status.util';
 import { FriendshipService } from './friendship.service';
+import { UserService } from './user.service';
+import { PushService } from '../push/push.service';
 
 export type MessageAttachment = {
   type: 'image' | 'video' | 'voice';
@@ -22,6 +25,8 @@ export type MessageAttachment = {
 
 @Injectable()
 export class MessageService implements OnModuleInit {
+  private readonly log = new Logger(MessageService.name);
+
   constructor(
     @InjectRepository(Message) private readonly msgRepo: Repository<Message>,
     @InjectRepository(ConversationParticipant)
@@ -30,6 +35,8 @@ export class MessageService implements OnModuleInit {
     private readonly convoRepo: Repository<Conversation>,
     private readonly storage: StorageService,
     private readonly friendships: FriendshipService,
+    private readonly users: UserService,
+    private readonly push: PushService,
   ) {}
 
   private seqBackfilled = false;
@@ -572,6 +579,19 @@ export class MessageService implements OnModuleInit {
       msg.senderId,
       msg.attachments ?? [],
     );
+
+    void this.sendPushForNewMessage({
+      conversationId,
+      senderId: userId,
+      text: text || '',
+      hasAttachments,
+      messageId: msg.id,
+    }).catch((err) =>
+      this.log.warn(
+        `push notify: ${err instanceof Error ? err.message : String(err)}`,
+      ),
+    );
+
     return {
       id: msg.id,
       conversationId: msg.conversationId,
@@ -583,6 +603,47 @@ export class MessageService implements OnModuleInit {
       replyToId: msg.replyToId ?? undefined,
       replyTo: replyTo ?? undefined,
     };
+  }
+
+  private async sendPushForNewMessage(params: {
+    conversationId: string;
+    senderId: string;
+    text: string;
+    hasAttachments: boolean;
+    messageId: string;
+  }): Promise<void> {
+    const { conversationId, senderId, text, hasAttachments, messageId } =
+      params;
+    const parts = await this.partRepo.find({
+      where: { conversationId },
+      select: ['userId'],
+    });
+    const recipientIds = parts
+      .map((p) => p.userId)
+      .filter((id) => id !== senderId);
+    if (!recipientIds.length) return;
+
+    const sender = await this.users.findById(senderId);
+    const title =
+      sender?.displayName?.trim() ||
+      (sender?.username ? `@${sender.username}` : null) ||
+      'Dialogium';
+    let body = '';
+    if (text) {
+      body = text.length > 160 ? `${text.slice(0, 157)}...` : text;
+    } else if (hasAttachments) {
+      body = 'Медиа';
+    } else {
+      body = 'Новое сообщение';
+    }
+
+    await this.push.notifyNewMessage({
+      recipientUserIds: recipientIds,
+      title,
+      body,
+      conversationId,
+      messageId,
+    });
   }
 
   /**
