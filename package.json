@@ -1,5 +1,5 @@
 {
-  "name": "chat",
+  "name": "dialogium",
   "private": true,
   "scripts": {
     "dev": "concurrently -n backend,frontend -c blue,green --prefix-length 10 \"npm run start:dev --prefix backend\" \"npm run start --prefix client\"",

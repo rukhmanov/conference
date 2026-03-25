@@ -98,7 +98,7 @@ export class AuthController {
   ): Promise<void> {
     const appScheme =
       this.config.get<string>('APP_REDIRECT_SCHEME') ??
-      'parsifal://google-callback';
+      'dialogium://google-callback';
     const backendUrl =
       this.config.get<string>('BACKEND_URL') ??
       `http://localhost:${this.config.get('PORT') ?? 3000}`;
