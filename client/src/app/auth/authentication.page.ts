@@ -18,8 +18,10 @@ import {
 } from '@ionic/angular/standalone';
 import { AuthService, AuthUser } from './auth.service';
 import { LocalAuthService, User as LocalUser, LoginRequest, RegisterRequest } from './local-auth.service';
+import { ChatApiService } from '../services/chat-api.service';
 import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
+import { Capacitor } from '@capacitor/core';
 import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, AbstractControl, ValidationErrors } from '@angular/forms';
 import { ToastController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
@@ -66,6 +68,13 @@ export class AuthenticationPage implements OnInit {
   private toastController = inject(ToastController);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
+  private chatApi = inject(ChatApiService);
+
+  /** Не дёргать navigate несколько раз подряд из user$/localUser$. */
+  private redirectFromAuthInFlight = false;
+
+  /** Пока уводим в чат после OAuth/сессии — не показываем промежуточную карточку «имя + Выйти». */
+  enteringApp = signal(false);
 
   user: AuthUser | null = null;
   localUser: LocalUser | null = null;
@@ -132,20 +141,56 @@ export class AuthenticationPage implements OnInit {
 
     this.authService.user$.subscribe((user) => {
       this.user = user;
-      this.cdr.detectChanges();
-      if (user && this.router.url.startsWith('/auth/authentication')) {
-        const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
-        this.router.navigateByUrl(returnUrl);
+      if (user && localStorage.getItem('auth_token')) {
+        this.redirectFromAuthToApp();
       }
+      this.cdr.detectChanges();
     });
 
     this.localAuthService.currentUser$.subscribe((localUser) => {
       this.localUser = localUser;
-      this.cdr.detectChanges();
-      if (localUser && this.router.url.startsWith('/auth/authentication')) {
-        const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
-        this.router.navigateByUrl(returnUrl);
+      if (localUser && localStorage.getItem('auth_token')) {
+        this.redirectFromAuthToApp();
       }
+      this.cdr.detectChanges();
+    });
+  }
+
+  /**
+   * Увести в чат с экрана входа только если тот же профиль, что ждёт authGuard (GET /users/me).
+   * Иначе остаёмся на входе — без бесконечного чат ↔ auth на iOS.
+   */
+  private redirectFromAuthToApp(): void {
+    const path = this.router.url.split('?')[0];
+    const onLoginScreen =
+      path === '/auth' ||
+      path === '/auth/authentication' ||
+      path.startsWith('/auth/authentication');
+    if (!onLoginScreen || !localStorage.getItem('auth_token')) return;
+    if (this.redirectFromAuthInFlight) return;
+    this.redirectFromAuthInFlight = true;
+    this.enteringApp.set(true);
+
+    const returnUrl =
+      this.route.snapshot.queryParamMap.get('returnUrl') ||
+      localStorage.getItem('auth_return_url') ||
+      '/chat/tabs/chats';
+
+    void this.chatApi.loadMeAfterSync().then((me) => {
+      this.redirectFromAuthInFlight = false;
+      if (!me) {
+        this.enteringApp.set(false);
+        this.cdr.markForCheck();
+        return;
+      }
+      if (me.needsRegistration) {
+        this.enteringApp.set(false);
+        void this.router.navigate(['/auth/complete-registration'], {
+          queryParams: { returnUrl },
+        });
+        return;
+      }
+      void this.router.navigateByUrl(returnUrl, { replaceUrl: true });
     });
   }
 
@@ -294,12 +339,17 @@ export class AuthenticationPage implements OnInit {
 
   async signOut(): Promise<void> {
     this.isLoading = true;
+    this.enteringApp.set(false);
     try {
       await this.authService.clearAllAuthData();
       if (this.localUser) await this.localAuthService.logout();
       this.user = null;
       this.localUser = null;
-      window.location.href = '/auth';
+      if (Capacitor.isNativePlatform()) {
+        await this.router.navigateByUrl('/auth/authentication', { replaceUrl: true });
+      } else {
+        window.location.href = '/auth';
+      }
     } finally {
       this.isLoading = false;
     }

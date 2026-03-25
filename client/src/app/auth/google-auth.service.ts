@@ -3,6 +3,8 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { parseOAuthDeepLinkParams } from './oauth-deep-link.util';
 
 export interface GoogleUser {
   id: string;
@@ -75,6 +77,53 @@ export class GoogleAuthService {
     }
   }
 
+  /**
+   * Deep link с нативного приложения (как в Parsifal): устойчивый парсинг dialogium://…
+   * и закрытие In-App Browser после обработки.
+   */
+  async handleCallbackFromDeepLink(url: string): Promise<GoogleUser | null> {
+    if (!Capacitor.isNativePlatform()) return null;
+    try {
+      const params = parseOAuthDeepLinkParams(url);
+      const error = params.get('error');
+      if (error) {
+        await this.closeInAppBrowser();
+        return null;
+      }
+      const token = params.get('token');
+      if (token) {
+        const user = await this.handleTokenFromBackend(token);
+        if (user) {
+          await this.closeInAppBrowser();
+          return user;
+        }
+        await this.closeInAppBrowser();
+        return null;
+      }
+      const code = params.get('code');
+      const state = params.get('state');
+      if (code && state) {
+        const user = await this.handleCallback(code, state);
+        await this.closeInAppBrowser();
+        return user;
+      }
+      await this.closeInAppBrowser();
+      return null;
+    } catch {
+      await this.closeInAppBrowser();
+      return null;
+    }
+  }
+
+  private async closeInAppBrowser(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      await Browser.close();
+    } catch {
+      /* уже закрыт */
+    }
+  }
+
   async handleCallback(code: string, state: string): Promise<GoogleUser | null> {
     const storedState = localStorage.getItem('google_auth_state');
     if (state !== storedState) throw new Error('Неверный state параметр');
@@ -91,9 +140,14 @@ export class GoogleAuthService {
 
   async handleTokenFromBackend(jwtToken: string): Promise<GoogleUser | null> {
     localStorage.setItem('auth_token', jwtToken);
-    const userInfo = await firstValueFrom(
-      this.http.get<any>(`${this.authApiUrl}/auth/me`),
-    );
+    let userInfo: any;
+    try {
+      userInfo = await firstValueFrom(
+        this.http.get<any>(`${this.authApiUrl}/auth/me`),
+      );
+    } catch {
+      return null;
+    }
     if (!userInfo || userInfo.authProvider !== 'google') return null;
     const user: GoogleUser = {
       id: userInfo.id,

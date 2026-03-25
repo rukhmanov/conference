@@ -3,6 +3,8 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { BehaviorSubject } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { parseOAuthDeepLinkParams } from '../../auth/oauth-deep-link.util';
 
 export interface YandexUser {
   id: string;
@@ -68,6 +70,38 @@ export class YandexAuthService {
       await Browser.open({ url, windowName: '_self', presentationStyle: 'popover' });
     } else {
       window.location.href = url;
+    }
+  }
+
+  async handleCallbackFromDeepLink(url: string): Promise<YandexUser | null> {
+    if (!Capacitor.isNativePlatform()) return null;
+    try {
+      const params = parseOAuthDeepLinkParams(url);
+      if (params.get('error')) {
+        await this.closeInAppBrowser();
+        return null;
+      }
+      const code = params.get('code') || '';
+      const state = params.get('state') || '';
+      if (!code || !state) {
+        await this.closeInAppBrowser();
+        return null;
+      }
+      const user = await this.handleCallback(code, state);
+      await this.closeInAppBrowser();
+      return user;
+    } catch {
+      await this.closeInAppBrowser();
+      return null;
+    }
+  }
+
+  private async closeInAppBrowser(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    try {
+      await Browser.close();
+    } catch {
+      /* */
     }
   }
 

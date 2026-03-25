@@ -1,11 +1,11 @@
 import { Injectable, NgZone, Injector } from '@angular/core';
+import { Router } from '@angular/router';
 import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import { YandexAuthService, YandexUser } from './yandex-auth.service';
 import { GoogleAuthService, GoogleUser } from './google-auth.service';
 import { LocalAuthService } from './local-auth.service';
 import { App } from '@capacitor/app';
-import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
 import { PushRegistrationService } from '../services/push-registration.service';
@@ -32,37 +32,33 @@ export class AuthService {
     this.googleAuthService.user$.subscribe(() => this.updateUserState());
     if (Capacitor.isNativePlatform()) {
       App.addListener('appUrlOpen', (event) => {
-        void this.handleNativeDeepLink(event.url);
+        void this.onNativeAppUrlOpen(event.url);
       });
     }
   }
 
   /**
-   * Закрыть in-app браузер после OAuth — иначе остаётся экран «Возврат в приложение…».
+   * Как Parsifal: обработка deep link в Google/Yandex сервисах (включая Browser.close),
+   * затем синхронизация и переход в приложение.
    */
-  private async handleNativeDeepLink(rawUrl: string): Promise<void> {
-    try {
-      const u = new URL(rawUrl);
-      if (rawUrl.includes('yandex-callback')) {
-        await this.yandexAuthService.handleCallback(
-          u.searchParams.get('code') || '',
-          u.searchParams.get('state') || ''
-        );
-      } else if (rawUrl.includes('google-callback')) {
-        const token = u.searchParams.get('token');
-        if (token) {
-          await this.googleAuthService.handleTokenFromBackend(token);
-        }
-      }
-    } catch {
-      /* обработчики OAuth сами чистят состояние при ошибке */
-    } finally {
-      try {
-        await Browser.close();
-      } catch {
-        /* уже закрыт */
-      }
+  private async onNativeAppUrlOpen(rawUrl: string): Promise<void> {
+    let ok = false;
+    if (rawUrl.includes('yandex-callback')) {
+      const u = await this.yandexAuthService.handleCallbackFromDeepLink(rawUrl);
+      ok = u !== null;
+    } else if (rawUrl.includes('google-callback')) {
+      const u = await this.googleAuthService.handleCallbackFromDeepLink(rawUrl);
+      ok = u !== null;
     }
+    if (!ok) return;
+
+    await this.validateTokensAndGetUser();
+    const returnUrl =
+      localStorage.getItem('auth_return_url') || '/chat/tabs/chats';
+    localStorage.removeItem('auth_return_url');
+    this.ngZone.run(() => {
+      void this.injector.get(Router).navigateByUrl(returnUrl);
+    });
   }
 
   private updateUserState(): void {

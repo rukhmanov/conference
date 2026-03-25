@@ -1,5 +1,8 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { catchError, map } from 'rxjs/operators';
+import { of } from 'rxjs';
 import { environment } from '../../environments/environment';
 import type { DirectBlockStatus } from '../shared/direct-block-status';
 
@@ -106,6 +109,20 @@ export class ChatApiService {
 
   getMe() {
     return this.http.get<MeResponse | null>(`${this.api}/users/me`);
+  }
+
+  /**
+   * Та же последовательность, что в authGuard: sync затем me.
+   * Используется гостевым гардом и экраном входа, чтобы не гонять в чат без профиля.
+   */
+  async loadMeAfterSync(): Promise<MeResponse | null> {
+    await firstValueFrom(this.syncMe().pipe(catchError(() => of(null)))).catch(() => null);
+    return await firstValueFrom(
+      this.getMe().pipe(
+        catchError(() => of(null)),
+        map((m) => m ?? null),
+      ),
+    ).catch(() => null);
   }
 
   patchMe(payload: { bio: string | null }) {

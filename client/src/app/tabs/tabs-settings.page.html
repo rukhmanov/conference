@@ -3,7 +3,7 @@
     <ion-title>Настройки</ion-title>
   </ion-toolbar>
 </ion-header>
-<ion-content [fullscreen]="true" class="ion-padding">
+<ion-content class="ion-padding" [forceOverscroll]="false">
   @if (currentUser$ | async; as user) {
   <ion-list lines="none">
     <ion-item>

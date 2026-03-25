@@ -24,8 +24,10 @@
   display: flex;
   align-items: center;
   min-height: 56px;
-  padding: 6px 8px 6px 0;
-  margin: 8px 8px 0;
+  /* safe-area: шапка не уезжает под Dynamic Island / чёлку на iPhone */
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px 0;
+  padding-inline-start: max(0px, env(safe-area-inset-start, 0px));
+  margin: 0 8px 0;
   border-bottom: 1px solid var(--tg-divider);
   background: var(--tg-list-bg);
   flex-shrink: 0;

@@ -1,3 +1,51 @@
+/* Внутри tabs-content родитель — flex-колонка; без этого ion-content тянет лишнюю высоту и «пустой» скролл */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+ion-header {
+  flex-shrink: 0;
+}
+
+/* Чуть светлее базового --ion-background-color: ближе к сайдбару, без «чисто чёрного» полотна */
+ion-content {
+  flex: 1;
+  min-height: 0;
+  --background: var(--tg-list-bg);
+}
+
+/* Не раздувать скролл до высоты вьюпорта, если контента мало */
+ion-content::part(scroll) {
+  min-height: auto;
+}
+
+ion-list {
+  background: transparent;
+}
+
+ion-item {
+  --background: transparent;
+  --border-color: var(--tg-divider);
+}
+
+/* ion-textarea по умолчанию на тёмной теме даёт почти чёрную подложку — как в чате, --tg-input-bg */
+ion-textarea {
+  --background: var(--tg-input-bg);
+  --color: var(--tg-text-primary);
+  --placeholder-color: var(--tg-text-secondary);
+  --border-radius: 12px;
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --padding-top: 10px;
+  --padding-bottom: 10px;
+  --border-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
 ion-avatar {
   width: 48px;
   height: 48px;

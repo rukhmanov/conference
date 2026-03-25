@@ -128,6 +128,12 @@
     </div>
     }
     } @else {
+    @if (enteringApp()) {
+    <div class="auth-entering" aria-live="polite" aria-busy="true">
+      <ion-spinner name="crescent" color="primary"></ion-spinner>
+      <p class="auth-entering-text">Входим в приложение…</p>
+    </div>
+    } @else {
     <div class="welcome-card">
       <p class="welcome-name">{{ getUserDisplayName() }}</p>
       <p class="welcome-email">{{ getUserEmail() }}</p>
@@ -135,6 +141,7 @@
         @if (isLoading) { Выход... } @else { Выйти }
       </ion-button>
     </div>
+    }
     }
   </div>
 </ion-content>
