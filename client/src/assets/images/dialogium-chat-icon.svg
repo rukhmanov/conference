@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Dialogium chat">
+  <defs>
+    <linearGradient id="dlgBubble" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#7FD88A"/>
+      <stop offset="55%" stop-color="#4CBF5E"/>
+      <stop offset="100%" stop-color="#2A9440"/>
+    </linearGradient>
+  </defs>
+  <!-- Скругления r=102; хвост в (88,202) -->
+  <path
+    fill="url(#dlgBubble)"
+    d="M 190 86
+       L 322 86
+       A 102 102 0 0 1 424 188
+       L 424 202
+       A 102 102 0 0 1 322 304
+       L 222 304
+       C 218 304 178 334 148 378
+       C 128 404 112 412 104 396
+       C 96 380 88 255 88 202
+       L 88 188
+       A 102 102 0 0 1 190 86
+       Z"/>
+  <circle cx="190" cy="195" r="27" fill="#FFFFFF"/>
+  <circle cx="256" cy="195" r="27" fill="#FFFFFF"/>
+  <circle cx="322" cy="195" r="27" fill="#FFFFFF"/>
+</svg>

@@ -96,6 +96,12 @@
   margin: 0;
 }
 
+.tg-brand-mark {
+  flex-shrink: 0;
+  display: block;
+  object-fit: contain;
+}
+
 .tg-list-title {
   flex: 1;
   margin: 0;
