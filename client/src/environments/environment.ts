@@ -1,21 +1,31 @@
-// Боевой бэкенд (прод-домен см. environment.prod.ts)
-const API_BASE = 'http://localhost:3000';
-// const API_BASE = 'https://parsefal.ru';
+import { Capacitor } from '@capacitor/core';
+
+/** Прод (веб и натив); нативное приложение всегда ходит сюда, даже при dev-сборке. */
+const PROD_ORIGIN = 'https://parsefal.ru';
+
+const DEV_API_BASE = 'http://localhost:3000';
+const DEV_CHAT_ORIGIN = 'http://localhost:8100';
+
+/** В браузере на десктопе — false; в Capacitor iOS/Android — true */
+const isNativeCap =
+  typeof window !== 'undefined' && Capacitor.isNativePlatform();
+
+const API_BASE = isNativeCap ? PROD_ORIGIN : DEV_API_BASE;
 const API_URL = `${API_BASE}/api`;
 
 export const environment = {
   production: false,
-  /** URL API (авторизация и LiveKit) */
+  /** API (авторизация, чат, LiveKit) */
   apiUrl: API_URL,
   authApiUrl: API_URL,
-  /** Базовый URL для WebSocket (Socket.IO). Тот же хост, что и API, без /api */
   socketUrl: API_BASE,
-  /** URL раздела чата (редирект профиля из конференции) */
-  chatAppUrl: 'http://localhost:8100/chat',
+  chatAppUrl: isNativeCap ? `${PROD_ORIGIN}/chat` : `${DEV_CHAT_ORIGIN}/chat`,
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',
     redirectUri: {
-      web: 'http://localhost:8100/auth/google-callback',
+      web: isNativeCap
+        ? `${PROD_ORIGIN}/auth/google-callback`
+        : `${DEV_CHAT_ORIGIN}/auth/google-callback`,
       mobile: 'dialogium://auth/google-callback',
       ios: `${API_BASE}/api/auth/google/mobile-callback`,
       android: `${API_BASE}/api/auth/google/mobile-callback`,
@@ -28,7 +38,9 @@ export const environment = {
   yandex: {
     clientId: '043101fe4b31450cad5e3215c18512f2',
     redirectUri: {
-      web: 'http://localhost:8100/auth/yandex-callback',
+      web: isNativeCap
+        ? `${PROD_ORIGIN}/auth/yandex-callback`
+        : `${DEV_CHAT_ORIGIN}/auth/yandex-callback`,
       mobile: 'dialogium://auth/yandex-callback',
     },
     authUrl: 'https://oauth.yandex.ru/authorize',

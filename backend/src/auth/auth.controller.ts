@@ -100,7 +100,8 @@ export class AuthController {
       this.config.get<string>('APP_REDIRECT_SCHEME') ??
       'dialogium://google-callback';
     const backendUrl =
-      this.config.get<string>('BACKEND_URL') ??
+      this.config.get<string>('BACKEND_URL')?.trim() ||
+      this.config.get<string>('PUBLIC_APP_URL')?.trim() ||
       `http://localhost:${this.config.get('PORT') ?? 3000}`;
     const redirectUri = `${backendUrl.replace(/\/$/, '')}/api/auth/google/mobile-callback`;
     try {
