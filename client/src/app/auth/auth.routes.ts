@@ -3,6 +3,16 @@ import { authGuard, guestGuard } from './auth.guard';
 
 export const authRoutes: Routes = [
   {
+    path: 'mobile-google-bridge',
+    loadComponent: () =>
+      import('./mobile-google-bridge.page').then((m) => m.MobileGoogleBridgePage),
+  },
+  {
+    path: 'mobile-yandex-bridge',
+    loadComponent: () =>
+      import('./mobile-yandex-bridge.page').then((m) => m.MobileYandexBridgePage),
+  },
+  {
     path: 'authentication',
     loadComponent: () => import('./authentication.page').then((m) => m.AuthenticationPage),
     canActivate: [guestGuard],

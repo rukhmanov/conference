@@ -96,9 +96,11 @@ export class AuthController {
     @Query('state') state: string,
     @Res() res: Response,
   ): Promise<void> {
-    const appScheme =
-      this.config.get<string>('APP_REDIRECT_SCHEME') ??
-      'dialogium://google-callback';
+    const appPublicUrl =
+      this.config.get<string>('PUBLIC_APP_URL')?.trim()?.replace(/\/$/, '') ||
+      this.config.get<string>('BACKEND_URL')?.trim()?.replace(/\/$/, '') ||
+      `http://localhost:${this.config.get('PORT') ?? 3000}`;
+    const bridgePath = '/auth/mobile-google-bridge';
     const backendUrl =
       this.config.get<string>('BACKEND_URL')?.trim() ||
       this.config.get<string>('PUBLIC_APP_URL')?.trim() ||
@@ -107,7 +109,7 @@ export class AuthController {
     try {
       if (!code) {
         return res.redirect(
-          `${appScheme}?error=${encodeURIComponent('Authorization code is missing')}`,
+          `${appPublicUrl}${bridgePath}?error=${encodeURIComponent('Authorization code is missing')}`,
         );
       }
       const tokens = await this.auth.exchangeCodeForToken(code, redirectUri);
@@ -120,12 +122,14 @@ export class AuthController {
         picture: user.picture,
       });
       res.redirect(
-        `${appScheme}?token=${encodeURIComponent(jwtToken)}&code=${encodeURIComponent(code)}&state=${encodeURIComponent(state || '')}`,
+        `${appPublicUrl}${bridgePath}?token=${encodeURIComponent(jwtToken)}&state=${encodeURIComponent(state || '')}`,
       );
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'authentication_failed';
-      res.redirect(`${appScheme}?error=${encodeURIComponent(message)}`);
+      res.redirect(
+        `${appPublicUrl}${bridgePath}?error=${encodeURIComponent(message)}`,
+      );
     }
   }
 

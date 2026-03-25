@@ -27,7 +27,7 @@ export const environment = {
     clientId: '043101fe4b31450cad5e3215c18512f2',
     redirectUri: {
       web: `${FRONTEND_ORIGIN}/auth/yandex-callback`,
-      mobile: 'dialogium://auth/yandex-callback',
+      mobile: `${FRONTEND_ORIGIN}/auth/mobile-yandex-bridge`,
     },
     authUrl: 'https://oauth.yandex.ru/authorize',
     tokenUrl: `${API_URL}/auth/yandex/token`,

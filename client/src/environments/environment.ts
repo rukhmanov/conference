@@ -41,7 +41,9 @@ export const environment = {
       web: isNativeCap
         ? `${PROD_ORIGIN}/auth/yandex-callback`
         : `${DEV_CHAT_ORIGIN}/auth/yandex-callback`,
-      mobile: 'dialogium://auth/yandex-callback',
+      mobile: isNativeCap
+        ? `${PROD_ORIGIN}/auth/mobile-yandex-bridge`
+        : 'dialogium://auth/yandex-callback',
     },
     authUrl: 'https://oauth.yandex.ru/authorize',
     tokenUrl: `${API_URL}/auth/yandex/token`,
