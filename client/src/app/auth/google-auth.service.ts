@@ -1,6 +1,6 @@
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { Capacitor } from '@capacitor/core';
 
@@ -91,7 +91,9 @@ export class GoogleAuthService {
 
   async handleTokenFromBackend(jwtToken: string): Promise<GoogleUser | null> {
     localStorage.setItem('auth_token', jwtToken);
-    const userInfo = await this.http.get<any>(`${this.authApiUrl}/auth/me`).toPromise();
+    const userInfo = await firstValueFrom(
+      this.http.get<any>(`${this.authApiUrl}/auth/me`),
+    );
     if (!userInfo || userInfo.authProvider !== 'google') return null;
     const user: GoogleUser = {
       id: userInfo.id,

@@ -5,6 +5,7 @@ import { YandexAuthService, YandexUser } from './yandex-auth.service';
 import { GoogleAuthService, GoogleUser } from './google-auth.service';
 import { LocalAuthService } from './local-auth.service';
 import { App } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
 import { PushRegistrationService } from '../services/push-registration.service';
@@ -31,18 +32,36 @@ export class AuthService {
     this.googleAuthService.user$.subscribe(() => this.updateUserState());
     if (Capacitor.isNativePlatform()) {
       App.addListener('appUrlOpen', (event) => {
-        if (event.url.includes('yandex-callback')) {
-          this.yandexAuthService.handleCallback(
-            new URL(event.url).searchParams.get('code') || '',
-            new URL(event.url).searchParams.get('state') || ''
-          ).catch(() => {});
-        } else if (event.url.includes('google-callback')) {
-          const match = event.url.match(/token=([^&]+)/);
-          if (match) {
-            this.googleAuthService.handleTokenFromBackend(match[1]).catch(() => {});
-          }
-        }
+        void this.handleNativeDeepLink(event.url);
       });
+    }
+  }
+
+  /**
+   * Закрыть in-app браузер после OAuth — иначе остаётся экран «Возврат в приложение…».
+   */
+  private async handleNativeDeepLink(rawUrl: string): Promise<void> {
+    try {
+      const u = new URL(rawUrl);
+      if (rawUrl.includes('yandex-callback')) {
+        await this.yandexAuthService.handleCallback(
+          u.searchParams.get('code') || '',
+          u.searchParams.get('state') || ''
+        );
+      } else if (rawUrl.includes('google-callback')) {
+        const token = u.searchParams.get('token');
+        if (token) {
+          await this.googleAuthService.handleTokenFromBackend(token);
+        }
+      }
+    } catch {
+      /* обработчики OAuth сами чистят состояние при ошибке */
+    } finally {
+      try {
+        await Browser.close();
+      } catch {
+        /* уже закрыт */
+      }
     }
   }
 
