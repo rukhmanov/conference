@@ -1,0 +1,113 @@
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Capacitor } from '@capacitor/core';
+import { PushNotifications } from '@capacitor/push-notifications';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../environments/environment';
+
+const STORAGE_KEY = 'dialogium_push_device_token';
+
+/**
+ * Регистрация device token на бэкенде (APNs / будущий FCM) только на нативных платформах.
+ */
+@Injectable({ providedIn: 'root' })
+export class PushRegistrationService {
+  private listenersReady = false;
+  private registerInFlight: Promise<void> | null = null;
+
+  constructor(private readonly http: HttpClient) {}
+
+  /**
+   * Снять токен с бэкенда, пока ещё есть JWT (вызывать до очистки auth).
+   */
+  async unregisterFromBackend(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) return;
+    const deviceToken = localStorage.getItem(STORAGE_KEY);
+    const jwt = localStorage.getItem('auth_token');
+    if (!deviceToken || !jwt) {
+      localStorage.removeItem(STORAGE_KEY);
+      return;
+    }
+    try {
+      await firstValueFrom(
+        this.http.delete(`${environment.apiUrl}/push/devices`, {
+          body: { token: deviceToken },
+        }),
+      );
+    } catch {
+      // игнорируем — выходим из приложения в любом случае
+    }
+    localStorage.removeItem(STORAGE_KEY);
+    try {
+      await PushNotifications.unregister();
+    } catch {
+      // нет регистрации — ок
+    }
+  }
+
+  /**
+   * Запрос прав, регистрация в OS и POST /api/push/devices (Bearer из interceptor).
+   */
+  tryRegister(): Promise<void> {
+    if (!Capacitor.isNativePlatform()) {
+      return Promise.resolve();
+    }
+    if (!localStorage.getItem('auth_token')) {
+      return Promise.resolve();
+    }
+    if (this.registerInFlight) return this.registerInFlight;
+
+    this.registerInFlight = this.doRegister().finally(() => {
+      this.registerInFlight = null;
+    });
+    return this.registerInFlight;
+  }
+
+  private ensureListeners(): void {
+    if (this.listenersReady) return;
+    this.listenersReady = true;
+
+    void PushNotifications.addListener('registration', (ev) => {
+      void this.sendTokenToBackend(ev.value);
+    });
+
+    void PushNotifications.addListener('registrationError', (err) => {
+      console.warn('[push] registrationError', err.error);
+    });
+  }
+
+  private async doRegister(): Promise<void> {
+    this.ensureListeners();
+
+    let status = await PushNotifications.checkPermissions();
+    if (status.receive === 'prompt') {
+      status = await PushNotifications.requestPermissions();
+    }
+    if (status.receive !== 'granted') {
+      return;
+    }
+
+    await PushNotifications.register();
+  }
+
+  private async sendTokenToBackend(token: string): Promise<void> {
+    const t = token?.trim();
+    if (!t || !localStorage.getItem('auth_token')) return;
+
+    localStorage.setItem(STORAGE_KEY, t);
+
+    const platform =
+      Capacitor.getPlatform() === 'android' ? 'android' : 'ios';
+
+    try {
+      await firstValueFrom(
+        this.http.post(`${environment.apiUrl}/push/devices`, {
+          token: t,
+          platform,
+        }),
+      );
+    } catch (e) {
+      console.warn('[push] failed to register token on server', e);
+    }
+  }
+}
