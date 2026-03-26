@@ -314,6 +314,26 @@ button.tg-header-open-profile {
   padding: 4px 4px; /* место под обводку выбранных сообщений (outline + offset) */
 }
 
+/** Международная «лента» Telegram: подпись дня по центру. */
+.tg-date-separator {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  align-self: center;
+  width: 100%;
+  padding: 8px 12px 4px;
+  box-sizing: border-box;
+}
+
+.tg-date-separator-text {
+  font-size: 12px;
+  line-height: 1.25;
+  font-weight: 500;
+  color: var(--ion-color-medium-shade, var(--ion-color-medium, #8e8e93));
+  text-align: center;
+  user-select: none;
+}
+
 .tg-msg-row {
   display: flex;
   flex-direction: column;

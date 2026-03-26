@@ -569,22 +569,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => {
       if (msg.conversationId !== this.conversationId()) return;
       this.messages.update((list) => [...list, msg]);
-      // Измерение "рядом с низом" лучше делать после добавления сообщения,
-      // т.к. прелоад/рендер могут сместить скролл.
-      const wasNearBottom = this.isNearBottom();
-      if (wasNearBottom) {
-        setTimeout(() => this.scrollToBottom(), 0);
-        // Без троттлинга: иначе после недавнего ionScroll у низа новое входящее
-        // не сдвигает read-cursor, пока пользователь не дёрнет скролл.
-        this.markReadLatestUnthrottled(msg.conversationId);
-      } else {
-        // Небольшая защита от кейса, когда при получении сообщения
-        // вычисление "near bottom" вернуло false до фактического сдвига DOM.
-        setTimeout(() => {
-          if (!this.conversationId() || msg.conversationId !== this.conversationId()) return;
-          if (this.isNearBottom()) this.markReadLatestUnthrottled(msg.conversationId);
-        }, 0);
-      }
+      // Автоскролл при входящих не делаем — только при своей отправке (send / голос).
+      // Нельзя вызывать isNearBottom() сразу после update: scrollHeight ещё без нового пузыря,
+      // кажется что «у низа», и уходит markRead до фактического показа — у отправителя ложные галочки.
+      const convId = msg.conversationId;
+      const syncReadAfterIncomingLayout = (): void => {
+        if (!this.conversationId() || this.conversationId() !== convId) return;
+        // Только по видимой области — не lastSeq: при «near bottom» по px (до 120)
+        // новый пузырь может быть ещё ниже вьюпорта, а markReadLatest давал ложные галочки.
+        const seq = this.computeMaxReadSeqFromViewport();
+        if (Number.isFinite(seq) && seq > 0) {
+          this.markReadSeq(convId, seq);
+        }
+      };
+      requestAnimationFrame(() => requestAnimationFrame(syncReadAfterIncomingLayout));
     });
 
     this.chatSocket.typing$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, userId, isTyping }) => {
@@ -784,6 +782,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!this.suppressReadSyncFromScroll) {
       if (atBottom) {
         const id = this.conversationId();
+        // «У низа» для кнопки — слабее, чем реально «дочитал последний»; читаем только по линии вьюпорта.
         if (id) this.maybeAutoMarkAsRead(id);
       } else if (this.conversationType() !== 'self') {
         this.scheduleReadCursorSyncFromViewport();
@@ -1107,13 +1106,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         clearTimeout(this.programmaticScrollSuppressTimer);
         this.programmaticScrollSuppressTimer = null;
       }
-      // Сохраняем прогресс чтения: внизу — до последнего seq, иначе — по видимой области.
+      // Только то, что реально попало в зону чтения по вьюпорту (без «слабого» isNearBottom).
       if (this.messages().length) {
         const lastSeq = Number(this.messages()[this.messages().length - 1]?.seq ?? 0);
         const fromViewport = this.computeMaxReadSeqFromViewport();
-        const readSeq = this.isNearBottom()
-          ? lastSeq
-          : Math.min(fromViewport, lastSeq);
+        const readSeq = Math.min(fromViewport, lastSeq);
         if (Number.isFinite(readSeq) && readSeq > 0) {
           this.chatSocket.markAsRead(id, readSeq).subscribe({ error: () => {} });
         }
@@ -1530,9 +1527,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const readSeqMap = this.participantsWithReadAt();
 
     if (type === 'direct') {
-      const recipient = [...readSeqMap.keys()].find((uid) => uid !== cur);
-      if (!recipient) return false;
-      const lastReadSeq = readSeqMap.get(recipient);
+      const partner = this.chatPartnerId();
+      if (!partner) return false;
+      const lastReadSeq = readSeqMap.get(partner);
       return lastReadSeq != null && lastReadSeq >= m.seq;
     }
 
@@ -1546,15 +1543,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const now = Date.now();
     if (now - this.lastAutoMarkAsReadAtMs < this.autoMarkAsReadThrottleMs) return;
     this.lastAutoMarkAsReadAtMs = now;
-    this.markReadLatestUnthrottled(conversationId);
-  }
-
-  /** Последний seq в списке → сервер (без антиспама скролла). Для входящих в реальном времени. */
-  private markReadLatestUnthrottled(conversationId: string): void {
-    const msgs = this.messages();
-    const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
-    const readSeq = Number(lastMsg?.seq ?? 0);
-    if (Number.isFinite(readSeq)) this.markReadSeq(conversationId, readSeq);
+    const seq = this.computeMaxReadSeqFromViewport();
+    if (Number.isFinite(seq) && seq > 0) {
+      this.markReadSeq(conversationId, seq);
+    }
   }
 
   /** Имя отправителя для группового чата (displayName и @username). */
@@ -1644,7 +1636,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const yesterday = new Date(now);
     yesterday.setDate(yesterday.getDate() - 1);
     if (d.toDateString() === yesterday.toDateString()) return 'Вчера';
+    if (d.getFullYear() === now.getFullYear()) {
+      return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+    }
     return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  /** Строка с датой над первым сообщением дня (как в Telegram). */
+  showDateSeparatorBefore(index: number): boolean {
+    const list = this.messages();
+    if (!list.length || index < 0 || index >= list.length) return false;
+    if (index === 0) return true;
+    const cur = new Date(list[index]!.createdAt);
+    const prev = new Date(list[index - 1]!.createdAt);
+    return cur.toDateString() !== prev.toDateString();
   }
 
   /** Таймер долгого нажатия на сообщение. */
@@ -1724,7 +1729,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     };
 
     if (type === 'direct') {
-      const recipient = [...readAtMap.keys()].find((uid) => uid !== cur);
+      const recipient = this.chatPartnerId();
       if (!recipient) return [];
       const lastReadSeq = readAtMap.get(recipient);
       if (lastReadSeq == null) return [];
@@ -2058,6 +2063,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           if (list.some((msg) => msg.id === m.id)) return list;
           return [...list, m];
         });
+        setTimeout(() => this.scrollToBottom(), 0);
       },
       error: async (e) => {
         const msg = (e as Error)?.message || (e as { error?: { message?: string } })?.error?.message || 'Не удалось отправить сообщение';
