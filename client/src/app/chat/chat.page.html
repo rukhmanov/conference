@@ -97,6 +97,11 @@
       </div>
     }
     <ion-buttons slot="end">
+      @if (searchOpen()) {
+        <ion-button fill="clear" (click)="toggleSearch()" aria-label="Закрыть поиск">
+          <ion-icon name="close-outline"></ion-icon>
+        </ion-button>
+      } @else {
       <ion-button fill="clear" (click)="startVideo()" aria-label="Видеоконференция">
         <ion-icon name="videocam-outline"></ion-icon>
       </ion-button>
@@ -169,6 +174,7 @@
             </div>
           </ng-template>
         </ion-popover>
+      }
       }
     </ion-buttons>
   </header>

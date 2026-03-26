@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { Badge } from '@capawesome/capacitor-badge';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 
@@ -73,6 +74,20 @@ export class PushRegistrationService {
 
     void PushNotifications.addListener('registrationError', (err) => {
       console.warn('[push] registrationError', err.error);
+    });
+
+    void PushNotifications.addListener('pushNotificationReceived', (n) => {
+      const b = n.badge;
+      if (typeof b !== 'number' || !Number.isFinite(b)) return;
+      void (async () => {
+        try {
+          const supported = await Badge.isSupported();
+          if (!supported.isSupported) return;
+          await Badge.set({ count: Math.max(0, Math.floor(b)) });
+        } catch {
+          // noop
+        }
+      })();
     });
   }
 

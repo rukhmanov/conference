@@ -7,7 +7,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Not, IsNull, Repository } from 'typeorm';
+import { In, Not, IsNull, Repository, type EntityManager } from 'typeorm';
 import { Conversation } from './entities/conversation.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 import { Group } from './entities/group.entity';
@@ -187,6 +187,48 @@ export class ConversationService implements OnModuleInit {
       .getRawOne<{ cnt: string }>();
 
     return Number.parseInt(String(row?.cnt ?? '0'), 10);
+  }
+
+  /**
+   * Суммарное число непрочитанных «от других» по всем диалогам из основного списка
+   * (не self, не заархивированные) — та же логика, что бейджи в `conversation:list`.
+   */
+  async countTotalUnreadFromOthersForUsers(
+    userIds: string[],
+    manager?: EntityManager,
+  ): Promise<Map<string, number>> {
+    const unique = [...new Set(userIds.filter((id) => typeof id === 'string' && id))];
+    const result = new Map<string, number>();
+    for (const id of unique) result.set(id, 0);
+    if (!unique.length) return result;
+
+    const qb = manager
+      ? manager.createQueryBuilder(Message, 'm')
+      : this.msgRepo.createQueryBuilder('m');
+
+    const rows = await qb
+      .innerJoin(
+        ConversationParticipant,
+        'cp',
+        'cp.conversationId = m.conversationId',
+      )
+      .innerJoin(Conversation, 'c', 'c.id = m.conversationId')
+      .where('cp.userId IN (:...uids)', { uids: unique })
+      .andWhere('c.type <> :selfType', { selfType: 'self' })
+      .andWhere('cp.archivedAt IS NULL')
+      .andWhere('m.senderId <> cp.userId')
+      .andWhere('(cp.lastReadSeq IS NULL OR m.seq > cp.lastReadSeq)')
+      .select('cp.userId', 'userId')
+      .addSelect('COUNT(m.id)', 'cnt')
+      .groupBy('cp.userId')
+      .getRawMany<{ userId: string; cnt: string }>();
+
+    for (const r of rows) {
+      const uid = r.userId;
+      if (!uid) continue;
+      result.set(uid, Number.parseInt(String(r.cnt ?? '0'), 10));
+    }
+    return result;
   }
 
   /**

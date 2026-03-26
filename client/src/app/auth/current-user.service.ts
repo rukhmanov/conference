@@ -5,6 +5,7 @@ import { AuthService, AuthUser } from './auth.service';
 import { LocalAuthService, User as LocalUser } from './local-auth.service';
 import { Router } from '@angular/router';
 import { ChatApiService } from '../services/chat-api.service';
+import { AppIconBadgeService } from '../services/app-icon-badge.service';
 
 export interface CurrentUserInfo {
   displayName: string;
@@ -17,6 +18,7 @@ export class CurrentUserService {
   private localAuth = inject(LocalAuthService);
   private router = inject(Router);
   private api = inject(ChatApiService);
+  private iconBadge = inject(AppIconBadgeService);
 
   /**
    * Источник "истины" для имени/аватара из БД.
@@ -142,6 +144,7 @@ export class CurrentUserService {
   }
 
   async signOut(): Promise<void> {
+    await this.iconBadge.clear();
     await this.authService.clearAllAuthData();
     const local = this.localAuth.getCurrentUser();
     if (local) await this.localAuth.logout();

@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, inject, signal, computed, OnDestroy } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  signal,
+  computed,
+  effect,
+  OnDestroy,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterOutlet, ActivatedRoute, NavigationEnd } from '@angular/router';
 import { defer, filter, Subject, timer, type Observable } from 'rxjs';
@@ -55,6 +63,7 @@ import { ConversationListRefreshService } from '../services/conversation-list-re
 import { ChatApiService, type ConversationListItem, type ApiUser } from '../services/chat-api.service';
 import { ChatConversationMuteService } from '../services/chat-conversation-mute.service';
 import { ChatIncomingMessageSoundService } from '../services/chat-incoming-message-sound.service';
+import { AppIconBadgeService } from '../services/app-icon-badge.service';
 import { ChatContextMenuComponent, type ChatContextAction } from '../shared/chat-context-menu/chat-context-menu.component';
 import {
   conversationListPreviewIcon,
@@ -104,6 +113,7 @@ export class ChatShellComponent implements OnDestroy {
   private api = inject(ChatApiService);
   private conversationMute = inject(ChatConversationMuteService);
   private incomingSound = inject(ChatIncomingMessageSoundService);
+  private iconBadge = inject(AppIconBadgeService);
   private convListRefresh = inject(ConversationListRefreshService);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -191,6 +201,11 @@ export class ChatShellComponent implements OnDestroy {
     }
 
     this.refresh();
+
+    effect(() => {
+      const list = this.conversations();
+      void this.iconBadge.syncFromConversationList(list);
+    });
 
     // Чтобы корректно считать "не прочитано мной" для входящих сообщений.
     this.api.getMe().subscribe({

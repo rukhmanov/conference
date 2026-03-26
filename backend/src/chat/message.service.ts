@@ -16,6 +16,7 @@ import { StorageService } from '../media/storage.service';
 import { peerRestrictsViewerInDirect } from './block-status.util';
 import { FriendshipService } from './friendship.service';
 import { UserService } from './user.service';
+import { ConversationService } from './conversation.service';
 import { PushService } from '../push/push.service';
 
 export type MessageAttachment = {
@@ -38,6 +39,7 @@ export class MessageService implements OnModuleInit {
     private readonly storage: StorageService,
     private readonly friendships: FriendshipService,
     private readonly users: UserService,
+    private readonly conversations: ConversationService,
     private readonly push: PushService,
   ) {}
 
@@ -645,35 +647,58 @@ export class MessageService implements OnModuleInit {
         }))
       : [];
 
-    const insertResult = await this.msgRepo
-      .createQueryBuilder()
-      .insert()
-      .into(Message)
-      .values({
-        id: randomUUID(),
-        conversationId,
-        senderId: userId,
-        content: text || '',
-        seq: nextSeq,
-        attachments: attachmentRows,
-        replyToId: replyToId ?? null,
-      })
-      .returning([
-        'id',
-        'conversationId',
-        'senderId',
-        'content',
-        'seq',
-        'attachments',
-        'replyToId',
-        'createdAt',
-      ])
-      .execute();
+    const participantRows = await this.partRepo.find({
+      where: { conversationId },
+      select: ['userId'],
+    });
+    const pushRecipientIds = participantRows
+      .map((p) => p.userId)
+      .filter((id) => id !== userId);
 
-    const msg = insertResult.generatedMaps[0] as Message | undefined;
-    if (!msg?.id) {
-      throw new InternalServerErrorException('message insert failed');
-    }
+    const { msg, badgeByUserId } = await this.msgRepo.manager.transaction(
+      async (em) => {
+        const insertResult = await em
+          .createQueryBuilder()
+          .insert()
+          .into(Message)
+          .values({
+            id: randomUUID(),
+            conversationId,
+            senderId: userId,
+            content: text || '',
+            seq: nextSeq,
+            attachments: attachmentRows,
+            replyToId: replyToId ?? null,
+          })
+          .returning([
+            'id',
+            'conversationId',
+            'senderId',
+            'content',
+            'seq',
+            'attachments',
+            'replyToId',
+            'createdAt',
+          ])
+          .execute();
+
+        const row = insertResult.generatedMaps[0] as Message | undefined;
+        if (!row?.id) {
+          throw new InternalServerErrorException('message insert failed');
+        }
+
+        let badges: Map<string, number> = new Map();
+        if (pushRecipientIds.length) {
+          badges = await this.conversations.countTotalUnreadFromOthersForUsers(
+            pushRecipientIds,
+            em,
+          );
+        }
+
+        return { msg: row, badgeByUserId: badges };
+      },
+    );
+
     if (typeof msg.seq === 'string') msg.seq = Number(msg.seq);
 
     const resolvedAttachments = await this.resolveAttachmentsForViewer(
@@ -684,17 +709,20 @@ export class MessageService implements OnModuleInit {
       convo,
     );
 
-    void this.sendPushForNewMessage({
-      conversationId,
-      senderId: userId,
-      text: text || '',
-      hasAttachments,
-      messageId: msg.id,
-    }).catch((err) =>
-      this.log.warn(
-        `push notify: ${err instanceof Error ? err.message : String(err)}`,
-      ),
-    );
+    if (pushRecipientIds.length) {
+      void this.sendPushForNewMessage({
+        conversationId,
+        senderId: userId,
+        text: text || '',
+        hasAttachments,
+        messageId: msg.id,
+        badgeByUserId,
+      }).catch((err) =>
+        this.log.warn(
+          `push notify: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      );
+    }
 
     return {
       id: msg.id,
@@ -715,9 +743,16 @@ export class MessageService implements OnModuleInit {
     text: string;
     hasAttachments: boolean;
     messageId: string;
+    badgeByUserId: Map<string, number>;
   }): Promise<void> {
-    const { conversationId, senderId, text, hasAttachments, messageId } =
-      params;
+    const {
+      conversationId,
+      senderId,
+      text,
+      hasAttachments,
+      messageId,
+      badgeByUserId,
+    } = params;
     const parts = await this.partRepo.find({
       where: { conversationId },
       select: ['userId'],
@@ -747,6 +782,7 @@ export class MessageService implements OnModuleInit {
       body,
       conversationId,
       messageId,
+      badgeByUserId,
     });
   }
 

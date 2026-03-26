@@ -59,6 +59,7 @@ export class PushService {
     body: string;
     conversationId: string;
     messageId: string;
+    badgeByUserId: Map<string, number>;
   }): Promise<void> {
     const {
       recipientUserIds,
@@ -66,6 +67,7 @@ export class PushService {
       body,
       conversationId,
       messageId,
+      badgeByUserId,
     } = params;
 
     if (!recipientUserIds.length) return;
@@ -80,19 +82,21 @@ export class PushService {
     });
     if (!devices.length) return;
 
-    const uniqueTokens = [...new Set(devices.map((d) => d.deviceToken))];
     const custom = {
       conversationId,
       messageId,
     };
 
+    const deliveries = devices.map((d) => ({
+      deviceToken: d.deviceToken,
+      alert: { title, body },
+      badge: badgeByUserId.get(d.userId) ?? 0,
+      rootCustomFields: custom,
+    }));
+
     let statusByToken: Map<string, number>;
     try {
-      statusByToken = await this.apns.sendToDevices(
-        uniqueTokens,
-        { title, body },
-        custom,
-      );
+      statusByToken = await this.apns.sendToDevices(deliveries);
     } catch (e) {
       this.logger.warn(
         `APNs send failed: ${e instanceof Error ? e.message : String(e)}`,

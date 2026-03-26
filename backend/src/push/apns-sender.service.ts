@@ -68,35 +68,30 @@ export class ApnsSenderService {
   }
 
   /**
-   * Отправить одно и то же уведомление нескольким токенам.
-   * Возвращает map token → HTTP status (200, 410, …).
+   * Отправить push на устройства (у каждого свой JSON: badge в APNs).
+   * Возвращает map исходный token → HTTP status (200, 410, …).
    */
   async sendToDevices(
-    deviceTokens: string[],
-    alert: { title: string; body: string },
-    rootCustomFields: Record<string, string>,
+    deliveries: Array<{
+      deviceToken: string;
+      alert: { title: string; body: string };
+      badge: number;
+      rootCustomFields: Record<string, string>;
+    }>,
   ): Promise<Map<string, number>> {
     const result = new Map<string, number>();
-    if (!deviceTokens.length || !this.isConfigured()) return result;
+    if (!deliveries.length || !this.isConfigured()) return result;
 
     const host = this.apnsHost();
     const bundleId = this.config.get<string>('APNS_BUNDLE_ID')!.trim();
-    const bodyObj = {
-      aps: {
-        alert: { title: alert.title, body: alert.body },
-        sound: 'default',
-      },
-      ...rootCustomFields,
-    };
-    const jsonBody = JSON.stringify(bodyObj);
 
     const client = http2.connect(`https://${host}`);
     const providerJwt = this.getProviderJwt();
 
     try {
       await Promise.all(
-        deviceTokens.map(
-          (rawToken) =>
+        deliveries.map(
+          ({ deviceToken: rawToken, alert, badge, rootCustomFields }) =>
             new Promise<void>((resolve) => {
               const pathToken = this.normalizeDeviceToken(rawToken);
               if (!pathToken) {
@@ -104,6 +99,17 @@ export class ApnsSenderService {
                 resolve();
                 return;
               }
+              const n = Math.max(0, Math.min(2_147_483_647, Math.floor(badge)));
+              const bodyObj = {
+                aps: {
+                  alert: { title: alert.title, body: alert.body },
+                  sound: 'default',
+                  badge: n,
+                },
+                ...rootCustomFields,
+              };
+              const jsonBody = JSON.stringify(bodyObj);
+
               const req = client.request({
                 ':method': 'POST',
                 ':path': `/3/device/${pathToken}`,

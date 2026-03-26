@@ -4,7 +4,19 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'app.dialogium.chat',
   appName: 'Dialogium',
-  webDir: 'www'
+  webDir: 'www',
+  plugins: {
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
+    Badge: {
+      // Не восстанавливать число из UserDefaults при старте — иначе можно перетереть бейдж,
+      // выставленный APNs, пока приложение было закрыто. Актуальное значение всё равно
+      // приходит с сервера при открытии чатов.
+      persist: false,
+      autoClear: false,
+    },
+  },
 };
 
 export default config;
