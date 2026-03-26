@@ -9,6 +9,21 @@ import { PushDevice } from './entities/push-device.entity';
 import { ApnsSenderService } from './apns-sender.service';
 import type { RegisterPushDeviceDto } from './dto/register-push-device.dto';
 
+/** Только https — iOS extension качает вложение по этому URL. */
+function apnsSenderAvatarUrl(
+  raw: string | null | undefined,
+): string | undefined {
+  if (raw == null) return undefined;
+  const u = raw.trim();
+  if (!u.startsWith('https://') || u.length > 2048) return undefined;
+  try {
+    new URL(u);
+    return u;
+  } catch {
+    return undefined;
+  }
+}
+
 @Injectable()
 export class PushService {
   private readonly logger = new Logger(PushService.name);
@@ -61,6 +76,7 @@ export class PushService {
     conversationId: string;
     messageId: string;
     badgeByUserId: Map<string, number>;
+    senderAvatarUrl?: string | null;
   }): Promise<void> {
     const {
       recipientUserIds,
@@ -69,6 +85,7 @@ export class PushService {
       conversationId,
       messageId,
       badgeByUserId,
+      senderAvatarUrl,
     } = params;
 
     if (!recipientUserIds.length) return;
@@ -92,10 +109,14 @@ export class PushService {
       return;
     }
 
-    const custom = {
+    const imageUrl = apnsSenderAvatarUrl(senderAvatarUrl);
+    const custom: Record<string, string> = {
       conversationId,
       messageId,
     };
+    if (imageUrl) {
+      custom.senderAvatarUrl = imageUrl;
+    }
 
     const deliveries = devices.map((d) => ({
       deviceToken: d.deviceToken,

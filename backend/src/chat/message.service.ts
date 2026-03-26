@@ -783,6 +783,7 @@ export class MessageService implements OnModuleInit {
       conversationId,
       messageId,
       badgeByUserId,
+      senderAvatarUrl: sender?.avatarUrl ?? null,
     });
   }
 

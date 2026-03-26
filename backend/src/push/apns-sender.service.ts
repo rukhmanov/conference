@@ -100,11 +100,16 @@ export class ApnsSenderService {
                 return;
               }
               const n = Math.max(0, Math.min(2_147_483_647, Math.floor(badge)));
+              const avatarUrl = rootCustomFields.senderAvatarUrl;
+              const hasRichAvatar =
+                typeof avatarUrl === 'string' &&
+                avatarUrl.startsWith('https://');
               const bodyObj = {
                 aps: {
                   alert: { title: alert.title, body: alert.body },
                   sound: 'default',
                   badge: n,
+                  ...(hasRichAvatar ? { 'mutable-content': 1 } : {}),
                 },
                 ...rootCustomFields,
               };
