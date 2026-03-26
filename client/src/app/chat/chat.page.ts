@@ -574,13 +574,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       const wasNearBottom = this.isNearBottom();
       if (wasNearBottom) {
         setTimeout(() => this.scrollToBottom(), 0);
-        this.maybeAutoMarkAsRead(msg.conversationId);
+        // Без троттлинга: иначе после недавнего ionScroll у низа новое входящее
+        // не сдвигает read-cursor, пока пользователь не дёрнет скролл.
+        this.markReadLatestUnthrottled(msg.conversationId);
       } else {
         // Небольшая защита от кейса, когда при получении сообщения
         // вычисление "near bottom" вернуло false до фактического сдвига DOM.
         setTimeout(() => {
           if (!this.conversationId() || msg.conversationId !== this.conversationId()) return;
-          if (this.isNearBottom()) this.maybeAutoMarkAsRead(msg.conversationId);
+          if (this.isNearBottom()) this.markReadLatestUnthrottled(msg.conversationId);
         }, 0);
       }
     });
@@ -1279,6 +1281,38 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }, 200);
   }
 
+  /**
+   * После входа в чат с непрочитанными: лейаут и снятие suppress идут асинхронно.
+   * Один проход по видимой области — если пузыри уже за линией чтения, обновляем курсор без лишнего скролла.
+   */
+  private scheduleVisibleReadSyncAfterUnreadLanding(): void {
+    const expectedConvId = this.conversationId();
+    if (!expectedConvId || this.conversationType() === 'self') return;
+    setTimeout(() => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => this.tryApplyVisibleReadAfterUnreadLanding(expectedConvId));
+      });
+    }, 720);
+  }
+
+  private tryApplyVisibleReadAfterUnreadLanding(expectedConvId: string): void {
+    if (!expectedConvId || this.conversationId() !== expectedConvId) return;
+    if (this.conversationType() === 'self') return;
+    if (this.unreadEntryLandingScrollTop === null) return;
+
+    const cur = this.currentUserId();
+    if (!cur) return;
+
+    const seq = this.computeMaxReadSeqFromViewport();
+    if (!Number.isFinite(seq) || seq <= 0) return;
+
+    const prev = this.participantsWithReadAt().get(cur);
+    if (prev != null && seq <= prev) return;
+
+    this.unreadEntryLandingScrollTop = null;
+    this.markReadSeq(expectedConvId, seq);
+  }
+
   private beginProgrammaticScrollSuppress(): void {
     if (this.programmaticScrollSuppressTimer) {
       clearTimeout(this.programmaticScrollSuppressTimer);
@@ -1304,10 +1338,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!id || this.conversationType() === 'self') return;
     const scrollEl =
       this.contentScrollEl ?? ((this.content as unknown as { _scrollEl?: HTMLElement })?._scrollEl ?? null);
+    // Не двигаем курсор с «якоря» первого кадра после входа с непрочитанными,
+    // пока пользователь заметно не сдвинул скролл — иначе лёгкий скролл (10–15px)
+    // не обновляет прочитанное, хотя новые сообщения уже в зоне видимости.
+    const landing = this.unreadEntryLandingScrollTop;
     if (
       scrollEl &&
-      this.unreadEntryLandingScrollTop != null &&
-      Math.abs(scrollEl.scrollTop - this.unreadEntryLandingScrollTop) < 16
+      landing != null &&
+      Math.abs(scrollEl.scrollTop - landing) < 8
     ) {
       return;
     }
@@ -1367,6 +1405,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
               this.unreadEntryLandingScrollTop = scrollEl.scrollTop;
               this.isAtBottom.set(false);
               this.showScrollToBottomButton.set(true);
+              this.scheduleVisibleReadSyncAfterUnreadLanding();
               return;
             }
 
@@ -1374,7 +1413,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
             this.unreadEntryLandingScrollTop = scrollEl.scrollTop;
             this.isAtBottom.set(false);
             this.showScrollToBottomButton.set(true);
-            // Не вызываем scheduleReadCursorSyncFromViewport: курсор чтения двигаем только при скролле пользователя.
+            // После стабилизации лейаута: если видимая область уже пересекла линию чтения — обновить курсор.
+            this.scheduleVisibleReadSyncAfterUnreadLanding();
           } finally {
             this.endProgrammaticScrollSuppressSoon();
           }
@@ -1389,7 +1429,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!container) return;
     const el = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
     if (!el) return;
-    const padding = 20;
+    // Та же линия, что в computeMaxReadSeqFromViewport — иначе пузырь уже «по правилам прочитан»,
+    // а курсор не двигается, пока пользователь чуть не проскроллит.
+    const padding = this.readViewportMarginPx;
     const scrollRect = scrollEl.getBoundingClientRect();
     const readLine = scrollRect.bottom - padding;
     const elRect = el.getBoundingClientRect();
@@ -1504,6 +1546,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const now = Date.now();
     if (now - this.lastAutoMarkAsReadAtMs < this.autoMarkAsReadThrottleMs) return;
     this.lastAutoMarkAsReadAtMs = now;
+    this.markReadLatestUnthrottled(conversationId);
+  }
+
+  /** Последний seq в списке → сервер (без антиспама скролла). Для входящих в реальном времени. */
+  private markReadLatestUnthrottled(conversationId: string): void {
     const msgs = this.messages();
     const lastMsg = msgs.length ? msgs[msgs.length - 1] : null;
     const readSeq = Number(lastMsg?.seq ?? 0);
