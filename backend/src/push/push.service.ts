@@ -22,11 +22,19 @@ export class PushService {
 
   async register(userId: string, dto: RegisterPushDeviceDto): Promise<void> {
     const tokenRaw = dto?.token;
+    const tokenLen = typeof tokenRaw === 'string' ? tokenRaw.trim().length : 0;
+    const platformIn = dto?.platform === 'android' ? 'android' : 'ios';
+    this.logger.log(
+      `[push-device] POST body ok? tokenLen=${tokenLen} platform=${platformIn} userId=…${userId.slice(-8)}`,
+    );
+
     if (typeof tokenRaw !== 'string' || tokenRaw.trim().length < 10) {
+      this.logger.warn(`[push-device] reject: token missing or too short`);
       throw new BadRequestException('token required');
     }
     const deviceToken = this.apns.normalizeDeviceToken(tokenRaw);
     if (!deviceToken) {
+      this.logger.warn(`[push-device] reject: normalizeDeviceToken empty`);
       throw new BadRequestException('invalid token');
     }
     const platform =
@@ -38,10 +46,16 @@ export class PushService {
     if (existing) {
       existing.platform = platform;
       await this.deviceRepo.save(existing);
+      this.logger.log(
+        `[push-device] DB updated existing row userId=…${userId.slice(-8)} tokenSuffix=…${deviceToken.slice(-8)}`,
+      );
       return;
     }
     await this.deviceRepo.save(
       this.deviceRepo.create({ userId, deviceToken, platform }),
+    );
+    this.logger.log(
+      `[push-device] DB inserted userId=…${userId.slice(-8)} platform=${platform} tokenSuffix=…${deviceToken.slice(-8)}`,
     );
   }
 
@@ -90,7 +104,7 @@ export class PushService {
     });
     if (!devices.length) {
       this.logger.debug(
-        `Push skipped: no iOS device rows in DB for this chat (recipient user ids: ${recipientUserIds.length})`,
+        `Push skipped: no iOS push_device rows for ${recipientUserIds.length} recipient(s) (user ids: ${recipientUserIds.join(', ')})`,
       );
       return;
     }
