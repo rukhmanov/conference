@@ -143,13 +143,21 @@ export class ApnsSenderService implements OnModuleInit {
               });
 
               let status = 0;
+              let apnsReasonBody = '';
               req.on('response', (headers) => {
                 status = Number(headers[':status'] ?? 0);
               });
               req.setEncoding('utf8');
-              req.on('data', () => {});
+              req.on('data', (chunk: string) => {
+                apnsReasonBody += chunk;
+              });
               req.on('end', () => {
                 result.set(rawToken, status);
+                if (status !== 200 && apnsReasonBody.trim()) {
+                  this.logger.warn(
+                    `APNs HTTP ${status} appleReply=${apnsReasonBody.trim().slice(0, 500)}`,
+                  );
+                }
                 resolve();
               });
               req.on('error', (err) => {

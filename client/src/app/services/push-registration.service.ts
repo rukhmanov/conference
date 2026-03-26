@@ -19,6 +19,8 @@ export class PushRegistrationService {
   private registerInFlight: Promise<void> | null = null;
   /** Склеить всплеск вызовов (currentUser$, app init) в один проход регистрации. */
   private tryRegisterDebounce: ReturnType<typeof setTimeout> | null = null;
+  private registrationWatchdog: ReturnType<typeof setTimeout> | null = null;
+  private gotApnsRegistrationThisAttempt = false;
 
   constructor(private readonly http: HttpClient) {}
 
@@ -93,6 +95,11 @@ export class PushRegistrationService {
     console.info(`${FLOW} step 5 PushNotifications listeners attached`);
 
     void PushNotifications.addListener('registration', (ev) => {
+      this.gotApnsRegistrationThisAttempt = true;
+      if (this.registrationWatchdog != null) {
+        clearTimeout(this.registrationWatchdog);
+        this.registrationWatchdog = null;
+      }
       const v = ev.value?.trim();
       if (v) {
         console.info(`${FLOW} step 10 APNs registration event tokenLen=${v.length}`);
@@ -103,6 +110,11 @@ export class PushRegistrationService {
     });
 
     void PushNotifications.addListener('registrationError', (err) => {
+      this.gotApnsRegistrationThisAttempt = true;
+      if (this.registrationWatchdog != null) {
+        clearTimeout(this.registrationWatchdog);
+        this.registrationWatchdog = null;
+      }
       console.warn(`${FLOW} step 11 FAIL: registrationError`, err);
     });
 
@@ -144,6 +156,20 @@ export class PushRegistrationService {
     }
 
     console.info(`${FLOW} step 9b call PushNotifications.register() (await OS callback: step 10)`);
+    this.gotApnsRegistrationThisAttempt = false;
+    if (this.registrationWatchdog != null) {
+      clearTimeout(this.registrationWatchdog);
+    }
+    if (typeof window !== 'undefined') {
+      this.registrationWatchdog = window.setTimeout(() => {
+        this.registrationWatchdog = null;
+        if (!this.gotApnsRegistrationThisAttempt) {
+          console.warn(
+            `${FLOW} step 10 TIMEOUT: за 25s нет события registration — проверь AppDelegate (проброс токена APNs в Capacitor), устройство не симулятор без push, capability Push Notifications.`,
+          );
+        }
+      }, 25_000);
+    }
     await PushNotifications.register();
   }
 

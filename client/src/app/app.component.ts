@@ -37,7 +37,10 @@ export class AppComponent implements OnInit, OnDestroy {
       void this.push.tryRegister();
     }
     if (Capacitor.isNativePlatform()) {
-      void App.addListener('resume', () => this.syncNativeIconBadgeFromServer());
+      void App.addListener('resume', () => {
+        void this.push.tryRegister();
+        this.syncNativeIconBadgeFromServer();
+      });
     }
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', this.onStorageTabSync);
