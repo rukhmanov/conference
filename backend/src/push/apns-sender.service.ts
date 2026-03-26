@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
 import * as http2 from 'node:http2';
@@ -6,12 +6,27 @@ import * as jwt from 'jsonwebtoken';
 
 /** Отправка alert-пушей через Apple Push Notification service (HTTP/2). */
 @Injectable()
-export class ApnsSenderService {
+export class ApnsSenderService implements OnModuleInit {
   private readonly logger = new Logger(ApnsSenderService.name);
   private cachedProviderJwt: string | null = null;
   private cachedProviderJwtUntil = 0;
 
   constructor(private readonly config: ConfigService) {}
+
+  onModuleInit(): void {
+    if (this.isConfigured()) {
+      const mode =
+        this.config.get<string>('APNS_PRODUCTION') === 'true'
+          ? 'production (api.push.apple.com)'
+          : 'sandbox (api.sandbox.push.apple.com)';
+      const topic = this.config.get<string>('APNS_BUNDLE_ID')!.trim();
+      this.logger.log(`APNs ready — ${mode}, topic=${topic}`);
+    } else {
+      this.logger.warn(
+        `APNs disabled — missing: ${this.getApnsEnvGaps().join(', ')}`,
+      );
+    }
+  }
 
   /** Что не задано или невалидно (только имена переменных, без секретов). */
   getApnsEnvGaps(): string[] {

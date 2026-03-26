@@ -88,7 +88,12 @@ export class PushService {
     const devices = await this.deviceRepo.find({
       where: { userId: In(recipientUserIds), platform: 'ios' },
     });
-    if (!devices.length) return;
+    if (!devices.length) {
+      this.logger.debug(
+        `Push skipped: no iOS device rows in DB for this chat (recipient user ids: ${recipientUserIds.length})`,
+      );
+      return;
+    }
 
     const custom = {
       conversationId,
@@ -112,8 +117,12 @@ export class PushService {
       return;
     }
 
+    let ok = 0;
     for (const [rawToken, status] of statusByToken) {
-      if (status === 200) continue;
+      if (status === 200) {
+        ok++;
+        continue;
+      }
       if (status === 410) {
         const norm = this.apns.normalizeDeviceToken(rawToken);
         await this.deviceRepo.delete({ deviceToken: norm });
@@ -121,8 +130,19 @@ export class PushService {
         continue;
       }
       this.logger.warn(
-        `APNs non-OK status=${status} tokenSuffix=…${rawToken.slice(-8)}`,
+        `APNs non-OK status=${status} (${this.apnsNonOkHint(status)}) tokenSuffix=…${rawToken.slice(-8)}`,
       );
     }
+    if (ok === deliveries.length) {
+      this.logger.debug(`APNs delivered to ${ok} device(s)`);
+    }
+  }
+
+  /** Краткая подсказка по частым кодам ответа APNs. */
+  private apnsNonOkHint(status: number): string {
+    if (status === 400) return 'проверьте APNS_PRODUCTION vs тип сборки iOS';
+    if (status === 403) return 'topic/ключ Apple';
+    if (status === 0) return 'сеть/HTTP2';
+    return 'см. таблицу Apple';
   }
 }

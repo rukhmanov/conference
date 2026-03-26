@@ -35,6 +35,9 @@ lerna-debug.log*
 !.vscode/launch.json
 !.vscode/extensions.json
 
+# Apple Push Notification auth keys (never commit)
+AuthKey_*.p8
+
 # dotenv environment variable files
 .env
 .env.development.local
