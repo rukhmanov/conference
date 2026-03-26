@@ -1,4 +1,4 @@
-import { Component, OnDestroy, computed, signal, inject, NgZone } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, computed, signal, inject, NgZone } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -68,6 +68,7 @@ export interface ParticipantView {
 
 @Component({
   selector: 'app-room',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'room.page.html',
   styleUrls: ['room.page.scss'],
   standalone: true,

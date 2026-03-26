@@ -1,4 +1,4 @@
-import { Component, HostListener, Input, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   IonHeader,
@@ -16,6 +16,7 @@ import { close, chevronBack, chevronForward } from 'ionicons/icons';
 
 @Component({
   selector: 'app-photo-gallery-modal',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   templateUrl: './photo-gallery-modal.component.html',
   styleUrls: ['./photo-gallery-modal.component.scss'],

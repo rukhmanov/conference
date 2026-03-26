@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
   IonBackButton,
@@ -23,6 +23,7 @@ import { ChatApiService, ApiUser } from '../services/chat-api.service';
 
 @Component({
   selector: 'app-groups',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   templateUrl: './groups.page.html',
   imports: [

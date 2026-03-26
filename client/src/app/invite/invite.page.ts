@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { RouterLink } from '@angular/router';
 import { IonButton, IonContent, IonSpinner, IonText } from '@ionic/angular/standalone';
@@ -7,6 +7,7 @@ import { ChatApiService } from '../services/chat-api.service';
 
 @Component({
   selector: 'app-invite-page',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   templateUrl: './invite.page.html',
   styleUrls: ['./invite.page.scss'],

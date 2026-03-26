@@ -1,10 +1,11 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { DOCUMENT } from '@angular/common';
 
 /** HTTPS-мост для Яндекса (тот же сценарий, что и Google). */
 @Component({
   selector: 'app-mobile-yandex-bridge',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   template:
     '<p style="margin:2rem;font-family:system-ui;text-align:center">Возврат в приложение…</p>',

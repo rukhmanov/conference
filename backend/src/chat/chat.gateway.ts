@@ -728,7 +728,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleConversationRead(
     client: AuthenticatedSocket,
     payload: { conversationId?: string; lastReadSeq?: number },
-  ): Promise<{ lastReadSeq: number } | { error: string }> {
+  ): Promise<
+    { lastReadSeq: number; unreadCount: number } | { error: string }
+  > {
     this.logger.log(
       `${B} ← conversation:read${X} ${JSON.stringify({
         conversationId: payload?.conversationId,
@@ -763,11 +765,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         userId,
         lastReadSeqNum,
       );
-      this.emitReadStatus(id, userId, updatedSeq);
-      this.logger.log(
-        `${G} → conversation:read${X} {"lastReadSeq":"${updatedSeq}"}`,
+      const unreadCount = await this.conversations.countUnreadFromOthers(
+        id,
+        userId,
       );
-      return { lastReadSeq: updatedSeq };
+      this.emitReadStatus(id, userId, updatedSeq, unreadCount);
+      this.logger.log(
+        `${G} → conversation:read${X} {"lastReadSeq":"${updatedSeq}","unreadCount":${unreadCount}}`,
+      );
+      return { lastReadSeq: updatedSeq, unreadCount };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
       this.logger.log(
@@ -833,16 +839,32 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     conversationId: string,
     userId: string,
     lastReadSeq: number,
+    /** Оставшиеся непрочитанные для userId (только этот клиент применяет к бейджу). */
+    readerUnreadCount?: number,
   ): void {
     this.logger.log(
-      `${G} → read-status${X} ${JSON.stringify({ conversationId, userId, lastReadSeq })}`,
+      `${G} → read-status${X} ${JSON.stringify({
+        conversationId,
+        userId,
+        lastReadSeq,
+        ...(readerUnreadCount !== undefined ? { unreadCount: readerUnreadCount } : {}),
+      })}`,
     );
     const room = `conversation:${conversationId}`;
-    this.server.to(room).emit('read-status', {
+    const payload: {
+      conversationId: string;
+      userId: string;
+      lastReadSeq: number;
+      unreadCount?: number;
+    } = {
       conversationId,
       userId,
       lastReadSeq,
-    });
+    };
+    if (readerUnreadCount !== undefined) {
+      payload.unreadCount = readerUnreadCount;
+    }
+    this.server.to(room).emit('read-status', payload);
   }
 
   /** Заблокированный — сразу обновить клиент (фото/статус), без смены чата. */

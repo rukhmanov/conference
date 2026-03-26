@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { GoogleAuthService } from './google-auth.service';
 import { IonContent, IonSpinner, IonButton } from '@ionic/angular/standalone';
@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 
 @Component({
   selector: 'app-google-callback',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content class="ion-padding">
       <div class="callback-container">
@@ -38,7 +39,8 @@ export class GoogleCallbackComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private router: Router,
-    private googleAuthService: GoogleAuthService
+    private googleAuthService: GoogleAuthService,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -61,6 +63,7 @@ export class GoogleCallbackComponent implements OnInit {
       this.router.navigate(['/conference/home']);
     } catch (e: any) {
       this.error = e?.message || 'Ошибка авторизации';
+      this.cdr.markForCheck();
     }
   }
 

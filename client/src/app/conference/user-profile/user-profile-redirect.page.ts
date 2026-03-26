@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { IonContent, IonSpinner } from '@ionic/angular/standalone';
 import { environment } from '../../../environments/environment';
@@ -8,6 +8,7 @@ import { environment } from '../../../environments/environment';
  */
 @Component({
   selector: 'app-user-profile-redirect',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [IonContent, IonSpinner],
   template: `

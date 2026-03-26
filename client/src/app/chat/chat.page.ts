@@ -1,5 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, effect, inject, signal, ViewChild, ElementRef, OnDestroy, AfterViewInit, HostBinding } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+  ViewChild,
+  ElementRef,
+  OnDestroy,
+  AfterViewInit,
+  HostBinding,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   IonButton,
@@ -124,6 +136,7 @@ export type ChatParticipantInfo = {
 
 @Component({
   selector: 'app-chat',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   templateUrl: './chat.page.html',
   styleUrls: ['./chat.page.scss'],
@@ -546,7 +559,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
-    this.api.getMe().subscribe({
+    this.api.getMeForChatLoad().subscribe({
       next: (u) => this.currentUserId.set(u?.id ?? null),
       error: () => {},
     });
@@ -1421,7 +1434,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     this.loadPipelineSub = forkJoin({
       convo: this.chatSocket.getConversation(id).pipe(catchError(() => of(null))),
-      me: this.api.getMe().pipe(catchError(() => of(null))),
+      me: this.api.getMeForChatLoad().pipe(catchError(() => of(null))),
     })
       .pipe(
         tap(({ me }) => {

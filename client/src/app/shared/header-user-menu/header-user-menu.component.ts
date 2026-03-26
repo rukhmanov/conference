@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import {
@@ -13,6 +13,7 @@ import { logOutOutline, logInOutline, personCircleOutline } from 'ionicons/icons
 
 @Component({
   selector: 'app-header-user-menu',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [CommonModule, IonAvatar, IonButton, IonIcon, IonPopover],
   template: `

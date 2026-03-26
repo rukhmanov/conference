@@ -1,8 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
-import { of } from 'rxjs';
+import { firstValueFrom, Observable, of } from 'rxjs';
+import { catchError, map, tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 import type { DirectBlockStatus } from '../shared/direct-block-status';
 
@@ -100,6 +99,9 @@ export interface ConversationListItem {
 @Injectable({ providedIn: 'root' })
 export class ChatApiService {
   private api = environment.apiUrl;
+  /** Кэш GET /users/me на время сессии (один и тот же токен) — переключение чатов без лишних запросов. */
+  private chatLoadMeToken: string | null = null;
+  private chatLoadMe: MeResponse | null = null;
 
   constructor(private http: HttpClient) {}
 
@@ -109,6 +111,25 @@ export class ChatApiService {
 
   getMe() {
     return this.http.get<MeResponse | null>(`${this.api}/users/me`);
+  }
+
+  /**
+   * Профиль для экрана чата: повторно не ходит в HTTP, пока не сменился `auth_token`.
+   */
+  getMeForChatLoad(): Observable<MeResponse | null> {
+    const token =
+      typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    if (token && token === this.chatLoadMeToken && this.chatLoadMe != null) {
+      return of(this.chatLoadMe);
+    }
+    return this.getMe().pipe(
+      tap((me) => {
+        if (token && me?.id) {
+          this.chatLoadMeToken = token;
+          this.chatLoadMe = me;
+        }
+      }),
+    );
   }
 
   /**

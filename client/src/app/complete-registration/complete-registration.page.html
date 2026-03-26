@@ -34,7 +34,7 @@
       <ion-text color="medium" class="field-error"><small>Проверка...</small></ion-text>
       }
       <ion-button expand="block" type="submit" [disabled]="!canSubmit()" class="reg-submit">
-        @if (isSubmitting) {
+        @if (isSubmitting()) {
         <ion-spinner name="crescent"></ion-spinner>
         } @else {
         Продолжить

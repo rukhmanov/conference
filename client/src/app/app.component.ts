@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
 import { ChatApiService } from './services/chat-api.service';
 import { CurrentUserService } from './auth/current-user.service';
@@ -7,6 +7,7 @@ import { PushRegistrationService } from './services/push-registration.service';
 
 @Component({
   selector: 'app-root',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: 'app.component.html',
   imports: [IonApp, IonRouterOutlet],
 })

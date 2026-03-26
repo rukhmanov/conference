@@ -162,6 +162,34 @@ export class ConversationService implements OnModuleInit {
   }
 
   /**
+   * Сколько сообщений от других участников ещё не «дочитано» участником readerUserId
+   * (та же логика, что unreadCount в списке диалогов).
+   */
+  async countUnreadFromOthers(
+    conversationId: string,
+    readerUserId: string,
+  ): Promise<number> {
+    const convo = await this.convoRepo.findOne({ where: { id: conversationId } });
+    if (!convo || convo.type === 'self') return 0;
+
+    const row = await this.msgRepo
+      .createQueryBuilder('m')
+      .innerJoin(
+        ConversationParticipant,
+        'cp',
+        'cp.conversationId = m.conversationId AND cp.userId = :userId',
+        { userId: readerUserId },
+      )
+      .where('m.conversationId = :cid', { cid: conversationId })
+      .andWhere('m.senderId <> :userId', { userId: readerUserId })
+      .andWhere('(cp.lastReadSeq IS NULL OR m.seq > cp.lastReadSeq)')
+      .select('COUNT(m.id)', 'cnt')
+      .getRawOne<{ cnt: string }>();
+
+    return Number.parseInt(String(row?.cnt ?? '0'), 10);
+  }
+
+  /**
    * Установить/снять архив для конкретного диалога и конкретного пользователя.
    * Архив — это скрытие диалога из основного списка, сами сообщения не удаляются.
    */

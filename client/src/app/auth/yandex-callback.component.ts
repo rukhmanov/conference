@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { YandexAuthService } from './yandex-auth.service';
@@ -10,6 +10,7 @@ import { ToastController } from '@ionic/angular';
 
 @Component({
   selector: 'app-yandex-callback',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content class="ion-padding">
       <div class="callback-container">
@@ -46,6 +47,7 @@ export class YandexCallbackComponent implements OnInit {
     private authService: AuthService,
     private chatApi: ChatApiService,
     private toastController: ToastController,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -97,6 +99,7 @@ export class YandexCallbackComponent implements OnInit {
       }
     } catch (e: any) {
       this.error = e?.message || 'Ошибка авторизации';
+      this.cdr.markForCheck();
     }
   }
 

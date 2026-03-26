@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, computed } from '@angular/core';
 import {
   IonHeader,
   IonToolbar,
@@ -22,6 +22,7 @@ const USERNAME_PATTERN = /^[a-z0-9_]{5,32}$/;
 
 @Component({
   selector: 'app-complete-registration',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [
     IonHeader,
@@ -47,7 +48,7 @@ export class CompleteRegistrationPage {
   private toast = inject(ToastController);
 
   private checkTrigger = new Subject<string>();
-  isSubmitting = false;
+  readonly isSubmitting = signal(false);
   /** 'idle' | 'checking' | 'available' | 'taken' | 'invalid' */
   availability = signal<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
 
@@ -115,7 +116,7 @@ export class CompleteRegistrationPage {
     const raw = (this.usernameControl?.value ?? '').trim().toLowerCase();
     const validFormat = USERNAME_PATTERN.test(raw);
     const a = this.availability();
-    return validFormat && a === 'available' && !this.isSubmitting;
+    return validFormat && a === 'available' && !this.isSubmitting();
   }
 
   async onSubmit(): Promise<void> {
@@ -140,14 +141,14 @@ export class CompleteRegistrationPage {
       await t.present();
       return;
     }
-    this.isSubmitting = true;
+    this.isSubmitting.set(true);
     this.api.completeRegistration(raw).subscribe({
       next: () => {
         const returnUrl = this.route.snapshot.queryParams['returnUrl'] || '/chat/tabs/chats';
         this.router.navigateByUrl(returnUrl);
       },
       error: async (err) => {
-        this.isSubmitting = false;
+        this.isSubmitting.set(false);
         const msg =
           err?.error?.message || err?.message || 'Не удалось сохранить никнейм';
         const t = await this.toast.create({

@@ -1,4 +1,11 @@
-import { Component, OnInit, ChangeDetectorRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  inject,
+  OnInit,
+  signal,
+} from '@angular/core';
 import {
   IonHeader,
   IonToolbar,
@@ -36,6 +43,7 @@ function passwordMatchValidator(g: AbstractControl): ValidationErrors | null {
 
 @Component({
   selector: 'app-authentication',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './authentication.page.html',
   styleUrls: ['./authentication.page.scss'],
   standalone: true,

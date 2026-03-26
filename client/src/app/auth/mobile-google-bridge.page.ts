@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { DOCUMENT } from '@angular/common';
 
@@ -8,6 +8,7 @@ import { DOCUMENT } from '@angular/common';
  */
 @Component({
   selector: 'app-mobile-google-bridge',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   template:
     '<p style="margin:2rem;font-family:system-ui;text-align:center">Возврат в приложение…</p>',

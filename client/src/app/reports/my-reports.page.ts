@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import {
   IonHeader,
   IonToolbar,
@@ -36,6 +36,7 @@ const PAGE_SIZE = 30;
 
 @Component({
   selector: 'app-my-reports',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   templateUrl: './my-reports.page.html',
   styleUrls: ['./my-reports.page.scss'],

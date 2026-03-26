@@ -1,4 +1,4 @@
-import { Component, inject, signal, computed, OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal, computed, OnDestroy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterOutlet, ActivatedRoute, NavigationEnd } from '@angular/router';
 import { defer, filter, Subject, timer, type Observable } from 'rxjs';
@@ -67,6 +67,7 @@ import {
 
 @Component({
   selector: 'app-chat-shell',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   templateUrl: './chat-shell.component.html',
   styleUrls: ['./chat-shell.component.scss'],
@@ -113,7 +114,6 @@ export class ChatShellComponent implements OnDestroy {
 
   private currentUserId: string | null = null;
   private joinedConversationIds = new Set<string>();
-  private refreshUnreadDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Активные таймеры «истечения» индикатора печати (если не пришёл isTyping: false). */
   private typingExpiryTimers = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
@@ -231,25 +231,32 @@ export class ChatShellComponent implements OnDestroy {
       .subscribe(({ conversationId, messageIds }) => this.onMessageDeleted({ conversationId, messageIds }));
     this.chatSocket.readStatus$
       .pipe(takeUntil(this.destroy$))
-      .subscribe(({ conversationId, userId, lastReadSeq }) => {
-        // Текущий пользователь сдвинул read-cursor (скролл в чате) — подтягиваем счётчики.
+      .subscribe(({ conversationId, userId, lastReadSeq, unreadCount }) => {
+        // Текущий пользователь сдвинул read-cursor: обновляем строку списка без полного conversation:list.
         if (!this.currentUserId) return;
         if (userId !== this.currentUserId) return;
         if (!conversationId) return;
+
+        const uc =
+          typeof unreadCount === 'number' && Number.isFinite(unreadCount)
+            ? Math.max(0, Math.floor(unreadCount))
+            : undefined;
 
         this.conversations.update((list) => {
           const idx = list.findIndex((c) => c.id === conversationId);
           if (idx < 0) return list;
           return list.map((c) =>
-            c.id === conversationId ? { ...c, myLastReadSeq: lastReadSeq } : c,
+            c.id === conversationId
+              ? {
+                  ...c,
+                  myLastReadSeq: lastReadSeq,
+                  ...(uc !== undefined ? { unreadCount: c.type === 'self' ? 0 : uc } : {}),
+                }
+              : c,
           );
         });
 
-        if (this.refreshUnreadDebounceTimer) clearTimeout(this.refreshUnreadDebounceTimer);
-        this.refreshUnreadDebounceTimer = setTimeout(() => {
-          this.refreshUnreadDebounceTimer = null;
-          this.pullConversationsSilently();
-        }, 100);
+        this.syncBrowserTabIndicator();
       });
 
     this.router.events
@@ -268,10 +275,6 @@ export class ChatShellComponent implements OnDestroy {
     for (const t of this.participantNameFetchTimers.values()) clearTimeout(t);
     this.participantNameFetchTimers.clear();
     this.inFlightParticipantFetch.clear();
-    if (this.refreshUnreadDebounceTimer) {
-      clearTimeout(this.refreshUnreadDebounceTimer);
-      this.refreshUnreadDebounceTimer = null;
-    }
     // Освобождаем комнаты, на которые подписывался chat-shell.
     for (const id of this.joinedConversationIds) this.chatSocket.leaveConversation(id);
     this.joinedConversationIds.clear();

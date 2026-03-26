@@ -1,4 +1,4 @@
-import { Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   IonIcon,
@@ -26,6 +26,7 @@ export type ChatContextAction =
 
 @Component({
   selector: 'app-chat-context-menu',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [CommonModule, IonList, IonItem, IonIcon, IonLabel],
   template: `

@@ -54,6 +54,8 @@ export interface ReadStatusPayload {
   conversationId: string;
   userId: string;
   lastReadSeq: number;
+  /** Для userId: непрочитанные «от других» после этого read (сервер). */
+  unreadCount?: number;
 }
 
 const SOCKET_LOG = true;
@@ -91,8 +93,13 @@ export class ChatSocketService implements OnDestroy {
   private typingSubject = new Subject<{ conversationId: string; userId: string; isTyping: boolean }>();
   readonly typing$ = this.typingSubject.asObservable();
 
-  /** Статус прочтения: userId обновил lastReadAt в диалоге */
-  private readStatusSubject = new Subject<{ conversationId: string; userId: string; lastReadSeq: number }>();
+  /** Статус прочтения: userId обновил lastReadSeq в диалоге */
+  private readStatusSubject = new Subject<{
+    conversationId: string;
+    userId: string;
+    lastReadSeq: number;
+    unreadCount?: number;
+  }>();
   readonly readStatus$ = this.readStatusSubject.asObservable();
 
   /** Удаление сообщений в диалоге (сервер прислал message:deleted) */
@@ -155,7 +162,16 @@ export class ChatSocketService implements OnDestroy {
     });
     this.socket.on('read-status', (payload: ReadStatusPayload) => {
       logReceived('read-status', payload);
-      this.readStatusSubject.next({ conversationId: payload.conversationId, userId: payload.userId, lastReadSeq: payload.lastReadSeq });
+      const unreadCount =
+        typeof payload.unreadCount === 'number' && Number.isFinite(payload.unreadCount)
+          ? payload.unreadCount
+          : undefined;
+      this.readStatusSubject.next({
+        conversationId: payload.conversationId,
+        userId: payload.userId,
+        lastReadSeq: payload.lastReadSeq,
+        ...(unreadCount !== undefined ? { unreadCount } : {}),
+      });
     });
     this.socket.on('message:deleted', (payload: { conversationId: string; messageIds: string[] }) => {
       logReceived('message:deleted', payload);
@@ -468,8 +484,14 @@ export class ChatSocketService implements OnDestroy {
     ).pipe(map((r) => r.message));
   }
 
-  markAsRead(conversationId: string, lastReadSeq: number): Observable<{ lastReadSeq: number }> {
-    return this.emitWithAck<{ lastReadSeq: number }>('conversation:read', { conversationId, lastReadSeq });
+  markAsRead(
+    conversationId: string,
+    lastReadSeq: number,
+  ): Observable<{ lastReadSeq: number; unreadCount?: number }> {
+    return this.emitWithAck<{ lastReadSeq: number; unreadCount?: number }>('conversation:read', {
+      conversationId,
+      lastReadSeq,
+    });
   }
 
   setConversationArchived(conversationId: string, archived: boolean): Observable<{ archivedAt: string | null }> {

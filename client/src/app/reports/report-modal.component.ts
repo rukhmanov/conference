@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Input, inject, signal } from '@angular/core';
 import {
   IonHeader,
   IonFooter,
@@ -22,6 +22,7 @@ import { REPORT_REASON_OPTIONS } from './report-reasons';
 
 @Component({
   selector: 'app-report-modal',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [
     CommonModule,
@@ -57,7 +58,7 @@ export class ReportModalComponent {
 
   readonly reasonOptions = REPORT_REASON_OPTIONS;
   readonly maxDetails = 2000;
-  submitting = false;
+  readonly submitting = signal(false);
 
   readonly form = new FormGroup({
     reason: new FormControl<string>(REPORT_REASON_OPTIONS[0]!.value, {
@@ -79,12 +80,12 @@ export class ReportModalComponent {
   }
 
   submit(): void {
-    if (this.form.invalid || this.submitting) return;
+    if (this.form.invalid || this.submitting()) return;
     const gid = this.groupId.trim();
     if (!gid) return;
     const reason = this.form.controls.reason.value;
     const details = (this.form.controls.details.value ?? '').trim();
-    this.submitting = true;
+    this.submitting.set(true);
     this.api
       .createContentReport({
         targetType: this.targetType,
@@ -104,10 +105,10 @@ export class ReportModalComponent {
           });
           await t.present();
           await this.modalCtrl.dismiss({ submitted: true }, 'confirm');
-          this.submitting = false;
+          this.submitting.set(false);
         },
         error: async (e) => {
-          this.submitting = false;
+          this.submitting.set(false);
           const msg =
             (e as { error?: { message?: string } })?.error?.message ?? 'Не удалось отправить жалобу';
           const t = await this.toastCtrl.create({

@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { YandexAuthService } from './yandex-auth.service';
 import { IonContent, IonSpinner, IonButton } from '@ionic/angular/standalone';
@@ -6,6 +6,7 @@ import { CommonModule } from '@angular/common';
 
 @Component({
   selector: 'app-yandex-callback',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content class="ion-padding">
       <div class="callback-container">
@@ -38,7 +39,8 @@ export class YandexCallbackComponent implements OnInit {
   constructor(
     private route: ActivatedRoute,
     private router: Router,
-    private yandexAuthService: YandexAuthService
+    private yandexAuthService: YandexAuthService,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -68,6 +70,7 @@ export class YandexCallbackComponent implements OnInit {
       this.router.navigate(['/conference/home']);
     } catch (e: any) {
       this.error = e?.message || 'Ошибка авторизации';
+      this.cdr.markForCheck();
     }
   }
 

@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import {
   IonHeader,
   IonToolbar,
@@ -29,6 +29,7 @@ import { personOutline, eyeOutline, eyeOffOutline } from 'ionicons/icons';
 
 @Component({
   selector: 'app-authentication',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './authentication.page.html',
   styleUrls: ['./authentication.page.scss'],
   standalone: true,

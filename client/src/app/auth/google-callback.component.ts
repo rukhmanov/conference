@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { GoogleAuthService } from './google-auth.service';
@@ -10,6 +10,7 @@ import { ToastController } from '@ionic/angular';
 
 @Component({
   selector: 'app-google-callback',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ion-content class="ion-padding">
       <div class="callback-container">
@@ -46,6 +47,7 @@ export class GoogleCallbackComponent implements OnInit {
     private authService: AuthService,
     private chatApi: ChatApiService,
     private toastController: ToastController,
+    private cdr: ChangeDetectorRef,
   ) {}
 
   ngOnInit(): void {
@@ -97,6 +99,7 @@ export class GoogleCallbackComponent implements OnInit {
       }
     } catch (e: any) {
       this.error = e?.message || 'Ошибка авторизации';
+      this.cdr.markForCheck();
     }
   }
 

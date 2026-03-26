@@ -1,7 +1,7 @@
 <ion-header>
   <ion-toolbar>
     <ion-buttons slot="start">
-      <ion-button (click)="cancel()" [disabled]="submitting">Отмена</ion-button>
+      <ion-button (click)="cancel()" [disabled]="submitting()">Отмена</ion-button>
     </ion-buttons>
     <ion-title>{{ headerTitle() }}</ion-title>
   </ion-toolbar>
@@ -30,7 +30,7 @@
               [value]="opt.value"
               labelPlacement="end"
               justify="space-between"
-              [disabled]="submitting"
+              [disabled]="submitting()"
             >
               {{ opt.label }}
             </ion-radio>
@@ -42,7 +42,7 @@
           label="Комментарий (необязательно)"
           labelPlacement="stacked"
           [formControl]="form.controls.details"
-          [disabled]="submitting"
+          [disabled]="submitting()"
           [counter]="true"
           [maxlength]="maxDetails"
           rows="4"
@@ -59,7 +59,7 @@
         expand="block"
         type="submit"
         form="report-form"
-        [disabled]="form.invalid || submitting"
+        [disabled]="form.invalid || submitting()"
       >
         Пожаловаться
       </ion-button>
