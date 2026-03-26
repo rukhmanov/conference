@@ -8,6 +8,7 @@ export const environment = {
   apiUrl: API_URL,
   authApiUrl: API_URL,
   socketUrl: API_BASE,
+  socketTransportOrder: ['websocket', 'polling'] as ('polling' | 'websocket')[],
   /** URL раздела чата (для редиректа профиля из конференции) */
   chatAppUrl: `${FRONTEND_ORIGIN}/chat`,
   google: {

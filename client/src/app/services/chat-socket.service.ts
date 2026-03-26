@@ -1,8 +1,8 @@
 import { Injectable, OnDestroy, inject, signal } from '@angular/core';
 import { io, Socket } from 'socket.io-client';
-import { environment } from '../../environments/environment';
 import { Observable, Subject } from 'rxjs';
 import { map } from 'rxjs/operators';
+import { environment } from '../../environments/environment';
 import type { ConversationListItem } from './chat-api.service';
 import { ConversationListRefreshService } from './conversation-list-refresh.service';
 import { ContactsRealtimeService } from './contacts-realtime.service';
@@ -58,7 +58,7 @@ export interface ReadStatusPayload {
   unreadCount?: number;
 }
 
-const SOCKET_LOG = true;
+const SOCKET_LOG = false;
 
 function logSent(event: string, payload?: unknown): void {
   if (SOCKET_LOG) console.log('%c → ' + event, 'color: #22c55e; font-weight: bold', payload ?? '');
@@ -143,7 +143,8 @@ export class ChatSocketService implements OnDestroy {
     this.socket = io(environment.socketUrl, {
       path: '/socket.io',
       auth: { token: authToken },
-      transports: ['websocket', 'polling'],
+      transports:
+        environment.socketTransportOrder ?? (['websocket', 'polling'] as ('polling' | 'websocket')[]),
     });
 
     this.socket.on('connect', () => {

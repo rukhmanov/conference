@@ -1,15 +1,17 @@
 import {
   BadRequestException,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
 import { Brackets, In, Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
-import { Conversation } from './entities/conversation.entity';
+import { Conversation, type ConversationType } from './entities/conversation.entity';
 import { StorageService } from '../media/storage.service';
 import { peerRestrictsViewerInDirect } from './block-status.util';
 import { FriendshipService } from './friendship.service';
@@ -87,14 +89,93 @@ export class MessageService implements OnModuleInit {
     return this.convoRepo.findOne({ where: { id: conversationId } });
   }
 
+  /** Один round-trip: диалог существует и userId — участник. */
+  private async requireConversationAsParticipant(
+    conversationId: string,
+    userId: string,
+  ): Promise<Conversation> {
+    const convo = await this.convoRepo
+      .createQueryBuilder('c')
+      .innerJoin(
+        ConversationParticipant,
+        'p',
+        'p."conversationId" = c.id AND p."userId" = :userId',
+        { userId },
+      )
+      .where('c.id = :conversationId', { conversationId })
+      .getOne();
+    if (!convo) throw new NotFoundException('Conversation not found');
+    return convo;
+  }
+
+  /**
+   * Один round-trip для отправки сообщения: участник + диалог + следующий seq
+   * (подзапрос вместо отдельного SELECT MAX — меньше latency к удалённой БД).
+   */
+  private async requireConversationAndNextSeq(
+    conversationId: string,
+    userId: string,
+  ): Promise<{ convo: Conversation; nextSeq: number }> {
+    type Row = {
+      id: string;
+      type: ConversationType;
+      userAId: string | null;
+      userBId: string | null;
+      groupId: string | null;
+      createdAt: Date;
+      updatedAt: Date;
+      nextSeq: string | number;
+    };
+    const rows: Row[] = await this.convoRepo.query(
+      `
+      SELECT
+        c.id,
+        c.type,
+        c."userAId",
+        c."userBId",
+        c."groupId",
+        c."createdAt",
+        c."updatedAt",
+        (SELECT COALESCE(MAX(m.seq), 0) + 1 FROM messages m WHERE m."conversationId" = c.id) AS "nextSeq"
+      FROM conversations c
+      INNER JOIN conversation_participants p
+        ON p."conversationId" = c.id AND p."userId" = $2
+      WHERE c.id = $1
+      LIMIT 1
+      `,
+      [conversationId, userId],
+    );
+    const row = rows?.[0];
+    if (!row) throw new NotFoundException('Conversation not found');
+    const convo = this.convoRepo.create({
+      id: row.id,
+      type: row.type,
+      userAId: row.userAId,
+      userBId: row.userBId,
+      groupId: row.groupId,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    });
+    const nextSeq = Number(row.nextSeq);
+    if (!Number.isFinite(nextSeq) || nextSeq < 1) {
+      throw new BadRequestException('invalid seq');
+    }
+    return { convo, nextSeq };
+  }
+
   /** В личке не показываем вложения сообщений того, кто вас заблокировал. */
   private async resolveAttachmentsForViewer(
     viewerId: string,
     conversationId: string,
     senderId: string,
     raw: Message['attachments'],
+    /** Если уже загрузили диалог (например в sendMessage) — не дублировать SELECT. */
+    preloadedConvo?: Conversation,
   ): Promise<MessageAttachment[]> {
-    const convo = await this.loadConversation(conversationId);
+    const convo =
+      preloadedConvo !== undefined
+        ? preloadedConvo
+        : await this.loadConversation(conversationId);
     if (convo?.type === 'direct' && senderId !== viewerId) {
       const st = await this.friendships.getBlockStatus(viewerId, senderId);
       if (peerRestrictsViewerInDirect(st)) {
@@ -231,10 +312,10 @@ export class MessageService implements OnModuleInit {
     limit?: number;
   }) {
     const { conversationId, userId } = params;
-    const [, convo] = await Promise.all([
-      this.ensureParticipant(conversationId, userId),
-      this.loadConversation(conversationId),
-    ]);
+    const convo = await this.requireConversationAsParticipant(
+      conversationId,
+      userId,
+    );
 
     const limit = Math.max(1, Math.min(100, params.limit ?? 50));
     const qb = this.msgRepo
@@ -245,22 +326,22 @@ export class MessageService implements OnModuleInit {
       .take(limit);
 
     if (params.beforeId) {
-      const before = await this.msgRepo.findOne({
-        where: { id: params.beforeId },
-      });
-      if (before) {
-        qb.andWhere(
-          new Brackets((w) => {
-            w.where('m.seq < :beforeSeq', { beforeSeq: before.seq }).orWhere(
-              'm.seq = :beforeSeq AND m.id < :beforeId',
-              {
-                beforeSeq: before.seq,
-                beforeId: before.id,
-              },
-            );
-          }),
-        );
-      }
+      qb.andWhere(
+        new Brackets((w) => {
+          w.where(
+            `(
+              (SELECT COUNT(*)::int FROM messages anchor WHERE anchor.id = :beforeMsgId AND anchor."conversationId" = :conversationId) = 0
+            ) OR (
+              m.seq < (SELECT anchor.seq FROM messages anchor WHERE anchor.id = :beforeMsgId AND anchor."conversationId" = :conversationId LIMIT 1)
+              OR (
+                m.seq = (SELECT anchor.seq FROM messages anchor WHERE anchor.id = :beforeMsgId AND anchor."conversationId" = :conversationId LIMIT 1)
+                AND m.id < :beforeMsgId
+              )
+            )`,
+          );
+        }),
+      );
+      qb.setParameter('beforeMsgId', params.beforeId);
     }
 
     const rows = await qb.getMany();
@@ -314,10 +395,10 @@ export class MessageService implements OnModuleInit {
     limit?: number;
   }) {
     const { conversationId, userId } = params;
-    const [, convo] = await Promise.all([
-      this.ensureParticipant(conversationId, userId),
-      this.loadConversation(conversationId),
-    ]);
+    const convo = await this.requireConversationAsParticipant(
+      conversationId,
+      userId,
+    );
 
     const limit = Math.max(1, Math.min(100, params.limit ?? 50));
     const qb = this.msgRepo
@@ -328,19 +409,22 @@ export class MessageService implements OnModuleInit {
       .take(limit);
 
     if (params.afterId) {
-      const after = await this.msgRepo.findOne({
-        where: { id: params.afterId, conversationId },
-      });
-      if (after) {
-        qb.andWhere(
-          new Brackets((w) => {
-            w.where('m.seq > :afterSeq', { afterSeq: after.seq }).orWhere(
-              'm.seq = :afterSeq AND m.id > :afterId',
-              { afterSeq: after.seq, afterId: after.id },
-            );
-          }),
-        );
-      }
+      qb.andWhere(
+        new Brackets((w) => {
+          w.where(
+            `(
+              (SELECT COUNT(*)::int FROM messages anchor WHERE anchor.id = :afterMsgId AND anchor."conversationId" = :conversationId) = 0
+            ) OR (
+              m.seq > (SELECT anchor.seq FROM messages anchor WHERE anchor.id = :afterMsgId AND anchor."conversationId" = :conversationId LIMIT 1)
+              OR (
+                m.seq = (SELECT anchor.seq FROM messages anchor WHERE anchor.id = :afterMsgId AND anchor."conversationId" = :conversationId LIMIT 1)
+                AND m.id > :afterMsgId
+              )
+            )`,
+          );
+        }),
+      );
+      qb.setParameter('afterMsgId', params.afterId);
     }
 
     const rows = await qb.getMany();
@@ -518,10 +602,10 @@ export class MessageService implements OnModuleInit {
     attachments?: MessageAttachment[],
     replyToId?: string | null,
   ) {
-    await this.ensureParticipant(conversationId, userId);
-    const convo = await this.loadConversation(conversationId);
-    if (!convo) throw new NotFoundException('Conversation not found');
-    await this.friendships.assertCanSendDirectMessage(userId, convo);
+    const { convo, nextSeq } = await this.requireConversationAndNextSeq(
+      conversationId,
+      userId,
+    );
     const text = (content ?? '').trim();
     const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
     if (!text && !hasAttachments) {
@@ -532,12 +616,18 @@ export class MessageService implements OnModuleInit {
       throw new BadRequestException('max 10 attachments per message');
     }
 
+    const [, replyMsg] = await Promise.all([
+      this.friendships.assertCanSendDirectMessage(userId, convo),
+      replyToId
+        ? this.msgRepo.findOne({
+            where: { id: replyToId, conversationId },
+            select: ['id', 'content', 'senderId'],
+          })
+        : Promise.resolve(null),
+    ]);
+
     let replyTo: { id: string; content: string; senderId: string } | undefined;
     if (replyToId) {
-      const replyMsg = await this.msgRepo.findOne({
-        where: { id: replyToId, conversationId },
-        select: ['id', 'content', 'senderId'],
-      });
       if (!replyMsg)
         throw new BadRequestException('replyToId: message not found');
       replyTo = {
@@ -547,37 +637,51 @@ export class MessageService implements OnModuleInit {
       };
     }
 
-    // seq монотонно растёт внутри conversation.
-    const maxRows: Array<{ max: string | null }> = await this.msgRepo.query(
-      'SELECT MAX(seq)::text AS max FROM messages WHERE "conversationId" = $1',
-      [conversationId],
-    );
-    const maxSeqRaw = maxRows?.[0]?.max;
-    const maxSeq = maxSeqRaw != null ? Number(maxSeqRaw) : 0;
-    const nextSeq = maxSeq + 1;
+    const attachmentRows = hasAttachments
+      ? attachments.map((a) => ({
+          type: a.type,
+          key: a.key,
+          durationMs: a.durationMs,
+        }))
+      : [];
 
-    const msg = await this.msgRepo.save(
-      this.msgRepo.create({
+    const insertResult = await this.msgRepo
+      .createQueryBuilder()
+      .insert()
+      .into(Message)
+      .values({
+        id: randomUUID(),
         conversationId,
         senderId: userId,
         content: text || '',
         seq: nextSeq,
-        attachments: hasAttachments
-          ? attachments.map((a) => ({
-              type: a.type,
-              key: a.key,
-              durationMs: a.durationMs,
-            }))
-          : [],
-        replyToId: replyToId || null,
-      }),
-    );
+        attachments: attachmentRows,
+        replyToId: replyToId ?? null,
+      })
+      .returning([
+        'id',
+        'conversationId',
+        'senderId',
+        'content',
+        'seq',
+        'attachments',
+        'replyToId',
+        'createdAt',
+      ])
+      .execute();
+
+    const msg = insertResult.generatedMaps[0] as Message | undefined;
+    if (!msg?.id) {
+      throw new InternalServerErrorException('message insert failed');
+    }
+    if (typeof msg.seq === 'string') msg.seq = Number(msg.seq);
 
     const resolvedAttachments = await this.resolveAttachmentsForViewer(
       userId,
       conversationId,
       msg.senderId,
       msg.attachments ?? [],
+      convo,
     );
 
     void this.sendPushForNewMessage({
@@ -712,7 +816,10 @@ export class MessageService implements OnModuleInit {
     attachments: MessageAttachment[];
     createdAt: Date;
   }> {
-    await this.ensureParticipant(conversationId, userId);
+    const convo = await this.requireConversationAsParticipant(
+      conversationId,
+      userId,
+    );
     const text = (content ?? '').trim();
     if (!text) throw new BadRequestException('content required');
     if (text.length > 5000) throw new BadRequestException('content too long');
@@ -730,6 +837,7 @@ export class MessageService implements OnModuleInit {
       conversationId,
       msg.senderId,
       msg.attachments ?? [],
+      convo,
     );
     return {
       id: msg.id,

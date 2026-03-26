@@ -380,16 +380,19 @@ export class ConversationService implements OnModuleInit {
     let directCannotSend = false;
     let directBlockStatus: DirectBlockStatus | undefined;
     let friendshipWithPartner: FriendshipRelation = 'none';
+    /** Маска вложений/аватара для собеседника в личке (без второго запроса в participants). */
+    let partnerBlockForParticipants: DirectBlockStatus = 'none';
     if (convo.type === 'direct' && convo.userAId && convo.userBId) {
       const partnerId =
         convo.userAId === userId ? convo.userBId : convo.userAId;
-      const st = await this.friendships.getBlockStatus(userId, partnerId);
+      const [st, rel] = await Promise.all([
+        this.friendships.getBlockStatus(userId, partnerId),
+        this.friendships.getFriendshipRelation(userId, partnerId),
+      ]);
       directBlockStatus = st;
+      partnerBlockForParticipants = st;
       directCannotSend = peerRestrictsViewerInDirect(st);
-      friendshipWithPartner = await this.friendships.getFriendshipRelation(
-        userId,
-        partnerId,
-      );
+      friendshipWithPartner = rel;
     }
 
     return {
@@ -409,12 +412,11 @@ export class ConversationService implements OnModuleInit {
             myRole: myGroupRole,
           }
         : null,
-      participants: await Promise.all(
-        participants.map(async (p) => {
+      participants: participants.map((p) => {
           const u = users.find((x) => x.id === p.userId);
           const blockSt =
             convo.type === 'direct' && p.userId !== userId && u != null
-              ? await this.friendships.getBlockStatus(userId, p.userId)
+              ? partnerBlockForParticipants
               : 'none';
           const maskPeer = peerRestrictsViewerInDirect(blockSt);
           return {
@@ -437,7 +439,6 @@ export class ConversationService implements OnModuleInit {
               : null,
           };
         }),
-      ),
       createdAt: convo.createdAt,
       updatedAt: convo.updatedAt,
     };
@@ -447,15 +448,29 @@ export class ConversationService implements OnModuleInit {
     conversationIds: string[],
   ): Promise<Map<string, Message>> {
     if (!conversationIds.length) return new Map();
-    // Достаём "последнее сообщение" в лоб: одним запросом по всем, потом выберем максимальное по createdAt.
-    const rows = await this.msgRepo.find({
-      where: { conversationId: In(conversationIds) },
-      order: { seq: 'DESC' },
-      take: 1000,
+    const ids = [...new Set(conversationIds)];
+    const idRows: Array<{ id: string }> = await this.msgRepo.query(
+      `
+      SELECT id FROM (
+        SELECT id,
+          ROW_NUMBER() OVER (
+            PARTITION BY "conversationId"
+            ORDER BY seq DESC NULLS LAST, id DESC
+          ) AS rn
+        FROM messages
+        WHERE "conversationId" = ANY($1::uuid[])
+      ) t
+      WHERE rn = 1
+      `,
+      [ids],
+    );
+    if (!idRows.length) return new Map();
+    const messages = await this.msgRepo.findBy({
+      id: In(idRows.map((r) => r.id)),
     });
     const map = new Map<string, Message>();
-    for (const m of rows) {
-      if (!map.has(m.conversationId)) map.set(m.conversationId, m);
+    for (const m of messages) {
+      map.set(m.conversationId, m);
     }
     return map;
   }

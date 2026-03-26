@@ -19,6 +19,13 @@ export const environment = {
   apiUrl: API_URL,
   authApiUrl: API_URL,
   socketUrl: API_BASE,
+  /**
+   * Локальный бэк: сначала polling — меньше зависаний, если ws:// падает при рестарте.
+   * Нативное приложение к проду — сначала websocket.
+   */
+  socketTransportOrder: (isNativeCap
+    ? (['websocket', 'polling'] as const)
+    : (['polling', 'websocket'] as const)) as ('polling' | 'websocket')[],
   chatAppUrl: isNativeCap ? `${PROD_ORIGIN}/chat` : `${DEV_CHAT_ORIGIN}/chat`,
   google: {
     clientId: '809158843383-ulf2effdrun23u0po96fgon7o27hk1tm.apps.googleusercontent.com',

@@ -210,6 +210,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   /** Троттлинг авто-пометки прочитанным у нижней границы / потоке входящих. */
   private lastAutoMarkAsReadAtMs = 0;
   private autoMarkAsReadThrottleMs = 400;
+  /**
+   * Уже инициирован markAsRead до этого seq (до прихода ack и обновления participantsWithReadAt).
+   * Снимает дубли conversation:read, когда message$ и скролл дергают markReadSeq с одним seq.
+   */
+  private pendingMarkReadSeqByConvId = new Map<string, number>();
   /** Дебаунс пометки прочитанным по позиции скролла (как в Telegram). */
   private readCursorScrollTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly readViewportMarginPx = 12;
@@ -597,6 +602,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     this.chatSocket.readStatus$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, userId, lastReadSeq }) => {
       if (conversationId !== this.conversationId()) return;
+      const me = this.currentUserId();
+      if (me && userId === me) {
+        const p = this.pendingMarkReadSeqByConvId.get(conversationId) ?? 0;
+        this.pendingMarkReadSeqByConvId.set(conversationId, Math.max(p, lastReadSeq));
+      }
       this.participantsWithReadAt.update((map) => {
         const next = new Map(map);
         next.set(userId, lastReadSeq);
@@ -1202,6 +1212,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
     this.participantsMap.set(map);
     this.participantsWithReadAt.set(readAtMap);
+    const cid = this.conversationId();
+    const me = this.currentUserId();
+    if (cid && me) {
+      const mySeq = readAtMap.get(me);
+      if (mySeq != null && Number.isFinite(mySeq)) {
+        const prevP = this.pendingMarkReadSeqByConvId.get(cid) ?? 0;
+        this.pendingMarkReadSeqByConvId.set(cid, Math.max(prevP, mySeq));
+      }
+    }
     if (ctype === 'direct') {
       this.api.listFriends().subscribe({
         next: (friends) => this.friendIds.set(new Set((friends ?? []).map((f) => f.id))),
@@ -1444,15 +1463,22 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const prev = this.participantsWithReadAt().get(cur);
     if (prev != null && seq <= prev) return;
 
+    const pending = this.pendingMarkReadSeqByConvId.get(conversationId) ?? 0;
+    if (seq <= pending) return;
+    this.pendingMarkReadSeqByConvId.set(conversationId, seq);
+
     this.chatSocket.markAsRead(conversationId, seq).subscribe({
       next: (r) => {
+        this.pendingMarkReadSeqByConvId.set(conversationId, r.lastReadSeq);
         this.participantsWithReadAt.update((m) => {
           const nextMap = new Map(m);
           nextMap.set(cur, r.lastReadSeq);
           return nextMap;
         });
       },
-      error: () => {},
+      error: () => {
+        this.pendingMarkReadSeqByConvId.set(conversationId, prev ?? 0);
+      },
     });
   }
 

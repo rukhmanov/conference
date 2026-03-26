@@ -889,10 +889,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     userId: string,
     peerUserId: string | null,
   ): Promise<void> {
-    const incomingPendingCount =
-      await this.friendships.countIncomingPending(userId);
-    const outgoingPendingCount =
-      await this.friendships.countOutgoingPending(userId);
+    const [incomingPendingCount, outgoingPendingCount] = await Promise.all([
+      this.friendships.countIncomingPending(userId),
+      this.friendships.countOutgoingPending(userId),
+    ]);
     let relationWithPeer: FriendshipRelation | undefined;
     if (peerUserId && peerUserId !== userId) {
       relationWithPeer = await this.friendships.getFriendshipRelation(
