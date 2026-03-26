@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'node:fs';
 import * as http2 from 'node:http2';
@@ -6,42 +6,20 @@ import * as jwt from 'jsonwebtoken';
 
 /** Отправка alert-пушей через Apple Push Notification service (HTTP/2). */
 @Injectable()
-export class ApnsSenderService implements OnModuleInit {
+export class ApnsSenderService {
   private readonly logger = new Logger(ApnsSenderService.name);
   private cachedProviderJwt: string | null = null;
   private cachedProviderJwtUntil = 0;
 
   constructor(private readonly config: ConfigService) {}
 
-  onModuleInit(): void {
-    if (this.isConfigured()) {
-      const mode =
-        this.config.get<string>('APNS_PRODUCTION') === 'true'
-          ? 'production (api.push.apple.com)'
-          : 'sandbox (api.sandbox.push.apple.com)';
-      const topic = this.config.get<string>('APNS_BUNDLE_ID')!.trim();
-      this.logger.log(`APNs ready — ${mode}, topic=${topic}`);
-    } else {
-      this.logger.warn(
-        `APNs disabled — missing: ${this.getApnsEnvGaps().join(', ')}`,
-      );
-    }
-  }
-
-  /** Что не задано или невалидно (только имена переменных, без секретов). */
-  getApnsEnvGaps(): string[] {
-    const gaps: string[] = [];
-    if (!this.config.get<string>('APNS_KEY_ID')?.trim()) gaps.push('APNS_KEY_ID');
-    if (!this.config.get<string>('APNS_TEAM_ID')?.trim()) gaps.push('APNS_TEAM_ID');
-    if (!this.config.get<string>('APNS_BUNDLE_ID')?.trim()) gaps.push('APNS_BUNDLE_ID');
-    if (!this.getPrivateKeyPem().trim()) {
-      gaps.push('APNS_P8 or readable APNS_P8_PATH');
-    }
-    return gaps;
-  }
-
   isConfigured(): boolean {
-    return this.getApnsEnvGaps().length === 0;
+    return (
+      !!this.getPrivateKeyPem() &&
+      !!this.config.get<string>('APNS_KEY_ID')?.trim() &&
+      !!this.config.get<string>('APNS_TEAM_ID')?.trim() &&
+      !!this.config.get<string>('APNS_BUNDLE_ID')?.trim()
+    );
   }
 
   private getPrivateKeyPem(): string {
@@ -53,7 +31,7 @@ export class ApnsSenderService implements OnModuleInit {
     if (p) {
       try {
         return fs.readFileSync(p, 'utf8');
-      } catch (e) {
+      } catch {
         this.logger.warn(`APNS_P8_PATH: cannot read ${p}`);
         return '';
       }
@@ -143,21 +121,13 @@ export class ApnsSenderService implements OnModuleInit {
               });
 
               let status = 0;
-              let apnsReasonBody = '';
               req.on('response', (headers) => {
                 status = Number(headers[':status'] ?? 0);
               });
               req.setEncoding('utf8');
-              req.on('data', (chunk: string) => {
-                apnsReasonBody += chunk;
-              });
+              req.on('data', () => {});
               req.on('end', () => {
                 result.set(rawToken, status);
-                if (status !== 200 && apnsReasonBody.trim()) {
-                  this.logger.warn(
-                    `APNs HTTP ${status} appleReply=${apnsReasonBody.trim().slice(0, 500)}`,
-                  );
-                }
                 resolve();
               });
               req.on('error', (err) => {

@@ -22,19 +22,11 @@ export class PushService {
 
   async register(userId: string, dto: RegisterPushDeviceDto): Promise<void> {
     const tokenRaw = dto?.token;
-    const tokenLen = typeof tokenRaw === 'string' ? tokenRaw.trim().length : 0;
-    const platformIn = dto?.platform === 'android' ? 'android' : 'ios';
-    this.logger.log(
-      `[push-device] POST body ok? tokenLen=${tokenLen} platform=${platformIn} userId=…${userId.slice(-8)}`,
-    );
-
     if (typeof tokenRaw !== 'string' || tokenRaw.trim().length < 10) {
-      this.logger.warn(`[push-device] reject: token missing or too short`);
       throw new BadRequestException('token required');
     }
     const deviceToken = this.apns.normalizeDeviceToken(tokenRaw);
     if (!deviceToken) {
-      this.logger.warn(`[push-device] reject: normalizeDeviceToken empty`);
       throw new BadRequestException('invalid token');
     }
     const platform =
@@ -46,16 +38,10 @@ export class PushService {
     if (existing) {
       existing.platform = platform;
       await this.deviceRepo.save(existing);
-      this.logger.log(
-        `[push-device] DB updated existing row userId=…${userId.slice(-8)} tokenSuffix=…${deviceToken.slice(-8)}`,
-      );
       return;
     }
     await this.deviceRepo.save(
       this.deviceRepo.create({ userId, deviceToken, platform }),
-    );
-    this.logger.log(
-      `[push-device] DB inserted userId=…${userId.slice(-8)} platform=${platform} tokenSuffix=…${deviceToken.slice(-8)}`,
     );
   }
 
@@ -91,7 +77,7 @@ export class PushService {
       if (!this.loggedApnsIncomplete) {
         this.loggedApnsIncomplete = true;
         this.logger.warn(
-          `APNs env incomplete — push skipped. Missing or invalid: ${this.apns.getApnsEnvGaps().join(', ')}`,
+          'APNs env incomplete — push skipped (APNS_P8 or APNS_P8_PATH, KEY_ID, TEAM_ID, BUNDLE_ID)',
         );
       } else {
         this.logger.debug('APNs env incomplete — push skipped');
@@ -103,9 +89,6 @@ export class PushService {
       where: { userId: In(recipientUserIds), platform: 'ios' },
     });
     if (!devices.length) {
-      this.logger.debug(
-        `Push skipped: no iOS push_device rows for ${recipientUserIds.length} recipient(s) (user ids: ${recipientUserIds.join(', ')})`,
-      );
       return;
     }
 
@@ -131,12 +114,8 @@ export class PushService {
       return;
     }
 
-    let ok = 0;
     for (const [rawToken, status] of statusByToken) {
-      if (status === 200) {
-        ok++;
-        continue;
-      }
+      if (status === 200) continue;
       if (status === 410) {
         const norm = this.apns.normalizeDeviceToken(rawToken);
         await this.deviceRepo.delete({ deviceToken: norm });
@@ -144,19 +123,8 @@ export class PushService {
         continue;
       }
       this.logger.warn(
-        `APNs non-OK status=${status} (${this.apnsNonOkHint(status)}) tokenSuffix=…${rawToken.slice(-8)}`,
+        `APNs non-OK status=${status} tokenSuffix=…${rawToken.slice(-8)}`,
       );
     }
-    if (ok === deliveries.length) {
-      this.logger.debug(`APNs delivered to ${ok} device(s)`);
-    }
-  }
-
-  /** Краткая подсказка по частым кодам ответа APNs. */
-  private apnsNonOkHint(status: number): string {
-    if (status === 400) return 'проверьте APNS_PRODUCTION vs тип сборки iOS';
-    if (status === 403) return 'topic/ключ Apple';
-    if (status === 0) return 'сеть/HTTP2';
-    return 'см. таблицу Apple';
   }
 }

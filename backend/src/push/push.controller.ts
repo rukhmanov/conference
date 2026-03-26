@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Delete,
-  Logger,
   Post,
   Req,
   UseGuards,
@@ -14,8 +13,6 @@ import { RegisterPushDeviceDto } from './dto/register-push-device.dto';
 
 @Controller('push')
 export class PushController {
-  private readonly logger = new Logger(PushController.name);
-
   constructor(private readonly push: PushService) {}
 
   @Post('devices')
@@ -24,10 +21,6 @@ export class PushController {
     @Req() req: Request & { user: JwtPayload },
     @Body() body: RegisterPushDeviceDto,
   ): Promise<{ ok: true }> {
-    /** Если 401 — сюда не попадём: смотри клиент [push-flow] step 16 и валидность JWT. */
-    this.logger.log(
-      `[push-device] authorized POST /push/devices sub=…${req.user.sub.slice(-8)}`,
-    );
     await this.push.register(req.user.sub, body);
     return { ok: true };
   }
