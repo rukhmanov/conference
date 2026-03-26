@@ -15,6 +15,8 @@ const STORAGE_KEY = 'dialogium_push_device_token';
 export class PushRegistrationService {
   private listenersReady = false;
   private registerInFlight: Promise<void> | null = null;
+  /** Склеить всплеск вызовов (currentUser$, app init) в один проход регистрации. */
+  private tryRegisterDebounce: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly http: HttpClient) {}
 
@@ -56,8 +58,20 @@ export class PushRegistrationService {
     if (!localStorage.getItem('auth_token')) {
       return Promise.resolve();
     }
-    if (this.registerInFlight) return this.registerInFlight;
 
+    return new Promise((resolve) => {
+      if (this.tryRegisterDebounce != null) {
+        clearTimeout(this.tryRegisterDebounce);
+      }
+      this.tryRegisterDebounce = setTimeout(() => {
+        this.tryRegisterDebounce = null;
+        void this.runRegisterWork().finally(() => resolve());
+      }, 550);
+    });
+  }
+
+  private async runRegisterWork(): Promise<void> {
+    if (this.registerInFlight) return this.registerInFlight;
     this.registerInFlight = this.doRegister().finally(() => {
       this.registerInFlight = null;
     });
@@ -69,6 +83,12 @@ export class PushRegistrationService {
     this.listenersReady = true;
 
     void PushNotifications.addListener('registration', (ev) => {
+      const v = ev.value?.trim();
+      if (v) {
+        console.info('[push] APNs token received, len=', v.length);
+      } else {
+        console.warn('[push] registration event with empty token');
+      }
       void this.sendTokenToBackend(ev.value);
     });
 
@@ -102,6 +122,11 @@ export class PushRegistrationService {
       return;
     }
 
+    const cached = localStorage.getItem(STORAGE_KEY)?.trim();
+    if (cached) {
+      void this.sendTokenToBackend(cached);
+    }
+
     await PushNotifications.register();
   }
 
@@ -121,6 +146,7 @@ export class PushRegistrationService {
           platform,
         }),
       );
+      console.info('[push] device token registered on server', { platform });
     } catch (e) {
       console.warn('[push] failed to register token on server', e);
     }

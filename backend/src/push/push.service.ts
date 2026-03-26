@@ -105,10 +105,16 @@ export class PushService {
     }
 
     for (const [rawToken, status] of statusByToken) {
+      if (status === 200) continue;
       if (status === 410) {
         const norm = this.apns.normalizeDeviceToken(rawToken);
         await this.deviceRepo.delete({ deviceToken: norm });
+        this.logger.warn(`APNs 410 Gone — device token removed`);
+        continue;
       }
+      this.logger.warn(
+        `APNs non-OK status=${status} tokenSuffix=…${rawToken.slice(-8)}`,
+      );
     }
   }
 }
