@@ -71,26 +71,21 @@ export class PushService {
    */
   async notifyNewMessage(params: {
     recipientUserIds: string[];
-    senderId: string;
     title: string;
     body: string;
     conversationId: string;
     messageId: string;
     badgeByUserId: Map<string, number>;
     senderAvatarUrl?: string | null;
-    /** iOS: communication — круг слева (как в «Сообщениях»); attachment — крупное превью под текстом. */
-    iosAvatarLayout?: 'communication' | 'attachment';
   }): Promise<void> {
     const {
       recipientUserIds,
-      senderId,
       title,
       body,
       conversationId,
       messageId,
       badgeByUserId,
       senderAvatarUrl,
-      iosAvatarLayout = 'communication',
     } = params;
 
     if (!recipientUserIds.length) return;
@@ -118,13 +113,9 @@ export class PushService {
     const custom: Record<string, string> = {
       conversationId,
       messageId,
-      senderId,
     };
     if (imageUrl) {
       custom.senderAvatarUrl = imageUrl;
-      if (iosAvatarLayout === 'attachment') {
-        custom.avatarLayout = 'attachment';
-      }
     }
 
     const deliveries = devices.map((d) => ({

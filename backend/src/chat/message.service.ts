@@ -778,7 +778,6 @@ export class MessageService implements OnModuleInit {
 
     await this.push.notifyNewMessage({
       recipientUserIds: recipientIds,
-      senderId,
       title,
       body,
       conversationId,
