@@ -13,13 +13,20 @@ export class ApnsSenderService {
 
   constructor(private readonly config: ConfigService) {}
 
+  /** Что не задано или невалидно (только имена переменных, без секретов). */
+  getApnsEnvGaps(): string[] {
+    const gaps: string[] = [];
+    if (!this.config.get<string>('APNS_KEY_ID')?.trim()) gaps.push('APNS_KEY_ID');
+    if (!this.config.get<string>('APNS_TEAM_ID')?.trim()) gaps.push('APNS_TEAM_ID');
+    if (!this.config.get<string>('APNS_BUNDLE_ID')?.trim()) gaps.push('APNS_BUNDLE_ID');
+    if (!this.getPrivateKeyPem().trim()) {
+      gaps.push('APNS_P8 or readable APNS_P8_PATH');
+    }
+    return gaps;
+  }
+
   isConfigured(): boolean {
-    return (
-      !!this.getPrivateKeyPem() &&
-      !!this.config.get<string>('APNS_KEY_ID')?.trim() &&
-      !!this.config.get<string>('APNS_TEAM_ID')?.trim() &&
-      !!this.config.get<string>('APNS_BUNDLE_ID')?.trim()
-    );
+    return this.getApnsEnvGaps().length === 0;
   }
 
   private getPrivateKeyPem(): string {

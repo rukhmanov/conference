@@ -123,7 +123,6 @@ export class ChatShellComponent implements OnDestroy {
   private destroy$ = new Subject<void>();
 
   private currentUserId: string | null = null;
-  private joinedConversationIds = new Set<string>();
 
   /** Активные таймеры «истечения» индикатора печати (если не пришёл isTyping: false). */
   private typingExpiryTimers = new Map<string, Map<string, ReturnType<typeof setTimeout>>>();
@@ -290,9 +289,7 @@ export class ChatShellComponent implements OnDestroy {
     for (const t of this.participantNameFetchTimers.values()) clearTimeout(t);
     this.participantNameFetchTimers.clear();
     this.inFlightParticipantFetch.clear();
-    // Освобождаем комнаты, на которые подписывался chat-shell.
-    for (const id of this.joinedConversationIds) this.chatSocket.leaveConversation(id);
-    this.joinedConversationIds.clear();
+    // conversation:* не покидаем: маска живёт в ChatSocketService — иначе с других вкладок/разделов нет message/read-status.
 
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.onVisibilityChange);
@@ -346,10 +343,10 @@ export class ChatShellComponent implements OnDestroy {
         this.conversations.set(list);
         this.pruneTypingToConversations(list.map((c) => c.id));
         this.syncBrowserTabIndicator();
-        this.syncJoinedConversationRooms(list);
+        this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
       },
       error: () => {
-        this.syncJoinedConversationRooms(this.conversations());
+        this.chatSocket.syncListConversationRooms(this.conversations().map((c) => c.id));
       },
       complete: () => {
         this.loading.set(false);
@@ -377,7 +374,7 @@ export class ChatShellComponent implements OnDestroy {
         this.conversations.set(list);
         this.pruneTypingToConversations(list.map((c) => c.id));
         this.syncBrowserTabIndicator();
-        this.syncJoinedConversationRooms(list);
+        this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
       },
       error: () => {},
     });
@@ -453,22 +450,6 @@ export class ChatShellComponent implements OnDestroy {
       },
       error: () => {},
       });
-  }
-
-  private syncJoinedConversationRooms(conversations: ConversationListItem[]): void {
-    const next = new Set(conversations.map((c) => c.id));
-
-    for (const id of next) {
-      if (this.joinedConversationIds.has(id)) continue;
-      this.chatSocket.joinConversation(id);
-    }
-
-    for (const id of this.joinedConversationIds) {
-      if (next.has(id)) continue;
-      this.chatSocket.leaveConversation(id);
-    }
-
-    this.joinedConversationIds = next;
   }
 
   formatUnreadCount(n: number): string {

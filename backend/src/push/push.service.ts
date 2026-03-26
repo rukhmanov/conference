@@ -12,6 +12,7 @@ import type { RegisterPushDeviceDto } from './dto/register-push-device.dto';
 @Injectable()
 export class PushService {
   private readonly logger = new Logger(PushService.name);
+  private loggedApnsIncomplete = false;
 
   constructor(
     @InjectRepository(PushDevice)
@@ -73,7 +74,14 @@ export class PushService {
     if (!recipientUserIds.length) return;
 
     if (!this.apns.isConfigured()) {
-      this.logger.debug('APNs env incomplete — push skipped');
+      if (!this.loggedApnsIncomplete) {
+        this.loggedApnsIncomplete = true;
+        this.logger.warn(
+          `APNs env incomplete — push skipped. Missing or invalid: ${this.apns.getApnsEnvGaps().join(', ')}`,
+        );
+      } else {
+        this.logger.debug('APNs env incomplete — push skipped');
+      }
       return;
     }
 

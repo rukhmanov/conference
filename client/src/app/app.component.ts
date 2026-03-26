@@ -1,12 +1,13 @@
-import { ChangeDetectionStrategy, Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit } from '@angular/core';
 import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { ChatApiService } from './services/chat-api.service';
 import { CurrentUserService } from './auth/current-user.service';
-import { ChatSocketService } from './services/chat-socket.service';
+import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from './services/chat-socket.service';
 import { PushRegistrationService } from './services/push-registration.service';
 import { AppIconBadgeService } from './services/app-icon-badge.service';
+import { ConversationListRefreshService } from './services/conversation-list-refresh.service';
 
 @Component({
   selector: 'app-root',
@@ -14,13 +15,20 @@ import { AppIconBadgeService } from './services/app-icon-badge.service';
   templateUrl: 'app.component.html',
   imports: [IonApp, IonRouterOutlet],
 })
-export class AppComponent implements OnInit {
+export class AppComponent implements OnInit, OnDestroy {
   private chatApi = inject(ChatApiService);
   private currentUser = inject(CurrentUserService);
   private chatSocket = inject(ChatSocketService);
   private push = inject(PushRegistrationService);
   private iconBadge = inject(AppIconBadgeService);
+  private convListRefresh = inject(ConversationListRefreshService);
   private didSync = false;
+
+  private readonly onStorageTabSync = (e: StorageEvent): void => {
+    if (e.key !== CHAT_TAB_SYNC_STORAGE_KEY || e.newValue == null) return;
+    if (!localStorage.getItem('auth_token')) return;
+    this.convListRefresh.invalidate();
+  };
 
   ngOnInit(): void {
     const token = localStorage.getItem('auth_token');
@@ -30,6 +38,15 @@ export class AppComponent implements OnInit {
     }
     if (Capacitor.isNativePlatform()) {
       void App.addListener('resume', () => this.syncNativeIconBadgeFromServer());
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('storage', this.onStorageTabSync);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', this.onStorageTabSync);
     }
   }
 

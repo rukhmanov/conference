@@ -72,6 +72,9 @@ function logReceivedError(event: string, payload?: unknown): void {
   if (SOCKET_LOG) console.log('%c ← ' + event + ' (error)', 'color: #ef4444; font-weight: bold', payload ?? '');
 }
 
+/** Событие storage в других вкладках браузера для перезагрузки списка чатов. */
+export const CHAT_TAB_SYNC_STORAGE_KEY = 'dialogium_chat_tabsync';
+
 @Injectable({ providedIn: 'root' })
 export class ChatSocketService implements OnDestroy {
   private convListRefresh = inject(ConversationListRefreshService);
@@ -80,6 +83,13 @@ export class ChatSocketService implements OnDestroy {
   private socket: Socket | null = null;
   private token: string | null = null;
   private connecting = false;
+
+  /**
+   * Диалоги из последнего списка чатов: подписка сохраняется при уходе на «Контакты» / другой таб Ionic,
+   * иначе сокет выходит из всех conversation:* и перестаёт получать message/read-status.
+   */
+  private listSubscriptionIds = new Set<string>();
+  private bumpListTimer: ReturnType<typeof setTimeout> | null = null;
 
   private friendshipChangedSubject = new Subject<FriendshipChangedEvent>();
   /** Блок / разблок с сервера (другая сторона) — обновить UI без ожидания list. */
@@ -140,6 +150,7 @@ export class ChatSocketService implements OnDestroy {
     this.connecting = true;
     this.socket?.removeAllListeners();
     this.socket?.disconnect();
+    this.joinedConversationCounts.clear();
     this.socket = io(environment.socketUrl, {
       path: '/socket.io',
       auth: { token: authToken },
@@ -149,6 +160,7 @@ export class ChatSocketService implements OnDestroy {
 
     this.socket.on('connect', () => {
       this.connecting = false;
+      this.rejoinListSubscriptionRoomsAfterConnect();
     });
     this.socket.on('connect_error', () => {
       this.connecting = false;
@@ -156,6 +168,7 @@ export class ChatSocketService implements OnDestroy {
     this.socket.on('message', (msg: IncomingChatMessage) => {
       logReceived('message', msg);
       this.messageSubject.next(msg);
+      this.scheduleConversationListResync('message');
     });
     this.socket.on('typing', (payload: TypingPayload) => {
       logReceived('typing', payload);
@@ -173,14 +186,17 @@ export class ChatSocketService implements OnDestroy {
         lastReadSeq: payload.lastReadSeq,
         ...(unreadCount !== undefined ? { unreadCount } : {}),
       });
+      this.scheduleConversationListResync('read-status');
     });
     this.socket.on('message:deleted', (payload: { conversationId: string; messageIds: string[] }) => {
       logReceived('message:deleted', payload);
       this.messageDeletedSubject.next(payload);
+      this.scheduleConversationListResync('message:deleted');
     });
     this.socket.on('message:updated', (payload: { conversationId: string; message: IncomingChatMessage }) => {
       logReceived('message:updated', payload);
       this.messageUpdatedSubject.next(payload);
+      this.scheduleConversationListResync('message:updated');
     });
     this.socket.on('presence:snapshot', (payload: { userIds?: string[] }) => {
       logReceived('presence:snapshot', payload);
@@ -260,6 +276,59 @@ export class ChatSocketService implements OnDestroy {
       logReceived('contacts:sync', payload);
       this.contactsRealtime.applyContactsSyncPayload(payload);
     });
+  }
+
+  /**
+   * Обновить списки чатов на всех вкладках/экземплярах shell: новый диалог, рассинхрон, второй таб браузера.
+   */
+  private scheduleConversationListResync(_reason: string): void {
+    if (this.bumpListTimer != null) {
+      clearTimeout(this.bumpListTimer);
+    }
+    this.bumpListTimer = setTimeout(() => {
+      this.bumpListTimer = null;
+      this.convListRefresh.invalidate();
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(CHAT_TAB_SYNC_STORAGE_KEY, String(Date.now()));
+        }
+      } catch {
+        /* приватный режим и т.п. */
+      }
+    }, 450);
+  }
+
+  /** Синхронизация комнаты сокета с текущим списком диалогов (маска живёт в сервисе, не в ChatShell). */
+  syncListConversationRooms(conversationIds: string[]): void {
+    if (!this.socket?.connected) {
+      const next = new Set(conversationIds.filter((id) => typeof id === 'string' && id));
+      this.listSubscriptionIds = next;
+      return;
+    }
+    const next = new Set(conversationIds.filter((id) => typeof id === 'string' && id));
+    for (const id of this.listSubscriptionIds) {
+      if (!next.has(id)) {
+        this.leaveConversation(id);
+      }
+    }
+    for (const id of next) {
+      if (!this.listSubscriptionIds.has(id)) {
+        this.joinConversation(id);
+      }
+    }
+    this.listSubscriptionIds = next;
+  }
+
+  /** После переподключения сервер забыл комнаты — восстанавливаем подписки по последнему списку чатов. */
+  private rejoinListSubscriptionRoomsAfterConnect(): void {
+    if (!this.socket?.connected || this.listSubscriptionIds.size === 0) return;
+    for (const id of this.listSubscriptionIds) {
+      const prev = this.joinedConversationCounts.get(id) ?? 0;
+      if (prev > 0) continue;
+      this.joinedConversationCounts.set(id, 1);
+      logSent('conversation:join', { conversationId: id });
+      this.socket.emit('conversation:join', { conversationId: id });
+    }
   }
 
   private currentConversationId: string | null = null;
@@ -529,6 +598,11 @@ export class ChatSocketService implements OnDestroy {
     this.connecting = false;
     this.currentConversationId = null;
     this.joinedConversationCounts.clear();
+    this.listSubscriptionIds.clear();
+    if (this.bumpListTimer != null) {
+      clearTimeout(this.bumpListTimer);
+      this.bumpListTimer = null;
+    }
     this.onlineUserIdsState.set(new Set());
     this.lastSeenAtByUserIdState.set(new Map());
     this.contactsRealtime.reset();
