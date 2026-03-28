@@ -9,6 +9,10 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../environments/environment';
 import { PushRegistrationService } from '../services/push-registration.service';
+import { ConversationListStoreService } from '../services/conversation-list-store.service';
+import { ContactsDataStoreService } from '../services/contacts-data-store.service';
+import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
+import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
 
 export interface AuthUser {
   yandexUser?: YandexUser;
@@ -93,12 +97,23 @@ export class AuthService {
 
   async clearAllAuthData(): Promise<void> {
     await this.injector.get(PushRegistrationService).unregisterFromBackend();
+    this.injector.get(ChatSocketService).connect(null);
+    this.injector.get(ConversationListStoreService).clear();
+    this.injector.get(ContactsDataStoreService).clear();
+    this.injector.get(ChatThreadCacheService).clear();
     await this.signOut();
     localStorage.removeItem('auth_token');
+    localStorage.removeItem('refresh_token');
+    localStorage.removeItem('current_user');
     localStorage.removeItem('yandex_access_token');
     localStorage.removeItem('google_access_token');
     localStorage.removeItem('yandex_auth_state');
     localStorage.removeItem('google_auth_state');
+    try {
+      localStorage.removeItem(CHAT_TAB_SYNC_STORAGE_KEY);
+    } catch {
+      /* приватный режим и т.п. */
+    }
     await new Promise((r) => setTimeout(r, 150));
   }
 

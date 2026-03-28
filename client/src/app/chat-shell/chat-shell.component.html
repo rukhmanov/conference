@@ -13,8 +13,8 @@
       debounce="200"></ion-searchbar>
     <div class="tg-archive-row">
       <ion-button fill="clear" size="small" class="tg-archive-btn" (click)="toggleArchiveView()"
-        [class.tg-archive-btn-active]="archiveMode() === 'archived'" [attr.aria-pressed]="archiveMode() === 'archived'">
-        @if (archiveMode() === 'archived') {
+        [class.tg-archive-btn-active]="listStore.archiveViewMode() === 'archived'" [attr.aria-pressed]="listStore.archiveViewMode() === 'archived'">
+        @if (listStore.archiveViewMode() === 'archived') {
         <ion-icon name="chevron-down-outline" class="tg-archive-back-icon"></ion-icon>
         } @else {
         <ion-icon name="archive-outline"></ion-icon>

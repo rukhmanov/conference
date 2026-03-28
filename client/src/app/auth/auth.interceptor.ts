@@ -4,6 +4,9 @@ import { catchError, switchMap, throwError, from } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
 import { LocalAuthService } from './local-auth.service';
+import { ChatSocketService } from '../services/chat-socket.service';
+import { ConversationListStoreService } from '../services/conversation-list-store.service';
+import { ContactsDataStoreService } from '../services/contacts-data-store.service';
 
 let isRefreshing = false;
 
@@ -23,6 +26,9 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   const handle401 = (error: HttpErrorResponse, originalReq: typeof req) => {
     if (error.error?.message?.includes('заблокирован')) {
+      inject(ChatSocketService).connect(null);
+      inject(ConversationListStoreService).clear();
+      inject(ContactsDataStoreService).clear();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('refresh_token');
       localStorage.removeItem('current_user');

@@ -27,6 +27,7 @@ import {
   ellipsisVerticalOutline,
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
+import { ContactsDataStoreService } from '../services/contacts-data-store.service';
 import { ReportModalComponent } from '../reports/report-modal.component';
 import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
@@ -57,6 +58,7 @@ import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skel
 export class GroupPage {
   private content = viewChild(IonContent);
   private api = inject(ChatApiService);
+  private contactsStore = inject(ContactsDataStoreService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
@@ -214,6 +216,11 @@ export class GroupPage {
 
   openAddMembers() {
     this.addMembersOpen.set(true);
+    const cached = this.contactsStore.friends();
+    if (cached.length > 0) {
+      this.friends.set(cached);
+      return;
+    }
     this.api.listFriends().subscribe({
       next: (list) => this.friends.set(list ?? []),
       error: () => this.friends.set([]),

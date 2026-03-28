@@ -5,6 +5,8 @@ import { IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { chatbubbleOutline, peopleOutline, settingsOutline } from 'ionicons/icons';
 import { ContactsRealtimeService } from '../services/contacts-realtime.service';
+import { ConversationListStoreService } from '../services/conversation-list-store.service';
+import { ContactsDataStoreService } from '../services/contacts-data-store.service';
 
 @Component({
   selector: 'app-tabs',
@@ -22,6 +24,8 @@ import { ContactsRealtimeService } from '../services/contacts-realtime.service';
 })
 export class TabsPage {
   private contactsRt = inject(ContactsRealtimeService);
+  private conversationListStore = inject(ConversationListStoreService);
+  private contactsDataStore = inject(ContactsDataStoreService);
 
   /** Только входящие заявки (сокет `contacts:sync`). */
   readonly contactsRequestsBadge = this.contactsRt.incomingPendingCount;
@@ -32,5 +36,7 @@ export class TabsPage {
       peopleOutline,
       settingsOutline,
     });
+    this.conversationListStore.bootstrapActiveIfEmpty();
+    this.contactsDataStore.bootstrapIfNeverLoaded();
   }
 }

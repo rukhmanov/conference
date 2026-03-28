@@ -3,6 +3,10 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, BehaviorSubject, firstValueFrom } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
+import { ConversationListStoreService } from '../services/conversation-list-store.service';
+import { ContactsDataStoreService } from '../services/contacts-data-store.service';
+import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
+import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
 
 export interface LoginRequest {
   email: string;
@@ -57,7 +61,13 @@ export class LocalAuthService {
   private currentUserSubject = new BehaviorSubject<User | null>(null);
   public currentUser$ = this.currentUserSubject.asObservable();
 
-  constructor(private http: HttpClient) {
+  constructor(
+    private http: HttpClient,
+    private conversationListStore: ConversationListStoreService,
+    private contactsDataStore: ContactsDataStoreService,
+    private chatSocket: ChatSocketService,
+    private chatThreadCache: ChatThreadCacheService,
+  ) {
     this.loadStoredUser();
   }
 
@@ -100,9 +110,18 @@ export class LocalAuthService {
   }
 
   async logout(): Promise<void> {
+    this.chatSocket.connect(null);
     localStorage.removeItem('auth_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('current_user');
+    this.conversationListStore.clear();
+    this.contactsDataStore.clear();
+    this.chatThreadCache.clear();
+    try {
+      localStorage.removeItem(CHAT_TAB_SYNC_STORAGE_KEY);
+    } catch {
+      /* приватный режим и т.п. */
+    }
     this.currentUserSubject.next(null);
     await new Promise((r) => setTimeout(r, 100));
   }

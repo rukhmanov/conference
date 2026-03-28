@@ -1,5 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   IonHeader,
@@ -30,8 +29,7 @@ import {
   refreshOutline,
   videocamOutline,
 } from 'ionicons/icons';
-import { ChatSocketService } from '../services/chat-socket.service';
-import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
+import { ConversationListStoreService } from '../services/conversation-list-store.service';
 import type { ConversationListItem } from '../services/chat-api.service';
 import { conversationListPreviewIcon, conversationListPreviewText } from '../shared/conversation-preview';
 import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
@@ -63,13 +61,11 @@ import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skel
   ],
 })
 export class HomePage {
-  private chatSocket = inject(ChatSocketService);
   private router = inject(Router);
-  private convListRefresh = inject(ConversationListRefreshService);
-  private destroyRef = inject(DestroyRef);
+  private listStore = inject(ConversationListStoreService);
 
   loading = signal(false);
-  conversations = signal<ConversationListItem[]>([]);
+  readonly conversations = this.listStore.activeConversations;
 
   readonly showHomeListSkeleton = computed(
     () => this.loading() && this.conversations().length === 0,
@@ -87,25 +83,11 @@ export class HomePage {
       videocamOutline,
     });
     this.refresh();
-
-    this.convListRefresh.listInvalidate$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.chatSocket.listConversations().subscribe({
-        next: (rows) => this.conversations.set(rows ?? []),
-        error: () => {},
-      });
-    });
   }
 
   refresh(ev?: CustomEvent) {
     this.loading.set(true);
-    this.chatSocket.listConversations().subscribe({
-      next: (rows) => this.conversations.set(rows ?? []),
-      error: () => this.conversations.set([]),
-      complete: () => {
-        this.loading.set(false);
-        (ev?.target as { complete?: () => void } | undefined)?.complete?.();
-      },
-    });
+    this.listStore.syncActiveFromServer(ev, () => this.loading.set(false));
   }
 
   openChat(id: string) {

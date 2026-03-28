@@ -1,6 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import {
   IonAvatar,
   IonBadge,
@@ -28,9 +27,9 @@ import {
   searchOutline,
 } from 'ionicons/icons';
 import { Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
 import { ChatApiService, ApiUser } from '../services/chat-api.service';
 import { ContactsRealtimeService } from '../services/contacts-realtime.service';
+import { ContactsDataStoreService } from '../services/contacts-data-store.service';
 import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
@@ -46,18 +45,18 @@ type Tab = 'friends' | 'requests';
     CommonModule,
     TgPageHeaderComponent,
     IonContent,
-  IonSegment,
-  IonSegmentButton,
-  IonList,
-  IonListHeader,
-  IonAvatar,
-  IonItem,
-  IonLabel,
-  IonSearchbar,
-  IonButton,
-  IonBadge,
-  IonIcon,
-  TgListSkeletonComponent,
+    IonSegment,
+    IonSegmentButton,
+    IonList,
+    IonListHeader,
+    IonAvatar,
+    IonItem,
+    IonLabel,
+    IonSearchbar,
+    IonButton,
+    IonBadge,
+    IonIcon,
+    TgListSkeletonComponent,
   ],
 })
 export class FriendsPage {
@@ -65,26 +64,24 @@ export class FriendsPage {
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
   private contactsRt = inject(ContactsRealtimeService);
-  private destroyRef = inject(DestroyRef);
+  private contactsStore = inject(ContactsDataStoreService);
 
   tab = signal<Tab>('friends');
 
-  friends = signal<ApiUser[]>([]);
-  requests = signal<{ friendshipId: string; from: ApiUser }[]>([]);
-  outgoing = signal<{ friendshipId: string; to: ApiUser }[]>([]);
+  readonly friends = this.contactsStore.friends;
+  readonly requests = this.contactsStore.requests;
+  readonly outgoing = this.contactsStore.outgoing;
 
   q = signal('');
-  /** Первая загрузка списков контактов и заявок (без повторного скелетона при loadRequestsOnly). */
-  listLoading = signal(true);
 
   readonly showFriendsSkeleton = computed(
-    () => this.listLoading() && this.tab() === 'friends' && this.friends().length === 0,
+    () => this.tab() === 'friends' && this.contactsStore.listLoading() && this.friends().length === 0,
   );
 
   readonly showRequestsSkeleton = computed(
     () =>
-      this.listLoading() &&
       this.tab() === 'requests' &&
+      this.contactsStore.listLoading() &&
       this.requests().length === 0 &&
       this.outgoing().length === 0,
   );
@@ -97,11 +94,10 @@ export class FriendsPage {
       (u) =>
         u.displayName?.toLowerCase().includes(query) ||
         u.email?.toLowerCase().includes(query) ||
-        u.username?.toLowerCase().includes(query)
+        u.username?.toLowerCase().includes(query),
     );
   });
 
-  /** Бейдж на сегменте «Заявки» — только входящие (исходящие не считаем). */
   readonly requestsTabBadge = this.contactsRt.incomingPendingCount;
 
   constructor() {
@@ -113,49 +109,7 @@ export class FriendsPage {
       closeOutline,
       arrowUndoOutline,
     });
-    this.load();
-    this.contactsRt.contactsSync$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.loadRequestsOnly());
-  }
-
-  load() {
-    this.listLoading.set(true);
-    forkJoin({
-      friends: this.api.listFriends(),
-      incoming: this.api.listFriendRequests(),
-      outgoing: this.api.listOutgoingFriendRequests(),
-    }).subscribe({
-      next: ({ friends, incoming, outgoing }) => {
-        this.friends.set(friends ?? []);
-        this.requests.set(incoming ?? []);
-        this.outgoing.set(outgoing ?? []);
-        this.contactsRt.seedPendingCountsFromHttp(
-          (incoming ?? []).length,
-          (outgoing ?? []).length,
-        );
-        this.listLoading.set(false);
-      },
-      error: () => {
-        this.friends.set([]);
-        this.requests.set([]);
-        this.outgoing.set([]);
-        this.listLoading.set(false);
-      },
-    });
-  }
-
-  private loadRequestsOnly() {
-    forkJoin({
-      incoming: this.api.listFriendRequests(),
-      outgoing: this.api.listOutgoingFriendRequests(),
-    }).subscribe({
-      next: ({ incoming, outgoing }) => {
-        this.requests.set(incoming ?? []);
-        this.outgoing.set(outgoing ?? []);
-      },
-      error: () => {},
-    });
+    this.contactsStore.ensureFreshOnContactsEnter();
   }
 
   async requestFriend(id: string) {
@@ -163,7 +117,7 @@ export class FriendsPage {
       next: async () => {
         const toast = await this.toastCtrl.create({ message: 'Заявка отправлена', duration: 1600, color: 'success' });
         await toast.present();
-        this.load();
+        this.contactsStore.refreshAll(false);
       },
       error: async (e) => {
         const toast = await this.toastCtrl.create({
@@ -181,7 +135,7 @@ export class FriendsPage {
       next: async () => {
         const toast = await this.toastCtrl.create({ message: 'Заявка принята', duration: 1600, color: 'success' });
         await toast.present();
-        this.load();
+        this.contactsStore.refreshAll(false);
       },
       error: async (e) => {
         const toast = await this.toastCtrl.create({
@@ -199,7 +153,7 @@ export class FriendsPage {
       next: async () => {
         const toast = await this.toastCtrl.create({ message: 'Заявка отклонена', duration: 1600, color: 'medium' });
         await toast.present();
-        this.load();
+        this.contactsStore.refreshAll(false);
       },
       error: async (e) => {
         const toast = await this.toastCtrl.create({
@@ -217,7 +171,7 @@ export class FriendsPage {
       next: async () => {
         const toast = await this.toastCtrl.create({ message: 'Заявка отозвана', duration: 1600, color: 'success' });
         await toast.present();
-        this.load();
+        this.contactsStore.refreshAll(false);
       },
       error: async (e) => {
         const toast = await this.toastCtrl.create({
@@ -248,4 +202,3 @@ export class FriendsPage {
     this.q.set((ev as CustomEvent).detail?.value ?? '');
   }
 }
-

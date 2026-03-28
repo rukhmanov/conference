@@ -16,6 +16,7 @@ import { addIcons } from 'ionicons';
 import { addOutline } from 'ionicons/icons';
 import { forkJoin } from 'rxjs';
 import { ChatApiService, ApiUser } from '../services/chat-api.service';
+import { ContactsDataStoreService } from '../services/contacts-data-store.service';
 import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
@@ -42,6 +43,7 @@ export class GroupsPage {
   private api = inject(ChatApiService);
   private router = inject(Router);
   private toastCtrl = inject(ToastController);
+  private contactsStore = inject(ContactsDataStoreService);
 
   groups = signal<{ id: string; name: string; avatarUrl: string | null }[]>([]);
   friends = signal<ApiUser[]>([]);
@@ -65,6 +67,21 @@ export class GroupsPage {
 
   load() {
     this.pageLoading.set(true);
+    const cachedFriends = this.contactsStore.friends();
+    if (cachedFriends.length > 0) {
+      this.friends.set(cachedFriends);
+      this.api.listGroups().subscribe({
+        next: (groups) => {
+          this.groups.set(groups ?? []);
+          this.pageLoading.set(false);
+        },
+        error: () => {
+          this.groups.set([]);
+          this.pageLoading.set(false);
+        },
+      });
+      return;
+    }
     forkJoin({
       groups: this.api.listGroups(),
       friends: this.api.listFriends(),

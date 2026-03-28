@@ -71,7 +71,11 @@ import {
 import { ChatApiService, type FriendshipRelation } from '../services/chat-api.service';
 import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
 import { ContactsRealtimeService } from '../services/contacts-realtime.service';
-import { ChatSocketService, type SearchResult } from '../services/chat-socket.service';
+import {
+  ChatSocketService,
+  type SearchResult,
+  type IncomingChatMessage,
+} from '../services/chat-socket.service';
 import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
 import { MediaService } from '../services/media.service';
 import type { ChatMessageAttachment } from '../services/chat-socket.service';
@@ -82,6 +86,11 @@ import { forkJoin, of, Subject, Subscription } from 'rxjs';
 import { catchError, distinctUntilChanged, map, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { EmojiPopoverComponent } from './emoji/emoji-popover.component';
 import { ReportModalComponent } from '../reports/report-modal.component';
+import {
+  ChatThreadCacheService,
+  type CachedChatMessage,
+  type CachedChatThreadState,
+} from './chat-thread-cache.service';
 import { conversationListPreviewText } from '../shared/conversation-preview';
 import { formatChatLastSeen } from '../shared/format-last-seen';
 
@@ -199,6 +208,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private convListRefresh = inject(ConversationListRefreshService);
   private contactsRt = inject(ContactsRealtimeService);
   private profileReturn = inject(ProfileReturnConversationService);
+  private threadCache = inject(ChatThreadCacheService);
   private mediaService = inject(MediaService);
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
@@ -572,6 +582,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (token) this.chatSocket.connect(token);
 
     this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => {
+      this.threadCache.applyIncomingMessage(msg as IncomingChatMessage & { id: string });
       if (msg.conversationId !== this.conversationId()) return;
       this.messages.update((list) => [...list, msg]);
       // Автоскролл при входящих не делаем — только при своей отправке (send / голос).
@@ -601,6 +612,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     });
 
     this.chatSocket.readStatus$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, userId, lastReadSeq }) => {
+      this.threadCache.applyReadStatus(conversationId, userId, lastReadSeq);
       if (conversationId !== this.conversationId()) return;
       const me = this.currentUserId();
       if (me && userId === me) {
@@ -615,6 +627,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     });
 
     this.chatSocket.messageDeleted$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, messageIds }) => {
+      this.threadCache.applyMessageDeleted(conversationId, messageIds);
       if (conversationId !== this.conversationId()) return;
       const idsSet = new Set(messageIds);
       this.messages.update((list) => list.filter((m) => !idsSet.has(m.id)));
@@ -626,6 +639,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     });
 
     this.chatSocket.messageUpdated$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, message }) => {
+      this.threadCache.applyMessageUpdated(conversationId, message as IncomingChatMessage & { id: string });
       if (conversationId !== this.conversationId()) return;
       this.messages.update((list) =>
         list.map((m) =>
@@ -677,6 +691,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       .subscribe((id) => {
         const prev = this.conversationId();
         if (prev && prev !== id) {
+          this.threadCache.put(prev, this.captureThreadState());
           this.chatSocket.leaveConversation(prev);
         }
         this.conversationId.set(id);
@@ -825,6 +840,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         const olderDesc = rows ?? [];
         if (!olderDesc.length) {
           this.hasMoreHistory.set(false);
+          this.threadCache.patchPagination(targetConvo, { hasMoreHistory: false });
           return;
         }
         const olderAsc = olderDesc.slice().reverse();
@@ -833,6 +849,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         if (olderDesc.length < 50) {
           this.hasMoreHistory.set(false);
         }
+        this.threadCache.prependOlderMessages(
+          targetConvo,
+          olderAsc as CachedChatMessage[],
+          this.oldestMessageId,
+        );
+        this.threadCache.patchPagination(targetConvo, {
+          hasMoreHistory: olderDesc.length >= 50,
+        });
       },
       error: () => {
         // при ошибке просто перестаём пытаться догружать
@@ -869,11 +893,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         const newerAsc = rows ?? [];
         if (!newerAsc.length) {
           this.hasMoreNewerHistory.set(false);
+          this.threadCache.patchPagination(targetConvo, { hasMoreNewerHistory: false });
           return;
         }
         this.messages.update((list) => [...list, ...newerAsc]);
         this.newestMessageId = newerAsc[newerAsc.length - 1].id;
         if (newerAsc.length < 50) this.hasMoreNewerHistory.set(false);
+        this.threadCache.appendNewerMessages(
+          targetConvo,
+          newerAsc as CachedChatMessage[],
+          this.newestMessageId,
+        );
+        this.threadCache.patchPagination(targetConvo, {
+          hasMoreNewerHistory: newerAsc.length >= 50,
+        });
       },
       error: () => {
         // при ошибке просто перестаём пытаться догружать
@@ -991,6 +1024,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.newestMessageId = list.length ? list[list.length - 1].id : null;
           this.hasMoreHistory.set(res.before.length === 25);
           this.hasMoreNewerHistory.set(res.after.length === 25);
+          this.threadCache.put(convoId, this.captureThreadState());
           this.highlightedMessageId.set(res.anchor.id);
           requestAnimationFrame(() => {
             requestAnimationFrame(() => {
@@ -1099,6 +1133,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    const curId = this.conversationId();
+    if (curId) {
+      this.threadCache.put(curId, this.captureThreadState());
+    }
     const el = this.scrollContainerRef?.nativeElement;
     if (el) {
       el.removeEventListener('touchstart', this.swipeBoundTouchStart, { capture: true });
@@ -1138,6 +1176,60 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.historyNewerSub = null;
     this.destroy$.next();
     this.destroy$.complete();
+  }
+
+  private captureThreadState(): Omit<CachedChatThreadState, 'cachedAt'> {
+    return {
+      messages: this.messages().map((m) => ({ ...m })),
+      oldestMessageId: this.oldestMessageId,
+      newestMessageId: this.newestMessageId,
+      hasMoreHistory: this.hasMoreHistory(),
+      hasMoreNewerHistory: this.hasMoreNewerHistory(),
+      conversationType: this.conversationType(),
+      groupName: this.groupName(),
+      groupId: this.groupId(),
+      groupAvatarUrl: this.groupAvatarUrl(),
+      groupMyRole: this.groupMyRole(),
+      directCannotSend: this.directCannotSend(),
+      directBlockStatus: this.directBlockStatus(),
+      friendshipWithPartner: this.friendshipWithPartner(),
+      participantsMapEntries: [...this.participantsMap().entries()],
+      participantsWithReadAtEntries: [...this.participantsWithReadAt().entries()],
+      friendIds: [...this.friendIds()],
+      draft: this.draft(),
+      replyToMessage: this.replyToMessage() ? { ...this.replyToMessage()! } : null,
+    };
+  }
+
+  private applyThreadCache(state: CachedChatThreadState): void {
+    this.messages.set(state.messages as ChatMessage[]);
+    this.oldestMessageId = state.oldestMessageId;
+    this.newestMessageId = state.newestMessageId;
+    this.hasMoreHistory.set(state.hasMoreHistory);
+    this.hasMoreNewerHistory.set(state.hasMoreNewerHistory);
+    this.conversationType.set(state.conversationType);
+    this.groupName.set(state.groupName);
+    this.groupId.set(state.groupId);
+    this.groupAvatarUrl.set(state.groupAvatarUrl);
+    this.groupMyRole.set(state.groupMyRole);
+    this.directCannotSend.set(state.directCannotSend);
+    this.directBlockStatus.set(state.directBlockStatus);
+    this.friendshipWithPartner.set(state.friendshipWithPartner);
+    this.participantsMap.set(new Map(state.participantsMapEntries));
+    this.participantsWithReadAt.set(new Map(state.participantsWithReadAtEntries));
+    this.friendIds.set(new Set(state.friendIds));
+    this.draft.set(state.draft);
+    this.replyToMessage.set(state.replyToMessage as ChatMessage | null);
+
+    const cid = this.conversationId();
+    const me = this.currentUserId();
+    if (cid && me) {
+      const mySeq = this.participantsWithReadAt().get(me);
+      if (mySeq != null && Number.isFinite(mySeq)) {
+        const prevP = this.pendingMarkReadSeqByConvId.get(cid) ?? 0;
+        this.pendingMarkReadSeqByConvId.set(cid, Math.max(prevP, mySeq));
+      }
+    }
   }
 
   /** Данные диалога с сервера (тип, участники, read cursоры). */
@@ -1495,7 +1587,22 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     this.unreadEntryLandingScrollTop = null;
     this.chatSocket.joinConversation(id);
-    this.loading.set(true);
+
+    const cached = this.threadCache.get(id);
+    const restoredFromCache = !!cached;
+    if (restoredFromCache && cached) {
+      this.applyThreadCache(cached);
+      this.loading.set(false);
+      setTimeout(() => this.applyInitialScrollAfterLoad(), 0);
+    } else {
+      this.applyConversationPayload(null);
+      this.messages.set([]);
+      this.oldestMessageId = null;
+      this.newestMessageId = null;
+      this.hasMoreHistory.set(true);
+      this.hasMoreNewerHistory.set(false);
+      this.loading.set(true);
+    }
 
     this.loadPipelineSub = forkJoin({
       convo: this.chatSocket.getConversation(id).pipe(catchError(() => of(null))),
@@ -1510,31 +1617,45 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           if (this.conversationId() !== targetConversationId) {
             return of<ChatMessage[]>([]);
           }
-          this.applyConversationPayload((convo as Record<string, unknown> | null | undefined) ?? null);
+          if (convo != null) {
+            this.applyConversationPayload((convo as Record<string, unknown> | null | undefined) ?? null);
+          } else if (!restoredFromCache) {
+            this.applyConversationPayload(null);
+          }
           return this.chatSocket.listMessages(id, { limit: 50 }).pipe(catchError(() => of([])));
         }),
       )
       .subscribe({
         next: (rows) => {
           if (this.conversationId() !== targetConversationId) return;
-          const list = (rows ?? []).slice().reverse();
+          const raw = rows ?? [];
+          if (raw.length === 0 && restoredFromCache) {
+            this.threadCache.put(id, this.captureThreadState());
+            return;
+          }
+          const list = raw.slice().reverse();
           this.messages.set(list);
           this.oldestMessageId = list.length ? list[0].id : null;
           this.newestMessageId = list.length ? list[list.length - 1].id : null;
-          this.hasMoreHistory.set((rows ?? []).length === 50);
+          this.hasMoreHistory.set(raw.length === 50);
           this.hasMoreNewerHistory.set(false);
+          this.threadCache.put(id, this.captureThreadState());
         },
         error: () => {
           if (this.conversationId() !== targetConversationId) return;
-          this.messages.set([]);
-          this.hasMoreHistory.set(false);
-          this.hasMoreNewerHistory.set(false);
+          if (!restoredFromCache) {
+            this.messages.set([]);
+            this.hasMoreHistory.set(false);
+            this.hasMoreNewerHistory.set(false);
+          }
           this.loading.set(false);
         },
         complete: () => {
           if (this.conversationId() !== targetConversationId) return;
           this.loading.set(false);
-          setTimeout(() => this.applyInitialScrollAfterLoad(), 0);
+          if (!restoredFromCache) {
+            setTimeout(() => this.applyInitialScrollAfterLoad(), 0);
+          }
         },
       });
   }
