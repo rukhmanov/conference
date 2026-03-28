@@ -680,6 +680,92 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('message:attachments')
+  async handleMessageAttachments(
+    client: AuthenticatedSocket,
+    payload: {
+      conversationId?: string;
+      messageId?: string;
+      keepAttachmentKeys?: string[];
+    },
+  ): Promise<
+    { message: ChatMessagePayload } | { deletedIds: string[] } | { error: string }
+  > {
+    this.socketTraffic(
+      `${B}[IN] ← message:attachments${X} ${JSON.stringify({
+        conversationId: payload?.conversationId,
+        messageId: payload?.messageId,
+        keepAttachmentKeys: payload?.keepAttachmentKeys?.length,
+      })}`,
+    );
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    const messageId = payload?.messageId;
+    const keepAttachmentKeys = Array.isArray(payload?.keepAttachmentKeys)
+      ? payload.keepAttachmentKeys.filter((k): k is string => typeof k === 'string')
+      : [];
+    if (!userId) {
+      this.socketTraffic(
+        `${R}[OUT] ✗ → message:attachments (error)${X} {"error":"Unauthorized"}`,
+      );
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      this.socketTraffic(
+        `${R}[OUT] ✗ → message:attachments (error)${X} {"error":"conversationId is required"}`,
+      );
+      return { error: 'conversationId is required' };
+    }
+    if (!messageId || typeof messageId !== 'string') {
+      this.socketTraffic(
+        `${R}[OUT] ✗ → message:attachments (error)${X} {"error":"messageId is required"}`,
+      );
+      return { error: 'messageId is required' };
+    }
+    try {
+      const result = await this.messages.updateMessageAttachments(
+        conversationId,
+        userId,
+        messageId,
+        keepAttachmentKeys,
+      );
+      const room = `conversation:${conversationId}`;
+      if (result.deleted) {
+        this.server.to(room).emit('message:deleted', {
+          conversationId,
+          messageIds: [result.messageId],
+        });
+        this.socketTraffic(
+          `${G}[OUT] ✓ → message:attachments (deleted)${X} {"messageId":"${result.messageId}"}`,
+        );
+        return { deletedIds: [result.messageId] };
+      }
+      const payloadOut: ChatMessagePayload = {
+        id: result.id,
+        conversationId: result.conversationId,
+        senderId: result.senderId,
+        seq: result.seq,
+        content: result.content,
+        attachments: result.attachments,
+        createdAt: toIso(result.createdAt),
+        replyToId: result.replyToId ?? null,
+      };
+      this.server
+        .to(room)
+        .emit('message:updated', { conversationId, message: payloadOut });
+      this.socketTraffic(
+        `${G}[OUT] ✓ → message:attachments${X} {"messageId":"${payloadOut.id}"}`,
+      );
+      return { message: payloadOut };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.socketTraffic(
+        `${R}[OUT] ✗ → message:attachments (error)${X} {"error":"${msg}"}`,
+      );
+      return { error: msg };
+    }
+  }
+
   @SubscribeMessage('message:delete')
   async handleMessageDelete(
     client: AuthenticatedSocket,

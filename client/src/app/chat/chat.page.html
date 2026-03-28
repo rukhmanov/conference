@@ -313,53 +313,72 @@
                 </div>
               }
               @if (m.attachments?.length) {
-                <div class="tg-bubble-media">
-                  @for (att of m.attachments; track att.key) {
-                    @if (att.type === 'image') {
-                      @if (brokenImageKeys().has(att.key)) {
-                        <span class="tg-media-broken" aria-label="Изображение недоступно">
-                          <ion-icon name="image-outline"></ion-icon>
-                        </span>
-                      } @else {
-                        <button type="button" class="tg-media-link" (click)="onMediaClick($event, m, att)">
-                          <img [src]="getMediaUrlSafe(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (load)="onChatMediaLayoutChanged()" (error)="markImageBroken(att.key)" />
-                        </button>
+                <div
+                  class="tg-bubble-media-outer"
+                  [class.tg-bubble-media-outer--solo]="isPhotoVideoCaptionless(m)"
+                >
+                  <div
+                    class="tg-bubble-media"
+                    [class.tg-bubble-media--album]="isPhotoVideoAlbum(m)"
+                    [ngClass]="photoVideoAlbumMosaicClasses(m)"
+                  >
+                    @for (att of m.attachments; track att.key) {
+                      @if (att.type === 'image') {
+                        @if (brokenImageKeys().has(att.key)) {
+                          <span class="tg-media-broken" aria-label="Изображение недоступно">
+                            <ion-icon name="image-outline"></ion-icon>
+                          </span>
+                        } @else {
+                          <button type="button" class="tg-media-link" (click)="onMediaClick($event, m, att)">
+                            <img [src]="getMediaUrlSafe(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (load)="onChatMediaLayoutChanged()" (error)="markImageBroken(att.key)" />
+                          </button>
+                        }
+                      }
+                      @if (att.type === 'video') {
+                        <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata" playsinline (loadedmetadata)="onChatMediaLayoutChanged()"></video>
+                      }
+                      @if (att.type === 'voice') {
+                        <div class="tg-voice-bubble">
+                          <button type="button" class="tg-voice-play" (click)="!selectionMode() && toggleVoice(att, m)" aria-label="Проиграть">
+                            <ion-icon [name]="isVoicePlaying(m.id) ? 'pause' : 'play'"></ion-icon>
+                          </button>
+                          <div class="tg-voice-wave" (click)="!selectionMode() && toggleVoice(att, m)">
+                            @for (h of getVoiceBars(m.id); track $index; let i = $index) {
+                              <span
+                                class="tg-voice-bar"
+                                [class.tg-voice-bar-played]="i < voicePlayedBars(m.id, att.durationMs, getVoiceBars(m.id).length)"
+                                [style.height.%]="40 + h * 12"
+                              ></span>
+                            }
+                          </div>
+                          <div class="tg-voice-meta">
+                            {{ formatVoiceTime(m.id, att.durationMs) }}
+                          </div>
+                        </div>
                       }
                     }
-                    @if (att.type === 'video') {
-                      <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata" playsinline (loadedmetadata)="onChatMediaLayoutChanged()"></video>
-                    }
-                    @if (att.type === 'voice') {
-                      <div class="tg-voice-bubble">
-                        <button type="button" class="tg-voice-play" (click)="!selectionMode() && toggleVoice(att, m)" aria-label="Проиграть">
-                          <ion-icon [name]="isVoicePlaying(m.id) ? 'pause' : 'play'"></ion-icon>
-                        </button>
-                        <div class="tg-voice-wave" (click)="!selectionMode() && toggleVoice(att, m)">
-                          @for (h of getVoiceBars(m.id); track $index; let i = $index) {
-                            <span
-                              class="tg-voice-bar"
-                              [class.tg-voice-bar-played]="i < voicePlayedBars(m.id, att.durationMs, getVoiceBars(m.id).length)"
-                              [style.height.%]="40 + h * 12"
-                            ></span>
-                          }
-                        </div>
-                        <div class="tg-voice-meta">
-                          {{ formatVoiceTime(m.id, att.durationMs) }}
-                        </div>
-                      </div>
-                    }
+                  </div>
+                  @if (isPhotoVideoCaptionless(m)) {
+                    <span class="tg-bubble-meta tg-bubble-meta--on-media">
+                      {{ formatTime(m.createdAt) }}
+                      @if (isMyMessage(m)) {
+                        <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
+                      }
+                    </span>
                   }
                 </div>
               }
               @if (m.content) {
                 <div class="tg-bubble-content">{{ m.content }}</div>
               }
-              <span class="tg-bubble-meta">
-                {{ formatTime(m.createdAt) }}
-                @if (isMyMessage(m)) {
-                  <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
-                }
-              </span>
+              @if (!isPhotoVideoCaptionless(m)) {
+                <span class="tg-bubble-meta">
+                  {{ formatTime(m.createdAt) }}
+                  @if (isMyMessage(m)) {
+                    <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
+                  }
+                </span>
+              }
             </div>
             </div>
             @if (messageContextMessageId() === m.id && contextMessage(); as ctxMsg) {

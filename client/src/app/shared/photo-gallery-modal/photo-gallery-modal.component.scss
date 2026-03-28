@@ -1,148 +1,508 @@
 :host {
   --background: #000;
+  --gallery-slide-count: 1;
+  --gallery-ex-x: 0px;
+  --gallery-ex-y: 0px;
+  --gallery-ex-w: 0px;
+  --gallery-ex-h: 0px;
+  /* Одинаковая «рамка» вокруг фото: hero, карусель, выход из полноэкрана */
+  --gallery-photo-pad-x: 14px;
+  --gallery-photo-pad-y: 14px;
+  --gallery-photo-radius: 14px;
+  display: block;
+  height: 100%;
+}
+
+.gallery-modal-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  min-height: 100dvh;
+  position: relative;
 }
 
 .gallery-content {
+  --background: transparent;
+  --padding-start: 0;
+  --padding-end: 0;
+  flex: 1;
+  min-height: 0;
+}
+
+.gallery-content--ready {
   --background: #000;
-  overflow: hidden;
 }
 
-.gallery-container {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
+/* visibility:hidden откладывает загрузку/декод изображений; оставляем «невидимость» через opacity */
+.gallery-content--under-hero {
+  opacity: 0;
+  pointer-events: none;
 }
 
-.photo-wrapper {
-  width: 100%;
-  height: 100%;
-  max-width: 100vw;
-  max-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 80px 60px 100px 60px;
+.gallery-expand-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.34s ease;
+}
+
+/* Затемнение только пока hero «едет» из превью; при handoff убираем сразу — иначе подсветка уходит вместе с hero и даёт промигивание */
+.gallery-expand-scrim--enter-visible {
+  opacity: 0.93;
+  pointer-events: auto;
+}
+
+.gallery-expand-scrim--enter-handoff {
+  opacity: 0;
+  transition: none;
+  pointer-events: none;
+}
+
+.gallery-expand-scrim--exit {
+  opacity: 0.93;
+}
+
+.gallery-expand-scrim--exit.gallery-expand-scrim--exit-fade {
+  opacity: 0;
+}
+
+.gallery-expand-hero--enter {
+  position: fixed;
+  z-index: 20001;
+  object-fit: cover;
+  border-radius: 10px;
+  pointer-events: none;
   box-sizing: border-box;
-  transition: opacity 0.3s ease;
-  overflow: hidden;
-
-  @media (max-width: 768px) {
-    padding: 70px 50px 90px 50px;
-  }
-
-  @media (max-width: 480px) {
-    padding: 60px 40px 80px 40px;
-  }
+  opacity: 1;
+  transition:
+    left 0.38s cubic-bezier(0.22, 0.99, 0.35, 1),
+    top 0.38s cubic-bezier(0.22, 0.99, 0.35, 1),
+    width 0.38s cubic-bezier(0.22, 0.99, 0.35, 1),
+    height 0.38s cubic-bezier(0.22, 0.99, 0.35, 1),
+    border-radius 0.34s ease,
+    object-fit 0s step-end 0.18s;
 }
 
-.gallery-image {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
+.gallery-expand-hero--enter.gallery-expand-hero--enter-full {
+  left: calc(env(safe-area-inset-left, 0px) + var(--gallery-photo-pad-x)) !important;
+  top: calc(env(safe-area-inset-top, 0px) + var(--gallery-photo-pad-y)) !important;
+  width: calc(
+    100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 2 * var(--gallery-photo-pad-x)
+  ) !important;
+  height: calc(
+    100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 2 * var(--gallery-photo-pad-y)
+  ) !important;
+  border-radius: var(--gallery-photo-radius);
   object-fit: contain;
-  border-radius: 8px;
-  display: block;
 }
 
-/* ion-img рендерит внутренний img — ограничиваем размер */
-::ng-deep .gallery-image img {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
+@supports (width: 100dvw) {
+  .gallery-expand-hero--enter.gallery-expand-hero--enter-full {
+    width: calc(
+      100dvw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 2 * var(--gallery-photo-pad-x)
+    ) !important;
+    height: calc(
+      100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 2 * var(--gallery-photo-pad-y)
+    ) !important;
+  }
+}
+
+.gallery-expand-hero--exit {
+  position: fixed;
+  z-index: 20001;
+  left: calc(env(safe-area-inset-left, 0px) + var(--gallery-photo-pad-x));
+  top: calc(env(safe-area-inset-top, 0px) + var(--gallery-photo-pad-y));
+  width: calc(
+    100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 2 * var(--gallery-photo-pad-x)
+  );
+  height: calc(
+    100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 2 * var(--gallery-photo-pad-y)
+  );
   object-fit: contain;
-  display: block;
+  pointer-events: none;
+  border-radius: var(--gallery-photo-radius);
+  box-sizing: border-box;
+  transition:
+    left 0.38s cubic-bezier(0.22, 0.99, 0.35, 1),
+    top 0.38s cubic-bezier(0.22, 0.99, 0.35, 1),
+    width 0.38s cubic-bezier(0.22, 0.99, 0.35, 1),
+    height 0.38s cubic-bezier(0.22, 0.99, 0.35, 1),
+    border-radius 0.34s ease,
+    object-fit 0s step-end 0.2s;
 }
 
-.nav-button {
+.gallery-expand-hero--exit.gallery-expand-hero--exit-to-thumb {
+  left: var(--gallery-ex-x);
+  top: var(--gallery-ex-y);
+  width: var(--gallery-ex-w);
+  height: var(--gallery-ex-h);
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+@supports (width: 100dvw) {
+  .gallery-expand-hero--exit {
+    width: calc(
+      100dvw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 2 * var(--gallery-photo-pad-x)
+    );
+    height: calc(
+      100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 2 * var(--gallery-photo-pad-y)
+    );
+  }
+}
+
+.gallery-root {
+  position: relative;
+  min-height: 100%;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  will-change: transform, opacity;
+}
+
+.gallery-root--chrome-pinned .photo-stage {
+  cursor: default;
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0);
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+
+.chrome-top {
   position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 10;
-  --color: white;
-  --background: rgba(255, 255, 255, 0.2);
-  --background-hover: rgba(255, 255, 255, 0.3);
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  backdrop-filter: blur(10px);
-  margin: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  padding: 8px 12px 16px;
+  padding-top: calc(8px + env(safe-area-inset-top, 0));
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.62) 0%, transparent 100%);
+  animation: chrome-in 0.22s ease-out;
+  pointer-events: none;
 
-  &:disabled {
-    opacity: 0.3;
+  .chrome-circle {
+    pointer-events: auto;
+  }
+}
+
+.chrome-top-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.chrome-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.chrome-pill {
+  max-width: min(100%, calc(100vw - 112px));
+  padding: 7px 14px 8px;
+  border-radius: 18px;
+  background: rgba(120, 120, 120, 0.38);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.chrome-pill-title {
+  color: #fff;
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chrome-pill-meta {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chrome-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 10px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0));
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
+  animation: chrome-in 0.22s ease-out;
+  pointer-events: none;
+
+  .filmstrip-wrap,
+  .actions-row,
+  .chrome-circle,
+  .filmstrip-thumb {
+    pointer-events: auto;
+  }
+}
+
+@keyframes chrome-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.chrome-circle {
+  --color: #fff;
+  --padding-start: 0;
+  --padding-end: 0;
+  --background: rgba(140, 140, 140, 0.32);
+  --background-activated: rgba(140, 140, 140, 0.45);
+  --background-hover: rgba(140, 140, 140, 0.4);
+  margin: 0;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 50%;
+
+  &::part(native) {
+    border-radius: 50%;
   }
 
   ion-icon {
-    font-size: 24px;
-  }
-
-  @media (max-width: 768px) {
-    width: 44px;
-    height: 44px;
-
-    ion-icon {
-      font-size: 22px;
-    }
-  }
-
-  @media (max-width: 480px) {
-    width: 40px;
-    height: 40px;
-
-    ion-icon {
-      font-size: 20px;
-    }
+    font-size: 22px;
   }
 }
 
-.nav-button-left {
-  left: 10px;
-}
-
-.nav-button-right {
-  right: 10px;
-}
-
-.photo-indicator {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(10px);
-  padding: 8px 16px;
-  border-radius: 20px;
-  color: white;
-  font-size: 14px;
-  font-weight: 500;
-  z-index: 10;
+.photo-stage {
+  position: relative;
+  flex: 1;
   display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  min-height: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
 
-  .current-index {
-    font-weight: 600;
+/*
+ * Тот же прямоугольник, что у .gallery-expand-hero--enter-full: fixed + viewport + safe-area + pad.
+ * Не absolute от .photo-stage — иначе рамка привязана к контенту ion-content и визуально «лезет в край».
+ */
+.photo-stage-frame {
+  position: fixed;
+  z-index: 5;
+  left: calc(env(safe-area-inset-left, 0px) + var(--gallery-photo-pad-x));
+  right: calc(env(safe-area-inset-right, 0px) + var(--gallery-photo-pad-x));
+  top: calc(env(safe-area-inset-top, 0px) + var(--gallery-photo-pad-y));
+  bottom: calc(env(safe-area-inset-bottom, 0px) + var(--gallery-photo-pad-y));
+  width: auto;
+  height: auto;
+  box-sizing: border-box;
+  border-radius: var(--gallery-photo-radius);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.carousel-viewport {
+  --gallery-slide-count: 1;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.carousel-track {
+  display: flex;
+  flex-direction: row;
+  height: 100%;
+  width: calc(var(--gallery-slide-count) * 100%);
+  will-change: transform;
+}
+
+.carousel-slide {
+  flex: 1 0 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+}
+
+.gallery-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+:host ::ng-deep .carousel-slide .gallery-image {
+  width: 100%;
+  height: 100%;
+}
+
+:host ::ng-deep .gallery-image img {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.actions-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  gap: 28px;
+}
+
+.filmstrip-wrap {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+.filmstrip {
+  --filmstrip-active-w: 34px;
+  /* Неактивные чуть уже — «прижаты» по горизонтали */
+  --filmstrip-inactive-w: 27px;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 5px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  /* Отступ от ширины активного — чтобы крайние кадры вставали в центр */
+  padding: 4px calc(50% - var(--filmstrip-active-w) / 2);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.filmstrip-thumb {
+  flex: 0 0 var(--filmstrip-inactive-w);
+  width: var(--filmstrip-inactive-w);
+  height: 44px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 7px;
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0.5;
+  scroll-snap-align: center;
+  box-sizing: border-box;
+  transition:
+    opacity 0.22s ease,
+    width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    flex-basis 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  /* Без светлой подложки — иначе по скруглению виден «белый ободок» */
+  background: rgba(0, 0, 0, 0.45);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+  box-shadow: none;
+
+  &:focus,
+  &:focus-visible,
+  &:focus-within,
+  &:active {
+    outline: none;
+    box-shadow: none;
   }
 
-  .separator {
-    opacity: 0.7;
+  &.is-active {
+    flex: 0 0 var(--filmstrip-active-w);
+    width: var(--filmstrip-active-w);
+    opacity: 1;
+    outline: none;
+    box-shadow: none;
   }
+}
 
-  .total-count {
-    opacity: 0.7;
-  }
+.filmstrip-img {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+:host ::ng-deep .filmstrip-thumb ion-img {
+  overflow: hidden;
+  --border-width: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+
+:host ::ng-deep .filmstrip-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  /* Поджимаем антиалиас по скруглению (полупиксельная «белая» кайка) */
+  transform: scale(1.035);
+  transform-origin: center center;
 }
 
 .no-photos {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
+  min-height: 50vh;
   color: rgba(255, 255, 255, 0.7);
   font-size: 16px;
 }

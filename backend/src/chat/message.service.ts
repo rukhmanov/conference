@@ -886,4 +886,95 @@ export class MessageService implements OnModuleInit {
       createdAt: msg.createdAt,
     };
   }
+
+  /**
+   * Оставить в сообщении только перечисленные вложения (по key, порядок как в сообщении).
+   * Лишние файлы удаляются из хранилища. Если не остаётся текста и вложений — сообщение удаляется.
+   */
+  async updateMessageAttachments(
+    conversationId: string,
+    userId: string,
+    messageId: string,
+    keepKeys: string[],
+  ): Promise<
+    | {
+        deleted: false;
+        id: string;
+        conversationId: string;
+        senderId: string;
+        seq: number;
+        content: string;
+        attachments: MessageAttachment[];
+        createdAt: Date;
+        replyToId?: string | null;
+      }
+    | { deleted: true; messageId: string }
+  > {
+    const convo = await this.requireConversationAsParticipant(
+      conversationId,
+      userId,
+    );
+    const msg = await this.msgRepo.findOne({
+      where: { id: messageId, conversationId, senderId: userId },
+    });
+    if (!msg) throw new NotFoundException('Message not found');
+
+    const current = msg.attachments ?? [];
+    const currentKeys = new Set(current.map((a) => a.key));
+    const keepSet = new Set(keepKeys);
+    if (keepSet.size !== keepKeys.length) {
+      throw new BadRequestException('duplicate attachment keys');
+    }
+    if (keepKeys.length > 10) {
+      throw new BadRequestException('max 10 attachments');
+    }
+    for (const k of keepKeys) {
+      if (!currentKeys.has(k)) {
+        throw new BadRequestException('invalid attachment key');
+      }
+    }
+
+    const nextRows = current.filter((a) => keepSet.has(a.key));
+    if (nextRows.length !== keepKeys.length) {
+      throw new BadRequestException('attachment key mismatch');
+    }
+
+    const removedKeys = current.map((a) => a.key).filter((k) => !keepSet.has(k));
+    const text = (msg.content ?? '').trim();
+
+    if (nextRows.length === 0 && !text) {
+      await this.deleteMessages(conversationId, userId, [messageId]);
+      return { deleted: true, messageId };
+    }
+
+    for (const key of removedKeys) {
+      await this.storage.delete(key);
+    }
+
+    msg.attachments = nextRows.map((a) => ({
+      type: a.type,
+      key: a.key,
+      durationMs: a.durationMs,
+    }));
+    await this.msgRepo.save(msg);
+
+    const resolvedAttachments = await this.resolveAttachmentsForViewer(
+      userId,
+      conversationId,
+      msg.senderId,
+      msg.attachments ?? [],
+      convo,
+    );
+    return {
+      deleted: false,
+      id: msg.id,
+      conversationId: msg.conversationId,
+      senderId: msg.senderId,
+      seq: msg.seq,
+      content: msg.content,
+      attachments: resolvedAttachments,
+      createdAt: msg.createdAt,
+      replyToId: msg.replyToId ?? undefined,
+    };
+  }
 }

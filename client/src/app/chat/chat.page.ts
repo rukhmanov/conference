@@ -34,7 +34,10 @@ import {
   ToastController,
   ModalController,
 } from '@ionic/angular/standalone';
-import { PhotoGalleryModalComponent } from '../shared/photo-gallery-modal/photo-gallery-modal.component';
+import {
+  GalleryExpandOrigin,
+  PhotoGalleryModalComponent,
+} from '../shared/photo-gallery-modal/photo-gallery-modal.component';
 import {
   parseDirectBlockStatus,
   peerRestrictsViewerInDirect,
@@ -1803,6 +1806,37 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return new Date(createdAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   }
 
+  /** Есть вложение-картинка или видео (не только голос). */
+  messageHasPhotoOrVideo(m: ChatMessage): boolean {
+    return (m.attachments ?? []).some((a) => a.type === 'image' || a.type === 'video');
+  }
+
+  /** Фото/видео без текста и без голоса в том же сообщении — превью на всю ширину, время на превью. */
+  isPhotoVideoCaptionless(m: ChatMessage): boolean {
+    if (!this.messageHasPhotoOrVideo(m)) return false;
+    if ((m.content ?? '').trim().length > 0) return false;
+    const atts = m.attachments ?? [];
+    if (atts.some((a) => a.type === 'voice')) return false;
+    return true;
+  }
+
+  /** Несколько фото/видео подряд — компактная сетка (без голосовых в том же сообщении). */
+  isPhotoVideoAlbum(m: ChatMessage): boolean {
+    const atts = m.attachments ?? [];
+    if (atts.some((a) => a.type === 'voice')) return false;
+    const n = atts.filter((a) => a.type === 'image' || a.type === 'video').length;
+    return n >= 2;
+  }
+
+  /** Класс мозаики для альбома: `tg-bubble-media--mosaic-2` … `mosaic-9`, либо `mosaic-many`. */
+  photoVideoAlbumMosaicClasses(m: ChatMessage): Record<string, boolean> {
+    if (!this.isPhotoVideoAlbum(m)) return {};
+    const n = (m.attachments ?? []).filter((a) => a.type === 'image' || a.type === 'video').length;
+    const capped = Math.min(n, 10);
+    const key = capped >= 10 ? 'tg-bubble-media--mosaic-many' : `tg-bubble-media--mosaic-${capped}`;
+    return { [key]: true };
+  }
+
   formatDateSeparator(createdAt: string): string {
     const d = new Date(createdAt);
     const now = new Date();
@@ -2696,23 +2730,145 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       event.stopPropagation();
       this.toggleSelection(message);
     } else {
-      this.openImageGallery(message, att);
+      void this.openImageGallery(message, att, event);
     }
   }
 
   /** Открыть карусель просмотра картинок сообщения. */
-  async openImageGallery(message: ChatMessage, clickedAttachment: ChatMessageAttachment): Promise<void> {
+  async openImageGallery(
+    message: ChatMessage,
+    clickedAttachment: ChatMessageAttachment,
+    event?: Event,
+  ): Promise<void> {
     if (this.ignoreNextMessageClick) return;
     const imageAttachments = (message.attachments ?? []).filter((a) => a.type === 'image');
     if (imageAttachments.length === 0) return;
     const photos = imageAttachments.map((a) => this.getMediaUrl(a));
     const initialIndex = imageAttachments.findIndex((a) => a.key === clickedAttachment.key);
-    const modal = await this.modalCtrl.create({
+    let expandFrom: GalleryExpandOrigin | undefined;
+    if (event?.currentTarget instanceof HTMLElement) {
+      const r = event.currentTarget.getBoundingClientRect();
+      expandFrom = { x: r.left, y: r.top, width: r.width, height: r.height };
+    }
+    let runPhotoGalleryExpandExit: (() => Promise<void>) | undefined;
+    let galleryModal: Awaited<ReturnType<ModalController['create']>>;
+    galleryModal = await this.modalCtrl.create({
       component: PhotoGalleryModalComponent,
-      componentProps: { photos, initialIndex: initialIndex >= 0 ? initialIndex : 0 },
+      componentProps: {
+        photos,
+        initialIndex: initialIndex >= 0 ? initialIndex : 0,
+        chatTitle: this.title(),
+        messageSentAt: message.createdAt,
+        expandFrom,
+        expandHeroUrl: this.getMediaUrl(clickedAttachment),
+        registerExpandExit: (fn: () => Promise<void>) => {
+          runPhotoGalleryExpandExit = fn;
+        },
+        attachmentKeys: imageAttachments.map((a) => a.key),
+        onDeleteMessage: this.isMyMessage(message)
+          ? (key: string) => void this.confirmDeleteFromGalleryModal(galleryModal, message.id, key)
+          : undefined,
+      },
       cssClass: 'fullscreen-modal',
+      animated: false,
+      backdropDismiss: true,
+      canDismiss: async () => {
+        try {
+          if (runPhotoGalleryExpandExit) {
+            await runPhotoGalleryExpandExit();
+          }
+        } catch {
+          /* иначе модалка может зависнуть */
+        }
+        return true;
+      },
     });
-    await modal.present();
+    await galleryModal.present();
+  }
+
+  /** Удаление из полноэкранной галереи: одно фото или альбом с выбором. */
+  private async confirmDeleteFromGalleryModal(
+    galleryModal: Awaited<ReturnType<ModalController['create']>>,
+    messageId: string,
+    currentAttachmentKey: string,
+  ): Promise<void> {
+    const msg = this.messages().find((m) => m.id === messageId);
+    if (!msg || !this.isMyMessage(msg)) return;
+    const imageAttachments = (msg.attachments ?? []).filter((a) => a.type === 'image');
+    const n = imageAttachments.length;
+    if (n === 0) return;
+    const convId = this.conversationId();
+    if (!convId) return;
+
+    if (n === 1) {
+      const alert = await this.alertCtrl.create({
+        header: 'Удалить фото?',
+        message: 'Будет удалено 1 фото. Сообщение удалится у всех.',
+        buttons: [
+          { text: 'Отмена', role: 'cancel' },
+          {
+            text: 'Удалить',
+            role: 'destructive',
+            handler: () => {
+              void galleryModal.dismiss().then(() => this.doDeleteMessages([msg.id]));
+            },
+          },
+        ],
+      });
+      await alert.present();
+      return;
+    }
+
+    const found = imageAttachments.some((a) => a.key === currentAttachmentKey);
+    if (!found) {
+      const t = await this.toastCtrl.create({
+        message: 'Это фото уже изменено или удалено. Закройте просмотр.',
+        duration: 2500,
+        color: 'warning',
+      });
+      await t.present();
+      return;
+    }
+
+    const remainingAfterOne = n - 1;
+    const alert = await this.alertCtrl.create({
+      header: 'Удалить фото',
+      message: `В сообщении ${n} фотографий.\n\n• Только выбранное — удалится 1 фото, в сообщении останется ${remainingAfterOne}.\n• Все фото (${n} шт.) — удалятся все фотографии, сообщение пропадёт у всех.`,
+      buttons: [
+        { text: 'Отмена', role: 'cancel' },
+        {
+          text: `Только выбранное (останется ${remainingAfterOne})`,
+          handler: () => {
+            const all = msg.attachments ?? [];
+            const keepKeys = all
+              .filter((a) => !(a.type === 'image' && a.key === currentAttachmentKey))
+              .map((a) => a.key);
+            this.chatSocket.patchMessageAttachments(convId, msg.id, keepKeys).subscribe({
+              next: () => {
+                void galleryModal.dismiss();
+              },
+              error: async (e) => {
+                const text = (e as Error)?.message ?? 'Не удалось удалить вложение';
+                const toast = await this.toastCtrl.create({
+                  message: text,
+                  duration: 2200,
+                  color: 'danger',
+                });
+                await toast.present();
+              },
+            });
+          },
+        },
+        {
+          text: `Все фото (${n} шт.)`,
+          role: 'destructive',
+          handler: () => {
+            void galleryModal.dismiss().then(() => this.doDeleteMessages([msg.id]));
+          },
+        },
+      ],
+    });
+    await alert.present();
   }
 
   async startVideo() {

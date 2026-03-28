@@ -1,46 +1,196 @@
-<app-tg-page-header title="Фотографии" [showBack]="false">
-  <ion-button slot="end" fill="clear" (click)="close()" aria-label="Закрыть">
-    <ion-icon name="close-outline" slot="icon-only"></ion-icon>
-  </ion-button>
-</app-tg-page-header>
-
-<ion-content [fullscreen]="true" class="gallery-content">
+<div class="gallery-modal-shell">
   @if (photos.length > 0) {
-    <div class="gallery-container">
-      <ion-button
-        class="nav-button nav-button-left"
-        fill="clear"
-        (click)="previousPhoto()"
-        [disabled]="!canGoPrevious">
-        <ion-icon name="chevron-back-outline" slot="icon-only"></ion-icon>
-      </ion-button>
-
-      <ion-button
-        class="nav-button nav-button-right"
-        fill="clear"
-        (click)="nextPhoto()"
-        [disabled]="!canGoNext">
-        <ion-icon name="chevron-forward-outline" slot="icon-only"></ion-icon>
-      </ion-button>
-
-      <div class="photo-wrapper">
-        <ion-img
-          [src]="currentPhoto"
-          [alt]="'Фото ' + (currentIndex + 1)"
-          loading="lazy"
-          class="gallery-image">
-        </ion-img>
-      </div>
-
-      <div class="photo-indicator">
-        <span class="current-index">{{ currentIndex + 1 }}</span>
-        <span class="separator">/</span>
-        <span class="total-count">{{ photos.length }}</span>
-      </div>
-    </div>
-  } @else {
-    <div class="no-photos">
-      <p>Нет фотографий для просмотра</p>
-    </div>
+    @if (expandFrom && !expandEnterHeroGone()) {
+      <div
+        class="gallery-expand-scrim"
+        [class.gallery-expand-scrim--enter-visible]="expandEnterHeroToFull() && !expandEnterHandoffStarted()"
+        [class.gallery-expand-scrim--enter-handoff]="expandEnterHandoffStarted()"
+        aria-hidden="true"
+      ></div>
+      <img
+        class="gallery-expand-hero gallery-expand-hero--enter"
+        [class.gallery-expand-hero--enter-full]="enterHeroFullLayout()"
+        [src]="expandHeroUrl || currentPhoto()"
+        alt=""
+        draggable="false"
+        [style.left.px]="expandFrom.x"
+        [style.top.px]="expandFrom.y"
+        [style.width.px]="expandFrom.width"
+        [style.height.px]="expandFrom.height"
+      />
+    }
+    @if (expandExitActive()) {
+      <div
+        class="gallery-expand-scrim gallery-expand-scrim--exit"
+        [class.gallery-expand-scrim--exit-fade]="expandExitToThumb()"
+        aria-hidden="true"
+      ></div>
+      <img
+        class="gallery-expand-hero gallery-expand-hero--exit"
+        [class.gallery-expand-hero--exit-to-thumb]="expandExitToThumb()"
+        [src]="currentPhoto()"
+        alt=""
+        draggable="false"
+      />
+    }
   }
-</ion-content>
+
+  <ion-content
+    [fullscreen]="true"
+    [scrollY]="false"
+    class="gallery-content"
+    [class.gallery-content--ready]="expandEnterComplete() && !expandExitActive()"
+    [class.gallery-content--under-hero]="galleryMainHidden()"
+  >
+    @if (photos.length > 0) {
+      <div
+        class="gallery-root"
+        [class.gallery-root--chrome-pinned]="galleryChromePinned()"
+        [style.transform]="rootTransform()"
+        [style.opacity]="!expandEnterComplete() ? 0 : rootOpacity()"
+        [style.transition]="rootTransition()"
+      >
+        @if (chromeLayoutVisible()) {
+          <header class="chrome-top safe-top" (click)="stopStageBubble($event)">
+            <div class="chrome-top-row">
+              <ion-button class="chrome-circle" fill="solid" (click)="close()" aria-label="Закрыть">
+                <ion-icon name="chevron-back-outline" slot="icon-only"></ion-icon>
+              </ion-button>
+              <div class="chrome-center">
+                @if (headerMetaVisible()) {
+                  <div
+                    class="chrome-pill"
+                    role="group"
+                    [attr.aria-label]="(chatTitle.trim() || 'Чат') + (sentCaption() ? ', ' + sentCaption() : '')"
+                  >
+                    @if (chatTitle.trim()) {
+                      <div class="chrome-pill-title">{{ chatTitle }}</div>
+                    }
+                    @if (sentCaption()) {
+                      <div class="chrome-pill-meta">{{ sentCaption() }}</div>
+                    }
+                  </div>
+                }
+              </div>
+              <ion-button
+                class="chrome-circle"
+                fill="solid"
+                id="gallery-more-trigger"
+                aria-label="Ещё"
+                aria-haspopup="dialog"
+                (click)="stopStageBubble($event)"
+              >
+                <ion-icon name="ellipsis-horizontal" slot="icon-only"></ion-icon>
+              </ion-button>
+              <ion-popover
+                trigger="gallery-more-trigger"
+                [dismissOnSelect]="true"
+                side="bottom"
+                alignment="end"
+              >
+                <ng-template>
+                  <ion-content class="gallery-more-popover-content">
+                    <ion-list lines="none">
+                      <ion-item button="true" detail="false" (click)="savePhotoFromPopover()">
+                        <ion-label>{{ gallerySaveActionLabel() }}</ion-label>
+                      </ion-item>
+                      @if (onDeleteMessage) {
+                        <ion-item button="true" detail="false" (click)="deleteMessageTap()">
+                          <ion-label>Удалить</ion-label>
+                        </ion-item>
+                      }
+                    </ion-list>
+                  </ion-content>
+                </ng-template>
+              </ion-popover>
+            </div>
+          </header>
+        }
+
+        <div
+          class="photo-stage"
+          role="button"
+          tabindex="0"
+          [attr.aria-label]="galleryChromePinned() ? 'Просмотр фото' : 'Показать или скрыть панели'"
+          (click)="onStageClick()"
+        >
+          <div
+            class="photo-stage-frame"
+            (touchstart)="onPhotoTouchStart($event)"
+            (touchmove)="onPhotoTouchMove($event)"
+            (touchend)="onPhotoTouchEnd($event); stopStageBubble($event)"
+          >
+            <div class="carousel-viewport" [ngStyle]="carouselCssVars()">
+              <div
+                class="carousel-track"
+                [style.transform]="trackTransform()"
+                [style.transition]="trackTransition()"
+              >
+                @for (url of photos; track $index) {
+                  <div class="carousel-slide">
+                    <ion-img
+                      [src]="url"
+                      [attr.fetchpriority]="currentIndex() === $index ? 'high' : null"
+                      [alt]="'Фото ' + ($index + 1) + ' из ' + photos.length"
+                      class="gallery-image"
+                    ></ion-img>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+
+        @if (chromeLayoutVisible()) {
+          <footer class="chrome-bottom safe-bottom" (click)="stopStageBubble($event)">
+            @if (photos.length > 1) {
+              <div class="filmstrip-wrap">
+                <div
+                  #filmstrip
+                  class="filmstrip"
+                  (click)="stopStageBubble($event)"
+                  (scroll)="onFilmstripScroll()"
+                  (scrollend)="onFilmstripScrollEnd()"
+                >
+                  @for (url of photos; track $index) {
+                    <button
+                      type="button"
+                      class="filmstrip-thumb"
+                      [class.is-active]="currentIndex() === $index"
+                      [attr.aria-current]="currentIndex() === $index ? 'true' : null"
+                      [attr.aria-label]="'Фото ' + ($index + 1)"
+                      (click)="selectPhoto($index)"
+                    >
+                      <ion-img [src]="url" [alt]="''" class="filmstrip-img"></ion-img>
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+
+            <div class="actions-row">
+              <ion-button class="chrome-circle" fill="solid" (click)="shareCurrent()" aria-label="Поделиться">
+                <ion-icon name="share-outline" slot="icon-only"></ion-icon>
+              </ion-button>
+              @if (onDeleteMessage) {
+                <ion-button
+                  class="chrome-circle"
+                  fill="solid"
+                  color="danger"
+                  (click)="deleteMessageTap()"
+                  aria-label="Удалить сообщение"
+                >
+                  <ion-icon name="trash-outline" slot="icon-only"></ion-icon>
+                </ion-button>
+              }
+            </div>
+          </footer>
+        }
+      </div>
+    } @else {
+      <div class="no-photos">
+        <p>Нет фотографий для просмотра</p>
+      </div>
+    }
+  </ion-content>
+</div>

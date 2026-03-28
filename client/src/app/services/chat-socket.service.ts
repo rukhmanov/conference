@@ -607,6 +607,25 @@ export class ChatSocketService implements OnDestroy {
     });
   }
 
+  /** Удалить часть вложений: передать keys, которые нужно оставить (порядок как на сервере). */
+  patchMessageAttachments(
+    conversationId: string,
+    messageId: string,
+    keepAttachmentKeys: string[],
+  ): Observable<
+    | { message: IncomingChatMessage & { id: string } }
+    | { deletedIds: string[] }
+  > {
+    return this.emitWithAck<
+      | { message: IncomingChatMessage & { id: string } }
+      | { deletedIds: string[] }
+    >('message:attachments', {
+      conversationId,
+      messageId,
+      keepAttachmentKeys,
+    });
+  }
+
   editMessage(
     conversationId: string,
     messageId: string,
