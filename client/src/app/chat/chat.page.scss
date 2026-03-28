@@ -153,6 +153,10 @@
   border: 1px solid var(--tg-divider);
   background: var(--tg-list-bg);
   flex-shrink: 0;
+  /* Не тянуться на всю ширину колонки — только под кнопки, без «пустой» полосы. */
+  width: fit-content;
+  max-width: 100%;
+  align-self: flex-start;
 
   .tg-reaction-quick-btn {
     margin: 0;
@@ -173,6 +177,10 @@
   .tg-reaction-more-icon {
     color: #ffffff;
   }
+}
+
+.tg-msg-row.tg-msg-out .tg-reaction-quick-strip {
+  align-self: flex-end;
 }
 
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
@@ -1875,15 +1883,23 @@
   }
 }
 
+// Выше z-index медиа (.tg-media-img — 2, .tg-bubble-media-footer — 8), ниже активного ряда (20),
+// иначе превью и подпись поверх фото рисуются поверх матового слоя.
 .tg-context-overlay {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 15;
   background: rgba(0, 0, 0, 0.25);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   cursor: default;
   touch-action: none;
+}
+
+// Полоска реакций и меню: общий translateX из TS, чтобы не вылезать за край viewport скролла.
+.tg-msg-row.tg-msg-context-active .tg-reaction-quick-strip,
+.tg-msg-row.tg-msg-context-active .tg-context-actions {
+  transform: translateX(var(--tg-context-shift-x, 0px));
 }
 
 // При открытом контексте меню с position: absolute — не толкает нижние сообщения; прокрутка поднимает верхние.

@@ -5,12 +5,14 @@ import {
   computed,
   effect,
   inject,
+  Injector,
   signal,
   ViewChild,
   ElementRef,
   OnDestroy,
   AfterViewInit,
   HostBinding,
+  afterNextRender,
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -240,6 +242,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private mediaService = inject(MediaService);
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
+  private injector = inject(Injector);
   private destroy$ = new Subject<void>();
   /** Отмена предыдущей цепочки load() при смене чата. */
   private loadPipelineSub: Subscription | null = null;
@@ -376,15 +379,17 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   contextMenuSaved = signal<boolean | null>(null);
 
   /** Быстрые реакции в полоске над пузырём при открытом контекстном меню. */
-  readonly quickReactionEmojis: readonly string[] = ['👍', '❤️', '😂', '😮', '🙏'];
+  readonly quickReactionEmojis: readonly string[] = ['👍', '❤️', '😂', '😮', '😢', '🔥', '🙏'];
 
   /** Модалка: кто прочитал сообщение. */
   readersModalOpen = signal(false);
   readersModalMessageId = signal<string | null>(null);
 
-  /** Центрированная модалка: полный список эмодзи из реакций («показать все»). */
+  /** Sheet-модалка: полный список эмодзи для реакции («ещё»). */
   reactionEmojiModalOpen = signal(false);
   reactionEmojiModalMessage = signal<ChatMessage | null>(null);
+  /** Breakpoints для ion-modal в режиме нижнего sheet (0 — сдвиг вниз закрывает). */
+  readonly reactionEmojiModalBreakpoints: readonly number[] = [0, 1];
 
   @HostBinding('class.tg-context-open') get isContextOpen(): boolean {
     return !!this.messageContextMessageId();
@@ -2077,6 +2082,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private ignoreNextMessageClick = false;
   /** Открывать ли контекстное меню "вверх" (когда снизу мало места). */
   contextMenuOpenUp = signal(false);
+  /** Сдвиг полоски реакций и меню по X, чтобы не выходить за край viewport скролла. */
+  contextMenuShiftX = signal(0);
   private contextCloseOnDocumentClick = (e: Event) => this.closeContextIfClickOutside(e);
 
   onMessagePointerDown(event: Event, m: ChatMessage): void {
@@ -2086,12 +2093,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       if (this.longPressMessageId !== m.id) return;
       this.longPressTimer = null;
       this.longPressMessageId = null;
-      this.adjustContextMenuDirection(m.id);
       this.messageContextMessageId.set(m.id);
+      this.contextMenuShiftX.set(0);
       this.refreshContextSavedState(m.id);
-      setTimeout(() => {
-        this.scrollToMessage(m.id, this.contextMenuOpenUp());
-      }, 0);
+      this.scheduleContextLayoutRefresh(m.id);
       this.addContextCloseListener();
       this.ignoreNextMessageClick = true;
       setTimeout(() => { this.ignoreNextMessageClick = false; }, 300);
@@ -2110,14 +2115,21 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     document.removeEventListener('click', this.contextCloseOnDocumentClick, true);
     this.messageContextMessageId.set(null);
     this.contextMenuOpenUp.set(false);
+    this.contextMenuShiftX.set(0);
     this.contextMenuSaved.set(null);
   }
 
   private refreshContextSavedState(messageId: string): void {
     this.contextMenuSaved.set(null);
     this.api.getSavedMessageStatus(messageId).subscribe({
-      next: (r) => this.contextMenuSaved.set(!!r?.saved),
-      error: () => this.contextMenuSaved.set(false),
+      next: (r) => {
+        this.contextMenuSaved.set(!!r?.saved);
+        this.refineContextMenuLayoutIfStillOpen(messageId);
+      },
+      error: () => {
+        this.contextMenuSaved.set(false);
+        this.refineContextMenuLayoutIfStillOpen(messageId);
+      },
     });
   }
 
@@ -2204,37 +2216,132 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (this.selectionMode()) return;
     event.preventDefault();
     event.stopPropagation();
-    this.adjustContextMenuDirection(m.id);
     this.messageContextMessageId.set(m.id);
+    this.contextMenuShiftX.set(0);
     this.refreshContextSavedState(m.id);
-    setTimeout(() => {
-      this.scrollToMessage(m.id, this.contextMenuOpenUp());
-      this.addContextCloseListener();
-    }, 0);
+    this.scheduleContextLayoutRefresh(m.id);
+    setTimeout(() => this.addContextCloseListener(), 0);
   }
 
-  /** Направление меню так, чтобы оно не выходило за видимую область (tg-chat-main-wrap). */
-  private adjustContextMenuDirection(messageId: string): void {
-    const container = this.scrollContainerRef?.nativeElement;
-    if (!container) {
-      this.contextMenuOpenUp.set(false);
-      return;
+  /** После смены DOM (пункты меню от API) пересчитать вылеты и скролл. */
+  private refineContextMenuLayoutIfStillOpen(messageId: string): void {
+    if (this.messageContextMessageId() !== messageId) return;
+    requestAnimationFrame(() => {
+      if (this.messageContextMessageId() !== messageId) return;
+      this.applyContextMenuLayout(messageId);
+    });
+  }
+
+  /**
+   * Контекст только что открыт: ждём отрисовки полоски реакций и меню, затем
+   * выравнивание по вертикали/горизонтали и подскролл к видимой области.
+   */
+  private scheduleContextLayoutRefresh(messageId: string): void {
+    afterNextRender(
+      () => {
+        requestAnimationFrame(() => this.applyContextMenuLayout(messageId));
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /**
+   * Направление меню (вверх/вниз) по фактической высоте и viewport скролла чата,
+   * горизонтальный clamp полоски + меню, затем подскролл если блок всё ещё обрезан.
+   */
+  private applyContextMenuLayout(messageId: string): void {
+    if (this.messageContextMessageId() !== messageId) return;
+    const host = this.scrollContainerRef?.nativeElement;
+    const scrollEl = this.contentScrollEl ?? host;
+    if (!host || !scrollEl) return;
+
+    const row = host.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
+    if (!row) return;
+
+    const strip = row.querySelector<HTMLElement>('.tg-reaction-quick-strip');
+    const menu = row.querySelector<HTMLElement>('.tg-context-actions');
+    if (!strip || !menu) return;
+
+    const box = scrollEl.getBoundingClientRect();
+    const EDGE = 8;
+    const menuGap = 6;
+
+    const menuH = Math.ceil(menu.getBoundingClientRect().height);
+    const rowRect = row.getBoundingClientRect();
+
+    const spaceBelow = box.bottom - rowRect.bottom - EDGE;
+    const spaceAbove = rowRect.top - box.top - EDGE;
+
+    const fitsDown = spaceBelow >= menuH + menuGap;
+    const fitsUp = spaceAbove >= menuH + menuGap;
+
+    let openUp: boolean;
+    if (fitsDown && fitsUp) {
+      openUp = false;
+    } else if (fitsUp && !fitsDown) {
+      openUp = true;
+    } else if (fitsDown && !fitsUp) {
+      openUp = false;
+    } else {
+      openUp = spaceAbove >= spaceBelow;
     }
-    const row = container.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
-    if (!row) {
-      this.contextMenuOpenUp.set(false);
-      return;
+
+    this.contextMenuOpenUp.set(openUp);
+
+    requestAnimationFrame(() => {
+      if (this.messageContextMessageId() !== messageId) return;
+      const stripEl = row.querySelector<HTMLElement>('.tg-reaction-quick-strip');
+      const menuEl = row.querySelector<HTMLElement>('.tg-context-actions');
+      if (!stripEl || !menuEl) return;
+
+      const stripR = stripEl.getBoundingClientRect();
+      const menuR = menuEl.getBoundingClientRect();
+      const panelLeft = Math.min(stripR.left, menuR.left);
+      const panelRight = Math.max(stripR.right, menuR.right);
+
+      const lo = box.left + EDGE - panelLeft;
+      const hi = box.right - EDGE - panelRight;
+      let shift = 0;
+      if (lo <= hi) {
+        if (lo > 0) shift = lo;
+        else if (hi < 0) shift = hi;
+      } else {
+        shift = (lo + hi) / 2;
+      }
+      this.contextMenuShiftX.set(Math.round(shift));
+
+      requestAnimationFrame(() => {
+        if (this.messageContextMessageId() !== messageId) return;
+        this.ensureContextPanelInView(messageId, scrollEl);
+      });
+    });
+  }
+
+  private ensureContextPanelInView(messageId: string, scrollEl: HTMLElement): void {
+    if (this.messageContextMessageId() !== messageId) return;
+    const host = this.scrollContainerRef?.nativeElement;
+    if (!host) return;
+    const row = host.querySelector<HTMLElement>(`.tg-msg-row[data-message-id="${messageId}"]`);
+    const strip = row?.querySelector<HTMLElement>('.tg-reaction-quick-strip');
+    const menu = row?.querySelector<HTMLElement>('.tg-context-actions');
+    if (!strip || !menu) return;
+
+    const box = scrollEl.getBoundingClientRect();
+    const pad = 8;
+    const stripR = strip.getBoundingClientRect();
+    const menuR = menu.getBoundingClientRect();
+    const topAlign = Math.min(stripR.top, menuR.top);
+    const bottomAlign = Math.max(stripR.bottom, menuR.bottom);
+
+    let delta = 0;
+    const t = topAlign - (box.top + pad);
+    const b = bottomAlign - (box.bottom - pad);
+    if (t < 0) delta += t;
+    if (b > 0) delta += b;
+
+    if (delta !== 0) {
+      scrollEl.scrollBy({ top: delta, behavior: 'smooth' });
     }
-    const wrap = container.parentElement;
-    if (!wrap) {
-      this.contextMenuOpenUp.set(false);
-      return;
-    }
-    const rect = row.getBoundingClientRect();
-    const box = wrap.getBoundingClientRect();
-    const menuH = 300;
-    const fitsDown = rect.bottom + menuH <= box.bottom;
-    this.contextMenuOpenUp.set(!fitsDown);
   }
 
   /** Действие из контекстного меню: удалить одно сообщение. */
@@ -2316,6 +2423,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
     this.toggleReactionOnMessage(msg, emoji);
     this.closeReactionEmojiModal();
+    this.closeMessageContext();
   }
 
   closeReactionEmojiModal(): void {

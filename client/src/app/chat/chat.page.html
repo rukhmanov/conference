@@ -285,6 +285,7 @@
             [class.tg-msg-in]="!isMyMessage(m)"
             [class.tg-group-in-follow]="conversationType() === 'group' && !isMyMessage(m) && !isGroupIncomingRunStart(m, i)"
             [class.tg-msg-context-active]="messageContextMessageId() === m.id"
+            [style.--tg-context-shift-x.px]="messageContextMessageId() === m.id ? contextMenuShiftX() : null"
             [class.tg-context-up]="messageContextMessageId() === m.id && contextMenuOpenUp()"
             [class.tg-msg-selected]="selectionMode() && selectedMessageIds().has(m.id)"
             [class.tg-msg-highlight]="highlightedMessageId() === m.id"
@@ -894,12 +895,15 @@
   </ng-template>
 </ion-modal>
 
-<!-- Центр экрана: полный список эмодзи для реакции -->
+<!-- Полный список эмодзи: нижний sheet (как action sheet), края и safe-area через Ionic + CSS -->
 <ion-modal
   [isOpen]="reactionEmojiModalOpen()"
   (didDismiss)="closeReactionEmojiModal()"
   cssClass="tg-reaction-emoji-modal"
   [backdropDismiss]="true"
+  [breakpoints]="reactionEmojiModalBreakpoints"
+  [initialBreakpoint]="1"
+  [expandToScroll]="false"
 >
   <ng-template>
     <ion-header>
