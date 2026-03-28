@@ -12,6 +12,7 @@
   flex-direction: column;
   height: 100%;
   background: var(--tg-chat-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 /* Скруглённая «плавающая» шапка только в активном чате — как раньше */
@@ -49,6 +50,109 @@
   gap: 6px;
   position: relative;
   z-index: 2; // гарантируем видимость поверх ion-content
+}
+
+/** Закреп под шапкой чата (вне ion-content) — не участвует в скролле ленты, не конфликтует с липкой датой. */
+.tg-pinned-under-header {
+  flex-shrink: 0;
+  margin: 4px 8px 0;
+  position: relative;
+  z-index: 2;
+  background: var(--tg-list-bg);
+  border: 1px solid var(--tg-divider);
+  border-radius: 14px;
+  box-sizing: border-box;
+  overflow: hidden;
+
+  ion-item {
+    --background: transparent;
+    --padding-start: 8px;
+    --inner-padding-end: 8px;
+    --min-height: 38px;
+    --padding-top: 2px;
+    --padding-bottom: 2px;
+  }
+}
+
+.tg-pinned-icon-compact {
+  font-size: 1.05rem;
+  margin-inline-end: 2px;
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.tg-pinned-one-line {
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tg-pinned-sep {
+  opacity: 0.65;
+  font-weight: 500;
+}
+
+.tg-pinned-preview {
+  color: var(--tg-text-secondary);
+  font-weight: 400;
+}
+
+/** Колонка: отдельная «шапка» реакций + пузырёк снизу */
+.tg-msg-bubble-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+/** Полоска быстрых реакций — визуально как шапка активного чата (blur + скругление), не часть пузыря. */
+.tg-reaction-quick-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  margin: 0;
+  padding: 4px 6px 4px;
+  box-sizing: border-box;
+  border-radius: 22px;
+  border: 1px solid var(--tg-divider);
+  background: var(--tg-list-bg);
+  flex-shrink: 0;
+
+  .tg-reaction-quick-btn {
+    margin: 0;
+    --padding-start: 4px;
+    --padding-end: 4px;
+    min-height: 32px;
+    font-size: 1.15rem;
+  }
+
+  /** Только цвет шеврона «ещё реакции» — белый, без отдельного белого фона */
+  .tg-reaction-more-btn {
+    --color: #ffffff;
+    --background: transparent;
+    --background-activated: rgba(255, 255, 255, 0.08);
+    --background-focused: transparent;
+  }
+
+  .tg-reaction-more-icon {
+    color: #ffffff;
+  }
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .tg-reaction-quick-strip {
+    background: rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  }
 }
 
 .tg-search-input {
@@ -242,6 +346,14 @@
   align-items: flex-start;
 }
 
+/**
+ * Пока грузится фото: без intrinsic-ширины у img и абсолютного времени пузырь схлопывался в узкую полоску.
+ * Опора на viewport, не на % от ещё не рассчитанной ширины пузыря.
+ */
+.tg-msg-row:has(.tg-media-link--pending) {
+  min-width: min(268px, 92vw);
+}
+
 /** Альбом из нескольких фото/видео — шире обычного пузыря, ближе к краю чата. */
 .tg-msg-row:has(.tg-bubble-media--album) {
   max-width: min(92%, 440px);
@@ -292,12 +404,12 @@
     max-width: min(96%, 480px);
   }
 
-  .tg-msg-row:has(.tg-media-img) .tg-bubble-media > .tg-media-link:has(.tg-media-img--pending) {
+  .tg-msg-row:has(.tg-media-img) .tg-bubble-media > .tg-media-link.tg-media-link--pending {
     min-height: 240px;
-    min-width: min(100%, min(320px, 92vw));
+    min-width: min(320px, 92vw);
   }
 
-  .tg-msg-row .tg-bubble-media-outer--solo .tg-media-link:has(.tg-media-img--pending) {
+  .tg-msg-row .tg-bubble-media-outer--solo .tg-media-link.tg-media-link--pending {
     min-height: min(360px, 62vh);
   }
 
@@ -459,6 +571,53 @@
   display: contents;
 }
 
+/**
+ * Родитель для `position: absolute` лоадера: при `display: contents` у outer в DOM поднимается
+ * сразу под пузырь, не ломая сетку альбома (она остаётся на .tg-bubble-media).
+ */
+.tg-bubble-media-with-loader {
+  position: relative;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tg-bubble-media-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.tg-bubble-media-outer--solo .tg-bubble-media-loading-overlay {
+  border-radius: inherit;
+}
+
+/** Центр блока медиа: transform на обёртке, не на ion-spinner (у него своя анимация). */
+.tg-bubble-media-loading-spinner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: block;
+  line-height: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.tg-bubble-media-loading-spinner ion-spinner {
+  display: block;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  --color: var(--ion-color-medium-shade, var(--ion-color-medium));
+}
+
 /** Только фото/видео, без подписи: превью на всю ширину пузыря (с «вылетом» из бокового padding), время в углу. */
 .tg-bubble-media-outer--solo {
   display: block;
@@ -479,8 +638,22 @@
     position: relative;
   }
 
-  .tg-media-link:has(.tg-media-img--pending) {
+  .tg-media-link.tg-media-link--pending {
     min-height: min(320px, 56vh);
+    width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  .tg-media-link.tg-media-link--pending .tg-media-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    z-index: 2;
   }
 
   .tg-media-img,
@@ -503,7 +676,7 @@
     border-radius: 0;
   }
 
-  &:has(.tg-media-video) .tg-bubble-meta--on-media {
+  &:has(.tg-media-video) .tg-bubble-media-footer {
     bottom: 40px;
   }
 }
@@ -544,9 +717,9 @@
   }
 
   /** Пока грузится фото — не даём flex сжимать превью в «щель» (у потомков выше `min-width: 0`). */
-  > .tg-media-link:has(.tg-media-img--pending) {
+  > .tg-media-link.tg-media-link--pending {
     flex-shrink: 0;
-    min-width: min(100%, 260px);
+    min-width: min(268px, 92vw);
   }
 
   .tg-media-link {
@@ -562,29 +735,25 @@
     position: relative;
   }
 
-  .tg-media-img-loader {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    box-sizing: border-box;
-    border-radius: inherit;
-    background: var(--tg-input-bg, rgba(0, 0, 0, 0.06));
-    pointer-events: none;
-
-    ion-spinner {
-      width: 36px;
-      height: 36px;
-      --color: var(--ion-color-medium);
-    }
+  /**
+   * Плейсхолдер держим min-* на кнопке; картинку и оверлей с лоадером — absolute, иначе img без
+   * размеров ломает высоту контейнера и спиннер уезжает относительно итогового кадра.
+   */
+  .tg-media-link.tg-media-link--pending {
+    min-height: 220px;
+    min-width: min(268px, 92vw);
+    overflow: hidden;
   }
 
-  .tg-media-link:has(.tg-media-img--pending) {
-    min-height: 220px;
-    min-width: min(100%, 260px);
+  .tg-media-link.tg-media-link--pending .tg-media-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: cover;
+    z-index: 2;
   }
 
   .tg-media-img {
@@ -639,10 +808,13 @@
   min-height: 0;
   min-width: 0;
 
-  /** Ячейка с лоадером: нижний порог площади, чтобы спиннер не сдавливало сеткой. */
-  > .tg-media-link:has(.tg-media-img--pending) {
-    min-width: 88px;
-    min-height: 88px;
+  /** Лоадер один на весь блок; ячейки только подстраиваются под грид. */
+  > .tg-media-link.tg-media-link--pending {
+    min-width: 0;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
   }
 
   .tg-media-link {
@@ -667,6 +839,11 @@
     border-radius: inherit;
     position: relative;
     z-index: 2;
+  }
+
+  .tg-media-link.tg-media-link--pending .tg-media-img {
+    position: absolute;
+    inset: 0;
   }
 
   .tg-media-img.tg-media-img--pending {
@@ -957,6 +1134,165 @@
   white-space: pre-wrap;
 }
 
+/** Нижняя строка пузыря: реакции слева, время и галочки справа (как в Telegram). */
+.tg-bubble-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 4px;
+  box-sizing: border-box;
+  gap: 6px;
+}
+
+.tg-bubble-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  min-width: 0;
+  max-width: calc(100% - 96px);
+}
+
+.tg-reaction-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--tg-divider);
+  background: color-mix(in srgb, var(--tg-bubble-in) 70%, transparent);
+  color: var(--tg-bubble-in-text);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  white-space: nowrap;
+
+  &:active {
+    opacity: 0.85;
+  }
+}
+
+.tg-msg-out .tg-reaction-chip {
+  background: color-mix(in srgb, var(--tg-bubble-out-text) 14%, var(--tg-bubble-out));
+  border-color: color-mix(in srgb, var(--tg-bubble-out-text) 28%, var(--tg-bubble-out));
+  color: var(--tg-bubble-out-text);
+}
+
+.tg-reaction-chip--active {
+  border-color: var(--tg-accent);
+  background: color-mix(in srgb, var(--tg-accent) 22%, transparent);
+}
+
+.tg-msg-out .tg-reaction-chip--active {
+  background: color-mix(in srgb, var(--tg-bubble-out-text) 22%, var(--tg-bubble-out));
+  border-color: color-mix(in srgb, #fff 45%, var(--tg-accent));
+}
+
+.tg-reaction-chip-faces {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-inline: 3px 1px;
+  flex-shrink: 0;
+}
+
+.tg-reaction-chip-face {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid color-mix(in srgb, var(--tg-bubble-in-text) 35%, transparent);
+  background: var(--tg-input-bg);
+  box-sizing: border-box;
+  margin-left: -5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:first-child {
+    margin-left: 0;
+  }
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  ion-icon {
+    width: 15px;
+    height: 15px;
+    font-size: 15px;
+    color: var(--tg-text-secondary);
+  }
+}
+
+.tg-msg-out .tg-reaction-chip-face {
+  border-color: color-mix(in srgb, var(--tg-bubble-out-text) 40%, var(--tg-bubble-out));
+}
+
+.tg-reaction-chip-count {
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.95;
+}
+
+/** Подпись поверх фото/видео без текста: та же строка реакции + время. */
+.tg-bubble-media-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  padding: 0 8px;
+  z-index: 8;
+  gap: 6px;
+  pointer-events: none;
+  box-sizing: border-box;
+
+  .tg-bubble-reactions {
+    pointer-events: auto;
+  }
+}
+
+.tg-bubble-media-footer .tg-bubble-meta--on-media {
+  position: static;
+  float: none;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.tg-bubble-media-footer .tg-reaction-chip {
+  background: rgba(0, 0, 0, 0.42);
+  border-color: rgba(255, 255, 255, 0.38);
+  color: #fff;
+}
+
+.tg-bubble-media-footer .tg-reaction-chip--active {
+  background: rgba(82, 136, 193, 0.58);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: #fff;
+}
+
+.tg-bubble-media-footer .tg-reaction-chip-face {
+  border-color: rgba(255, 255, 255, 0.55);
+  background: rgba(0, 0, 0, 0.35);
+
+  ion-icon {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+
 .tg-bubble-meta {
   display: inline-flex;
   align-items: center;
@@ -966,6 +1302,13 @@
   margin-top: 2px;
   margin-left: 4px;
   float: right;
+}
+
+.tg-bubble-footer .tg-bubble-meta {
+  float: none;
+  margin-top: 0;
+  margin-left: 0;
+  flex-shrink: 0;
 }
 
 .tg-bubble-edited {
@@ -978,7 +1321,7 @@
   position: absolute;
   right: 8px;
   bottom: 7px;
-  z-index: 2;
+  z-index: 8;
   margin: 0;
   float: none;
   opacity: 0.95;
@@ -1526,7 +1869,7 @@
   right: auto;
   bottom: 100%;
   top: auto;
-  margin: 0 0 8px 0;
+  margin: 0 0 4px 0;
 }
 
 .tg-msg-row.tg-msg-context-active.tg-msg-out .tg-context-actions {
@@ -1537,16 +1880,16 @@
 .tg-msg-row.tg-msg-context-active:not(.tg-context-up) .tg-context-actions {
   bottom: auto;
   top: 100%;
-  margin: 8px 0 0 0;
+  margin: 4px 0 0 0;
 }
 
 .tg-context-actions {
   list-style: none;
-  margin: 8px 0 0;
-  padding: 6px 0;
-  min-width: 180px;
+  margin: 4px 0 0;
+  padding: 3px 0;
+  min-width: 148px;
   max-width: 75%;
-  border-radius: 12px;
+  border-radius: 10px;
   background: rgba(255, 255, 255, 0.25);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -1564,7 +1907,7 @@
 
   .tg-msg-row.tg-context-up & {
     margin-top: 0;
-    margin-bottom: 8px;
+    margin-bottom: 4px;
   }
 
   li {
@@ -1580,13 +1923,14 @@
 .tg-context-action {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   width: 100%;
-  padding: 12px 16px;
+  padding: 7px 11px;
   border: none;
   background: none;
   color: var(--tg-text-primary);
-  font-size: 0.9375rem;
+  font-size: 0.8125rem;
+  line-height: 1.25;
   text-align: start;
   cursor: pointer;
   transition: background 0.15s ease;
@@ -1600,7 +1944,7 @@
   }
 
   ion-icon {
-    font-size: 1.25rem;
+    font-size: 1.05rem;
     flex-shrink: 0;
     opacity: 0.9;
   }
@@ -1608,7 +1952,7 @@
 
 // ——— Контекст: "прочитали" (Telegram-style avatars preview) ———
 .tg-context-seen {
-  gap: 10px;
+  gap: 6px;
 }
 
 .tg-readers-preview {
@@ -1617,17 +1961,17 @@
 }
 
 .tg-reader-avatar {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.75);
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
   background: rgba(255, 255, 255, 0.35);
   overflow: hidden;
 }
 
 .tg-reader-avatar:not(:first-child) {
-  margin-left: -8px;
+  margin-left: -6px;
 }
 
 .tg-reader-avatar img {

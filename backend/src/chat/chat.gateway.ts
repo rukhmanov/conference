@@ -44,6 +44,7 @@ export interface ChatMessagePayload {
     senderId: string;
     senderDisplayName: string;
   };
+  reactions?: Array<{ emoji: string; userIds: string[]; count: number }>;
 }
 
 /** Расширение Socket с полем user после аутентификации */
@@ -335,6 +336,109 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('conversation:pin')
+  async handleConversationPin(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; messageId?: string | null },
+  ): Promise<
+    | {
+        pinnedMessage: {
+          id: string;
+          content: string;
+          senderId: string;
+          seq: number;
+        } | null;
+      }
+    | { error: string }
+  > {
+    this.socketTraffic(
+      `${B}[IN] ← conversation:pin${X} ${JSON.stringify(payload ?? {})}`,
+    );
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    const messageId =
+      payload?.messageId === undefined
+        ? undefined
+        : payload.messageId === null || payload.messageId === ''
+          ? null
+          : payload.messageId;
+    if (!userId) {
+      return { error: 'Unauthorized' };
+    }
+    if (!conversationId || typeof conversationId !== 'string') {
+      return { error: 'conversationId is required' };
+    }
+    if (messageId === undefined) {
+      return { error: 'messageId is required (or null to unpin)' };
+    }
+    try {
+      const { pinnedMessage } = await this.conversations.setPinnedMessage(
+        conversationId,
+        userId,
+        messageId,
+      );
+      const room = `conversation:${conversationId}`;
+      this.server.to(room).emit('conversation:pinned', {
+        conversationId,
+        pinnedMessage,
+      });
+      this.socketTraffic(`${G}[OUT] ✓ → conversation:pin${X}`);
+      return { pinnedMessage };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.socketTraffic(
+        `${R}[OUT] ✗ → conversation:pin (error)${X} {"error":"${msg}"}`,
+      );
+      return { error: msg };
+    }
+  }
+
+  @SubscribeMessage('message:react')
+  async handleMessageReact(
+    client: AuthenticatedSocket,
+    payload: { conversationId?: string; messageId?: string; emoji?: string },
+  ): Promise<
+    | { reactions: Array<{ emoji: string; userIds: string[]; count: number }> }
+    | { error: string }
+  > {
+    this.socketTraffic(
+      `${B}[IN] ← message:react${X} ${JSON.stringify({ ...payload, emoji: payload?.emoji ? '…' : '' })}`,
+    );
+    const userId = client.userId;
+    const conversationId = payload?.conversationId;
+    const messageId = payload?.messageId;
+    const emoji = payload?.emoji ?? '';
+    if (!userId) return { error: 'Unauthorized' };
+    if (!conversationId || typeof conversationId !== 'string') {
+      return { error: 'conversationId is required' };
+    }
+    if (!messageId || typeof messageId !== 'string') {
+      return { error: 'messageId is required' };
+    }
+    try {
+      const reactions = await this.messages.toggleMessageReaction(
+        conversationId,
+        userId,
+        messageId,
+        emoji,
+      );
+      const room = `conversation:${conversationId}`;
+      this.server.to(room).emit('message:reactions', {
+        conversationId,
+        messageId,
+        reactions,
+      });
+      this.socketTraffic(`${G}[OUT] ✓ → message:react${X}`);
+      return { reactions };
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : 'Unknown error';
+      this.socketTraffic(
+        `${R}[OUT] ✗ → message:react (error)${X} {"error":"${msg}"}`,
+      );
+      return { error: msg };
+    }
+  }
+
   @SubscribeMessage('conversation:messages')
   async handleConversationMessages(
     client: AuthenticatedSocket,
@@ -376,6 +480,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           ...m,
           createdAt: toIso(m.createdAt),
           editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
+          reactions: m.reactions ?? [],
         })),
       };
     } catch (e: unknown) {
@@ -440,6 +545,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           ...m,
           createdAt: toIso(m.createdAt),
           editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
+          reactions: m.reactions ?? [],
         })),
       };
     } catch (e: unknown) {
@@ -490,6 +596,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         attachments: [],
         createdAt: toIso(m.createdAt),
         editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
+        reactions: [],
         ...(m.forwardedFrom ? { forwardedFrom: m.forwardedFrom } : {}),
       }));
       this.socketTraffic(
@@ -554,6 +661,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         beforeLimit: payload?.before,
         afterLimit: payload?.after,
       });
+      const allIds = [
+        res.anchor.id,
+        ...res.before.map((x) => x.id),
+        ...res.after.map((x) => x.id),
+      ];
+      const reactionMap = await this.messages.getReactionGroupsForMessages(allIds);
       const mapMsg = (m: any): ChatMessagePayload => ({
         id: m.id,
         conversationId: m.conversationId,
@@ -564,6 +677,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         createdAt: toIso(m.createdAt as Date),
         editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
         replyToId: m.replyToId ?? null,
+        reactions: reactionMap.get(m.id) ?? [],
         ...(m.forwardedFromMessageId && m.forwardedFromSenderId
           ? {
               forwardedFrom: {
@@ -654,6 +768,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         ...message,
         createdAt: toIso(message.createdAt),
         editedAt: message.editedAt ? toIso(message.editedAt as Date) : null,
+        reactions: message.reactions ?? [],
       };
       this.emitNewMessage(conversationId, payloadOut);
       this.socketTraffic(
@@ -708,6 +823,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         ...message,
         createdAt: toIso(message.createdAt),
         editedAt: message.editedAt ? toIso(message.editedAt as Date) : null,
+        reactions: message.reactions ?? [],
       };
       const room = `conversation:${conversationId}`;
       this.server
@@ -779,6 +895,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           conversationId,
           messageIds: [result.messageId],
         });
+        if (result.pinCleared) {
+          this.server.to(room).emit('conversation:pinned', {
+            conversationId,
+            pinnedMessage: null,
+          });
+        }
         this.socketTraffic(
           `${G}[OUT] ✓ → message:attachments (deleted)${X} {"messageId":"${result.messageId}"}`,
         );
@@ -794,6 +916,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         createdAt: toIso(result.createdAt),
         editedAt: result.editedAt ? toIso(result.editedAt as Date) : null,
         replyToId: result.replyToId ?? null,
+        reactions: result.reactions ?? [],
         ...(result.forwardedFrom
           ? { forwardedFrom: result.forwardedFrom }
           : {}),
@@ -846,7 +969,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return { error: 'messageIds is required' };
     }
     try {
-      const deletedIds = await this.messages.deleteMessages(
+      const { deletedIds, pinCleared } = await this.messages.deleteMessages(
         conversationId,
         userId,
         messageIds,
@@ -855,6 +978,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.server
         .to(room)
         .emit('message:deleted', { conversationId, messageIds: deletedIds });
+      if (pinCleared) {
+        this.server
+          .to(room)
+          .emit('conversation:pinned', { conversationId, pinnedMessage: null });
+      }
       this.socketTraffic(
         `${G}[OUT] ✓ → message:delete${X} {"deletedIds":${deletedIds.length}}`,
       );

@@ -94,6 +94,12 @@
   flex-shrink: 0;
   display: block;
   object-fit: contain;
+  width: 36px;
+  height: 36px;
+  padding: 4px;
+  box-sizing: content-box;
+  border-radius: 10px;
+  background: var(--tg-list-bg);
 }
 
 .tg-list-title {

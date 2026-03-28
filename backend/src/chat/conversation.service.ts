@@ -437,6 +437,8 @@ export class ConversationService implements OnModuleInit {
       friendshipWithPartner = rel;
     }
 
+    const pinnedMessage = await this.buildPinnedPreview(convo.id, convo.pinnedMessageId);
+
     return {
       id: convo.id,
       type: convo.type,
@@ -481,9 +483,68 @@ export class ConversationService implements OnModuleInit {
               : null,
           };
         }),
+      pinnedMessage,
       createdAt: convo.createdAt,
       updatedAt: convo.updatedAt,
     };
+  }
+
+  private async buildPinnedPreview(
+    conversationId: string,
+    pinnedMessageId: string | null,
+  ): Promise<{
+    id: string;
+    content: string;
+    senderId: string;
+    seq: number;
+  } | null> {
+    if (!pinnedMessageId) return null;
+    const msg = await this.msgRepo.findOne({
+      where: { id: pinnedMessageId, conversationId },
+      select: ['id', 'content', 'senderId', 'seq'],
+    });
+    if (!msg) return null;
+    const text = (msg.content ?? '').replace(/\s+/g, ' ').trim();
+    const preview = text.length > 120 ? `${text.slice(0, 117)}…` : text;
+    return {
+      id: msg.id,
+      content: preview.length ? preview : '…',
+      senderId: msg.senderId,
+      seq: Number(msg.seq),
+    };
+  }
+
+  /**
+   * Закрепить сообщение в чате (или снять закреп). Участник диалога — достаточное право.
+   */
+  async setPinnedMessage(
+    conversationId: string,
+    userId: string,
+    messageId: string | null,
+  ): Promise<{
+    pinnedMessage: {
+      id: string;
+      content: string;
+      senderId: string;
+      seq: number;
+    } | null;
+  }> {
+    await this.ensureParticipant(conversationId, userId);
+    const convo = await this.convoRepo.findOne({ where: { id: conversationId } });
+    if (!convo) throw new NotFoundException('Conversation not found');
+    if (convo.type === 'self') {
+      throw new BadRequestException('Cannot pin in this chat');
+    }
+    if (messageId) {
+      const msg = await this.msgRepo.findOne({
+        where: { id: messageId, conversationId },
+      });
+      if (!msg) throw new NotFoundException('Message not found');
+    }
+    convo.pinnedMessageId = messageId;
+    await this.convoRepo.save(convo);
+    const pinnedMessage = await this.buildPinnedPreview(conversationId, messageId);
+    return { pinnedMessage };
   }
 
   private async lastMessagesByConversationIds(

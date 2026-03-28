@@ -375,5 +375,41 @@ export class ChatApiService {
       params: p,
     });
   }
+
+  /** Сохранённые сообщения (избранное). */
+  listSavedMessages(limit?: number) {
+    let params = new HttpParams();
+    if (limit != null && Number.isFinite(limit)) {
+      params = params.set('limit', String(limit));
+    }
+    return this.http.get<{
+      items: Array<{
+        messageId: string;
+        conversationId: string;
+        senderId: string;
+        seq: number;
+        preview: string;
+        savedAt: string;
+      }>;
+    }>(`${this.api}/saved-messages`, { params });
+  }
+
+  getSavedMessageStatus(messageId: string) {
+    return this.http.get<{ saved: boolean }>(
+      `${this.api}/saved-messages/by-message/${encodeURIComponent(messageId)}`,
+    );
+  }
+
+  saveMessageById(messageId: string) {
+    return this.http.post<{ saved: true }>(`${this.api}/saved-messages`, {
+      messageId,
+    });
+  }
+
+  unsaveMessageById(messageId: string) {
+    return this.http.delete<void>(
+      `${this.api}/saved-messages/${encodeURIComponent(messageId)}`,
+    );
+  }
 }
 

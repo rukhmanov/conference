@@ -1,6 +1,11 @@
 import { Injectable } from '@angular/core';
 import type { FriendshipRelation } from '../services/chat-api.service';
-import type { ChatMessageAttachment, IncomingChatMessage } from '../services/chat-socket.service';
+import type {
+  ChatMessageAttachment,
+  IncomingChatMessage,
+  MessageReactionGroup,
+  PinnedMessagePreview,
+} from '../services/chat-socket.service';
 import type { DirectBlockStatus } from '../shared/direct-block-status';
 
 /** Участник (как в ChatPage.participantsMap). */
@@ -22,6 +27,7 @@ export interface CachedChatMessage {
   replyToId?: string | null;
   replyTo?: { id: string; content: string; senderId: string };
   forwardedFrom?: { messageId: string; senderId: string; senderDisplayName: string };
+  reactions?: MessageReactionGroup[];
 }
 
 export interface CachedChatThreadState {
@@ -43,6 +49,8 @@ export interface CachedChatThreadState {
   friendIds: string[];
   draft: string;
   replyToMessage: CachedChatMessage | null;
+  /** С момента введения закрепов; старый кеш может быть без поля. */
+  pinnedMessage?: PinnedMessagePreview | null;
   cachedAt: number;
 }
 
@@ -90,7 +98,7 @@ export class ChatThreadCacheService {
     const e = this.cache.get(msg.conversationId);
     if (!e) return;
     if (e.messages.some((m) => m.id === msg.id)) return;
-    e.messages = [...e.messages, { ...msg }];
+    e.messages = [...e.messages, { ...msg, reactions: msg.reactions ?? [] }];
     e.newestMessageId = msg.id;
     e.cachedAt = Date.now();
   }
@@ -108,6 +116,7 @@ export class ChatThreadCacheService {
             replyTo: message.replyTo,
             editedAt: message.editedAt ?? null,
             forwardedFrom: message.forwardedFrom,
+            reactions: message.reactions ?? m.reactions ?? [],
           }
         : m,
     );
@@ -119,6 +128,26 @@ export class ChatThreadCacheService {
     if (!e) return;
     const idSet = new Set(messageIds);
     e.messages = e.messages.filter((m) => !idSet.has(m.id));
+    e.cachedAt = Date.now();
+  }
+
+  applyMessageReactions(
+    conversationId: string,
+    messageId: string,
+    reactions: MessageReactionGroup[],
+  ): void {
+    const e = this.cache.get(conversationId);
+    if (!e) return;
+    e.messages = e.messages.map((m) =>
+      m.id === messageId ? { ...m, reactions: reactions.slice() } : m,
+    );
+    e.cachedAt = Date.now();
+  }
+
+  setPinnedMessage(conversationId: string, pinned: PinnedMessagePreview | null): void {
+    const e = this.cache.get(conversationId);
+    if (!e) return;
+    e.pinnedMessage = pinned;
     e.cachedAt = Date.now();
   }
 

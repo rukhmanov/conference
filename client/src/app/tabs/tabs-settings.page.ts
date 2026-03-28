@@ -23,6 +23,7 @@ import {
   shareOutline,
   trashOutline,
   flagOutline,
+  starOutline,
 } from 'ionicons/icons';
 import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 
@@ -69,7 +70,14 @@ export class TabsSettingsPage implements OnInit {
   });
 
   constructor() {
-    addIcons({ logOutOutline, personCircleOutline, shareOutline, trashOutline, flagOutline });
+    addIcons({
+      logOutOutline,
+      personCircleOutline,
+      shareOutline,
+      trashOutline,
+      flagOutline,
+      starOutline,
+    });
   }
 
   ngOnInit(): void {

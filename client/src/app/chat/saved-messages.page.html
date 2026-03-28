@@ -1,0 +1,35 @@
+<app-tg-page-header
+  title="Сохранённые"
+  backAriaLabel="Назад к настройкам"
+  (backClick)="navigateBack()"
+></app-tg-page-header>
+<ion-content [fullscreen]="true" [forceOverscroll]="false">
+  @if (loading()) {
+    <ion-list lines="full" class="ion-margin-top" [attr.aria-busy]="true">
+      <app-tg-list-skeleton kind="double" [rowCount]="8"></app-tg-list-skeleton>
+    </ion-list>
+  } @else if (!items().length) {
+    <div class="saved-empty-wrap ion-padding">
+      <ion-card>
+        <ion-card-content class="ion-text-center">
+          <ion-icon name="star-outline" color="medium" size="large" aria-hidden="true"></ion-icon>
+          <h2 class="ion-margin-top ion-no-margin">Пока пусто</h2>
+          <p class="ion-text-wrap ion-text-secondary ion-margin-top ion-no-margin">
+            Сохраняйте сообщения через меню в чате — они появятся здесь.
+          </p>
+        </ion-card-content>
+      </ion-card>
+    </div>
+  } @else {
+    <ion-list lines="full">
+      @for (it of items(); track it.messageId) {
+        <ion-item button="true" detail="true" (click)="open(it)">
+          <ion-label class="ion-text-wrap">
+            <h3 class="ion-no-margin">{{ it.preview }}</h3>
+            <p class="ion-no-margin ion-margin-top">{{ formatSavedAt(it.savedAt) }}</p>
+          </ion-label>
+        </ion-item>
+      }
+    </ion-list>
+  }
+</ion-content>

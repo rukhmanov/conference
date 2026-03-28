@@ -219,6 +219,25 @@
     </div>
   }
 
+  @if (pinnedMessage(); as pin) {
+    <div class="tg-pinned-under-header">
+      <ion-item
+        button="true"
+        detail="false"
+        lines="none"
+        (click)="jumpToPinnedMessage()"
+        aria-label="Перейти к закреплённому сообщению"
+      >
+        <ion-icon class="tg-pinned-icon-compact" name="pin-outline" slot="start" aria-hidden="true"></ion-icon>
+        <ion-label>
+          <p class="tg-pinned-one-line ion-no-margin">
+            <strong>Закреплённое</strong><span class="tg-pinned-sep"> · </span><span class="tg-pinned-preview">{{ pinnedPreviewSender(pin) }}: {{ pin.content }}</span>
+          </p>
+        </ion-label>
+      </ion-item>
+    </div>
+  }
+
   <ion-content
     fullscreen
     [scrollEvents]="true"
@@ -302,6 +321,32 @@
                   <ion-icon name="checkmark-outline"></ion-icon>
                 </span>
               }
+              <div class="tg-msg-bubble-stack">
+              @if (messageContextMessageId() === m.id && contextMessage(); as ctxMsg) {
+                <div class="tg-reaction-quick-strip" (click)="$event.stopPropagation()">
+                  @for (em of quickReactionEmojis; track em) {
+                    <ion-button
+                      type="button"
+                      size="small"
+                      fill="clear"
+                      class="tg-reaction-quick-btn"
+                      [attr.aria-label]="'Реакция ' + em"
+                      (click)="toggleReactionOnMessage(ctxMsg, em); $event.stopPropagation()"
+                    >
+                      {{ em }}
+                    </ion-button>
+                  }
+                  <ion-button
+                    size="small"
+                    fill="clear"
+                    class="tg-reaction-quick-btn tg-reaction-more-btn"
+                    aria-label="Ещё реакции"
+                    (click)="openReactionEmojiCenterModal($event, ctxMsg)"
+                  >
+                    <ion-icon class="tg-reaction-more-icon" name="chevron-down-outline"></ion-icon>
+                  </ion-button>
+                </div>
+              }
               <div
                 class="tg-bubble"
                 [class.tg-bubble-in-group]="conversationType() === 'group' && !isMyMessage(m)"
@@ -336,6 +381,14 @@
                   class="tg-bubble-media-outer"
                   [class.tg-bubble-media-outer--solo]="isPhotoVideoCaptionless(m)"
                 >
+                  <div class="tg-bubble-media-with-loader">
+                    @if (messageHasPendingImages(m)) {
+                      <div class="tg-bubble-media-loading-overlay" aria-hidden="true">
+                        <span class="tg-bubble-media-loading-spinner">
+                          <ion-spinner name="crescent"></ion-spinner>
+                        </span>
+                      </div>
+                    }
                   <div
                     class="tg-bubble-media"
                     [class.tg-bubble-media--album]="isPhotoVideoAlbum(m)"
@@ -348,12 +401,12 @@
                             <ion-icon name="image-outline"></ion-icon>
                           </span>
                         } @else {
-                          <button type="button" class="tg-media-link" (click)="onMediaClick($event, m, att)">
-                            @if (!mediaImageLoadedKeys().has(att.key)) {
-                              <span class="tg-media-img-loader" aria-hidden="true">
-                                <ion-spinner name="crescent"></ion-spinner>
-                              </span>
-                            }
+                          <button
+                            type="button"
+                            class="tg-media-link"
+                            [class.tg-media-link--pending]="!mediaImageLoadedKeys().has(att.key)"
+                            (click)="onMediaClick($event, m, att)"
+                          >
                             <img
                               [src]="getMediaUrlSafe(att)"
                               [alt]="att.key"
@@ -391,16 +444,50 @@
                       }
                     }
                   </div>
+                  </div>
                   @if (isPhotoVideoCaptionless(m)) {
-                    <span class="tg-bubble-meta tg-bubble-meta--on-media">
-                      {{ formatTime(m.createdAt) }}
-                      @if (m.editedAt) {
-                        <span class="tg-bubble-edited" aria-label="Изменено">· изм.</span>
+                    <div class="tg-bubble-media-footer" (click)="$event.stopPropagation()">
+                      @if (m.reactions?.length) {
+                        <div class="tg-bubble-reactions" aria-label="Реакции">
+                          @for (g of m.reactions; track g.emoji) {
+                            @let faceIds = reactionFacepileUserIds(g);
+                            <button
+                              type="button"
+                              class="tg-reaction-chip"
+                              [class.tg-reaction-chip--active]="currentUserId() && g.userIds.includes(currentUserId()!)"
+                              (click)="toggleReactionOnMessage(m, g.emoji); $event.stopPropagation()"
+                            >
+                              <span class="tg-reaction-chip-emoji">{{ g.emoji }}</span>
+                              @if (faceIds.length) {
+                                <span class="tg-reaction-chip-faces" aria-hidden="true">
+                                  @for (uid of faceIds; track uid) {
+                                    <span class="tg-reaction-chip-face">
+                                      @if (senderAvatar(uid); as avUrl) {
+                                        <img [src]="avUrl" alt="" />
+                                      } @else {
+                                        <ion-icon name="person-circle-outline"></ion-icon>
+                                      }
+                                    </span>
+                                  }
+                                </span>
+                              }
+                              @if (g.count > 1) {
+                                <span class="tg-reaction-chip-count">{{ g.count }}</span>
+                              }
+                            </button>
+                          }
+                        </div>
                       }
-                      @if (isMyMessage(m)) {
-                        <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
-                      }
-                    </span>
+                      <span class="tg-bubble-meta tg-bubble-meta--on-media">
+                        {{ formatTime(m.createdAt) }}
+                        @if (m.editedAt) {
+                          <span class="tg-bubble-edited" aria-label="Изменено">· изм.</span>
+                        }
+                        @if (isMyMessage(m)) {
+                          <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
+                        }
+                      </span>
+                    </div>
                   }
                 </div>
               }
@@ -408,15 +495,48 @@
                 <div class="tg-bubble-content" [innerHTML]="m.content | chatMessageFormat"></div>
               }
               @if (!isPhotoVideoCaptionless(m)) {
-                <span class="tg-bubble-meta">
-                  {{ formatTime(m.createdAt) }}
-                  @if (m.editedAt) {
-                    <span class="tg-bubble-edited" aria-label="Изменено">· изм.</span>
+                <div class="tg-bubble-footer" (click)="$event.stopPropagation()">
+                  @if (m.reactions?.length) {
+                    <div class="tg-bubble-reactions" aria-label="Реакции">
+                      @for (g of m.reactions; track g.emoji) {
+                        @let faceIds = reactionFacepileUserIds(g);
+                        <button
+                          type="button"
+                          class="tg-reaction-chip"
+                          [class.tg-reaction-chip--active]="currentUserId() && g.userIds.includes(currentUserId()!)"
+                          (click)="toggleReactionOnMessage(m, g.emoji); $event.stopPropagation()"
+                        >
+                          <span class="tg-reaction-chip-emoji">{{ g.emoji }}</span>
+                          @if (faceIds.length) {
+                            <span class="tg-reaction-chip-faces" aria-hidden="true">
+                              @for (uid of faceIds; track uid) {
+                                <span class="tg-reaction-chip-face">
+                                  @if (senderAvatar(uid); as avUrl) {
+                                    <img [src]="avUrl" alt="" />
+                                  } @else {
+                                    <ion-icon name="person-circle-outline"></ion-icon>
+                                  }
+                                </span>
+                              }
+                            </span>
+                          }
+                          @if (g.count > 1) {
+                            <span class="tg-reaction-chip-count">{{ g.count }}</span>
+                          }
+                        </button>
+                      }
+                    </div>
                   }
-                  @if (isMyMessage(m)) {
-                    <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
-                  }
-                </span>
+                  <span class="tg-bubble-meta">
+                    {{ formatTime(m.createdAt) }}
+                    @if (m.editedAt) {
+                      <span class="tg-bubble-edited" aria-label="Изменено">· изм.</span>
+                    }
+                    @if (isMyMessage(m)) {
+                      <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
+                    }
+                  </span>
+                </div>
               }
             </div>
             </div>
@@ -432,6 +552,20 @@
                   <button type="button" class="tg-context-action" (click)="forwardMessageFromContext()">
                     <ion-icon name="arrow-redo-outline"></ion-icon>
                     <span>Переслать</span>
+                  </button>
+                </li>
+                @if (conversationType() !== 'self') {
+                  <li>
+                    <button type="button" class="tg-context-action" (click)="pinFromContext()">
+                      <ion-icon name="pin-outline"></ion-icon>
+                      <span>{{ pinnedMessage()?.id === ctxMsg.id ? 'Открепить' : 'Закрепить' }}</span>
+                    </button>
+                  </li>
+                }
+                <li>
+                  <button type="button" class="tg-context-action" (click)="toggleSaveFromContext()">
+                    <ion-icon [name]="contextMenuSaved() === true ? 'star' : 'star-outline'"></ion-icon>
+                    <span>{{ contextMenuSaved() === true ? 'Убрать из избранного' : 'В избранное' }}</span>
                   </button>
                 </li>
                 @if (isMyMessage(ctxMsg)) {
@@ -486,6 +620,7 @@
                 }
               </ul>
             }
+            </div>
           </div>
             }
           </div>
@@ -645,7 +780,7 @@
       }
     </footer>
   }
-  @if (showScrollToBottomButton()) {
+  @if (showScrollToBottomButton() && !messageContextMessageId()) {
     <button
       type="button"
       class="tg-scroll-bottom-btn"
@@ -742,6 +877,28 @@
           }
         </ion-list>
       }
+    </ion-content>
+  </ng-template>
+</ion-modal>
+
+<!-- Центр экрана: полный список эмодзи для реакции -->
+<ion-modal
+  [isOpen]="reactionEmojiModalOpen()"
+  (didDismiss)="closeReactionEmojiModal()"
+  cssClass="tg-reaction-emoji-modal"
+  [backdropDismiss]="true"
+>
+  <ng-template>
+    <ion-header>
+      <ion-toolbar>
+        <ion-title>Эмодзи</ion-title>
+        <ion-buttons slot="end">
+          <ion-button fill="clear" (click)="closeReactionEmojiModal()">Закрыть</ion-button>
+        </ion-buttons>
+      </ion-toolbar>
+    </ion-header>
+    <ion-content class="tg-reaction-emoji-modal-ion-content">
+      <app-emoji-popover (pick)="onReactionEmojiModalPick($event)"></app-emoji-popover>
     </ion-content>
   </ng-template>
 </ion-modal>

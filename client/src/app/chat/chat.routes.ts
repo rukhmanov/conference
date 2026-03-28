@@ -63,6 +63,11 @@ export const chatRoutes: Routes = [
         path: 'my-reports',
         loadComponent: () => import('../reports/my-reports.page').then((m) => m.MyReportsPage),
       },
+      {
+        path: 'saved-messages',
+        loadComponent: () =>
+          import('../chat/saved-messages.page').then((m) => m.SavedMessagesPage),
+      },
     ],
   },
   { path: 'authentication', redirectTo: '/auth', pathMatch: 'full' },

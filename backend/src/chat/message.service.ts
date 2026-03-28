@@ -10,6 +10,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { Brackets, In, Repository } from 'typeorm';
 import { Message } from './entities/message.entity';
+import { MessageReaction } from './entities/message-reaction.entity';
+import { SavedMessage } from './entities/saved-message.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
 import { Conversation, type ConversationType } from './entities/conversation.entity';
 import { StorageService } from '../media/storage.service';
@@ -32,12 +34,31 @@ export type MessageForwardedFromPublic = {
   senderDisplayName: string;
 };
 
+/** Агрегированные реакции на сообщение (emoji → кто поставил). */
+export type MessageReactionGroup = {
+  emoji: string;
+  userIds: string[];
+  count: number;
+};
+
+function normalizeReactionEmoji(raw: string): string {
+  const s = (raw ?? '').trim();
+  if (!s || s.length > 32) {
+    throw new BadRequestException('invalid reaction');
+  }
+  return s;
+}
+
 @Injectable()
 export class MessageService implements OnModuleInit {
   private readonly log = new Logger(MessageService.name);
 
   constructor(
     @InjectRepository(Message) private readonly msgRepo: Repository<Message>,
+    @InjectRepository(MessageReaction)
+    private readonly reactionRepo: Repository<MessageReaction>,
+    @InjectRepository(SavedMessage)
+    private readonly savedMsgRepo: Repository<SavedMessage>,
     @InjectRepository(ConversationParticipant)
     private readonly partRepo: Repository<ConversationParticipant>,
     @InjectRepository(Conversation)
@@ -93,6 +114,78 @@ export class MessageService implements OnModuleInit {
     if (!ok) throw new NotFoundException('Conversation not found');
   }
 
+  /** Публичный батч для gateway (вокруг якоря и т.п.). */
+  async getReactionGroupsForMessages(
+    messageIds: string[],
+  ): Promise<Map<string, MessageReactionGroup[]>> {
+    return this.reactionGroupsByMessageIds(messageIds);
+  }
+
+  private async reactionGroupsByMessageIds(
+    messageIds: string[],
+  ): Promise<Map<string, MessageReactionGroup[]>> {
+    const out = new Map<string, MessageReactionGroup[]>();
+    if (!messageIds.length) return out;
+    const unique = [...new Set(messageIds)];
+    const rows = await this.reactionRepo.find({
+      where: { messageId: In(unique) },
+      order: { createdAt: 'ASC' },
+    });
+    const byMsg = new Map<string, MessageReaction[]>();
+    for (const r of rows) {
+      if (!byMsg.has(r.messageId)) byMsg.set(r.messageId, []);
+      byMsg.get(r.messageId)!.push(r);
+    }
+    for (const [mid, list] of byMsg) {
+      const byEmoji = new Map<string, string[]>();
+      for (const r of list) {
+        if (!byEmoji.has(r.emoji)) byEmoji.set(r.emoji, []);
+        byEmoji.get(r.emoji)!.push(r.userId);
+      }
+      out.set(
+        mid,
+        [...byEmoji.entries()].map(([em, userIds]) => ({
+          emoji: em,
+          userIds,
+          count: userIds.length,
+        })),
+      );
+    }
+    return out;
+  }
+
+  async toggleMessageReaction(
+    conversationId: string,
+    userId: string,
+    messageId: string,
+    emoji: string,
+  ): Promise<MessageReactionGroup[]> {
+    await this.requireConversationAsParticipant(conversationId, userId);
+    const norm = normalizeReactionEmoji(emoji);
+    const msg = await this.msgRepo.findOne({
+      where: { id: messageId, conversationId },
+    });
+    if (!msg) throw new NotFoundException('Message not found');
+
+    const existing = await this.reactionRepo.findOne({
+      where: { messageId, userId },
+    });
+    if (existing) {
+      if (existing.emoji === norm) {
+        await this.reactionRepo.remove(existing);
+      } else {
+        existing.emoji = norm;
+        await this.reactionRepo.save(existing);
+      }
+    } else {
+      await this.reactionRepo.save(
+        this.reactionRepo.create({ messageId, userId, emoji: norm }),
+      );
+    }
+    const map = await this.reactionGroupsByMessageIds([messageId]);
+    return map.get(messageId) ?? [];
+  }
+
   private async loadConversation(conversationId: string): Promise<Conversation | null> {
     return this.convoRepo.findOne({ where: { id: conversationId } });
   }
@@ -130,6 +223,7 @@ export class MessageService implements OnModuleInit {
       userAId: string | null;
       userBId: string | null;
       groupId: string | null;
+      pinnedMessageId: string | null;
       createdAt: Date;
       updatedAt: Date;
       nextSeq: string | number;
@@ -142,6 +236,7 @@ export class MessageService implements OnModuleInit {
         c."userAId",
         c."userBId",
         c."groupId",
+        c."pinnedMessageId",
         c."createdAt",
         c."updatedAt",
         (SELECT COALESCE(MAX(m.seq), 0) + 1 FROM messages m WHERE m."conversationId" = c.id) AS "nextSeq"
@@ -161,6 +256,7 @@ export class MessageService implements OnModuleInit {
       userAId: row.userAId,
       userBId: row.userBId,
       groupId: row.groupId,
+      pinnedMessageId: row.pinnedMessageId ?? null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     });
@@ -385,6 +481,8 @@ export class MessageService implements OnModuleInit {
       ),
     ]);
 
+    const reactionMap = await this.reactionGroupsByMessageIds(rows.map((r) => r.id));
+
     const result: Array<{
       id: string;
       conversationId: string;
@@ -397,6 +495,7 @@ export class MessageService implements OnModuleInit {
       replyToId?: string | null;
       replyTo?: { id: string; content: string; senderId: string };
       forwardedFrom?: MessageForwardedFromPublic;
+      reactions: MessageReactionGroup[];
     }> = [];
     for (let i = 0; i < rows.length; i++) {
       const m = rows[i];
@@ -413,6 +512,7 @@ export class MessageService implements OnModuleInit {
         replyToId: m.replyToId ?? undefined,
         replyTo: replyTo ?? undefined,
         forwardedFrom: this.forwardedFromPublic(m),
+        reactions: reactionMap.get(m.id) ?? [],
       });
     }
     return result;
@@ -472,6 +572,8 @@ export class MessageService implements OnModuleInit {
       ),
     ]);
 
+    const reactionMap = await this.reactionGroupsByMessageIds(rows.map((r) => r.id));
+
     const result: Array<{
       id: string;
       conversationId: string;
@@ -484,6 +586,7 @@ export class MessageService implements OnModuleInit {
       replyToId?: string | null;
       replyTo?: { id: string; content: string; senderId: string };
       forwardedFrom?: MessageForwardedFromPublic;
+      reactions: MessageReactionGroup[];
     }> = [];
 
     for (let i = 0; i < rows.length; i++) {
@@ -501,6 +604,7 @@ export class MessageService implements OnModuleInit {
         replyToId: m.replyToId ?? undefined,
         replyTo: replyTo ?? undefined,
         forwardedFrom: this.forwardedFromPublic(m),
+        reactions: reactionMap.get(m.id) ?? [],
       });
     }
 
@@ -836,6 +940,7 @@ export class MessageService implements OnModuleInit {
       replyToId: msg.replyToId ?? undefined,
       replyTo: replyTo ?? undefined,
       forwardedFrom,
+      reactions: [] as MessageReactionGroup[],
     };
   }
 
@@ -898,8 +1003,8 @@ export class MessageService implements OnModuleInit {
     conversationId: string,
     userId: string,
     messageIds: string[],
-  ): Promise<string[]> {
-    if (!messageIds?.length) return [];
+  ): Promise<{ deletedIds: string[]; pinCleared: boolean }> {
+    if (!messageIds?.length) return { deletedIds: [], pinCleared: false };
     await this.ensureParticipant(conversationId, userId);
 
     const messages = await this.msgRepo.find({
@@ -913,13 +1018,28 @@ export class MessageService implements OnModuleInit {
       }
     }
 
+    let pinCleared = false;
     if (ids.length > 0) {
+      const convo = await this.convoRepo.findOne({
+        where: { id: conversationId },
+        select: ['id', 'pinnedMessageId'],
+      });
+      if (
+        convo?.pinnedMessageId &&
+        ids.includes(convo.pinnedMessageId)
+      ) {
+        convo.pinnedMessageId = null;
+        await this.convoRepo.save(convo);
+        pinCleared = true;
+      }
+      await this.reactionRepo.delete({ messageId: In(ids) });
+      await this.savedMsgRepo.delete({ messageId: In(ids) });
       await this.msgRepo.delete(ids);
     }
     for (const key of keysToDelete) {
       await this.storage.delete(key);
     }
-    return ids;
+    return { deletedIds: ids, pinCleared };
   }
 
   /** Удалить все сообщения диалога и файлы вложений (для удаления группы). */
@@ -931,6 +1051,10 @@ export class MessageService implements OnModuleInit {
         if (a?.key) keysToDelete.add(a.key);
       }
     }
+    await this.convoRepo.update(
+      { id: conversationId },
+      { pinnedMessageId: null },
+    );
     await this.msgRepo.delete({ conversationId });
     for (const key of keysToDelete) {
       await this.storage.delete(key);
@@ -957,6 +1081,7 @@ export class MessageService implements OnModuleInit {
     editedAt: Date | null;
     replyToId?: string | null;
     forwardedFrom?: MessageForwardedFromPublic;
+    reactions: MessageReactionGroup[];
   }> {
     const convo = await this.requireConversationAsParticipant(
       conversationId,
@@ -982,6 +1107,7 @@ export class MessageService implements OnModuleInit {
       msg.attachments ?? [],
       convo,
     );
+    const reactionMap = await this.reactionGroupsByMessageIds([msg.id]);
     return {
       id: msg.id,
       conversationId: msg.conversationId,
@@ -993,6 +1119,7 @@ export class MessageService implements OnModuleInit {
       editedAt: msg.editedAt ?? null,
       replyToId: msg.replyToId ?? undefined,
       forwardedFrom: this.forwardedFromPublic(msg),
+      reactions: reactionMap.get(msg.id) ?? [],
     };
   }
 
@@ -1018,8 +1145,9 @@ export class MessageService implements OnModuleInit {
         editedAt: Date | null;
         replyToId?: string | null;
         forwardedFrom?: MessageForwardedFromPublic;
+        reactions: MessageReactionGroup[];
       }
-    | { deleted: true; messageId: string }
+    | { deleted: true; messageId: string; pinCleared?: boolean }
   > {
     const convo = await this.requireConversationAsParticipant(
       conversationId,
@@ -1054,8 +1182,10 @@ export class MessageService implements OnModuleInit {
     const text = (msg.content ?? '').trim();
 
     if (nextRows.length === 0 && !text) {
-      await this.deleteMessages(conversationId, userId, [messageId]);
-      return { deleted: true, messageId };
+      const { pinCleared } = await this.deleteMessages(conversationId, userId, [
+        messageId,
+      ]);
+      return { deleted: true, messageId, pinCleared };
     }
 
     for (const key of removedKeys) {
@@ -1077,6 +1207,7 @@ export class MessageService implements OnModuleInit {
       msg.attachments ?? [],
       convo,
     );
+    const reactionMap = await this.reactionGroupsByMessageIds([msg.id]);
     return {
       deleted: false,
       id: msg.id,
@@ -1089,6 +1220,7 @@ export class MessageService implements OnModuleInit {
       editedAt: msg.editedAt ?? null,
       replyToId: msg.replyToId ?? undefined,
       forwardedFrom: this.forwardedFromPublic(msg),
+      reactions: reactionMap.get(msg.id) ?? [],
     };
   }
 }

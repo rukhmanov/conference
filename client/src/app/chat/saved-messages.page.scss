@@ -1,0 +1,32 @@
+/* Как «Друзья» / «Настройки»: общий фон списка чатов */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--tg-list-bg);
+}
+
+ion-content {
+  flex: 1;
+  min-height: 0;
+  --background: var(--tg-list-bg);
+}
+
+ion-content::part(scroll) {
+  min-height: auto;
+}
+
+ion-list {
+  background: transparent;
+}
+
+ion-item {
+  --background: transparent;
+  --border-color: var(--tg-divider);
+  --color: var(--tg-text-primary);
+}
+
+ion-card {
+  --background: var(--tg-input-bg);
+}

@@ -34,6 +34,10 @@ export class Conversation {
   @Column('uuid', { nullable: true })
   groupId: string | null;
 
+  /** Закреплённое сообщение в диалоге (одно на чат). */
+  @Column('uuid', { nullable: true })
+  pinnedMessageId: string | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
 

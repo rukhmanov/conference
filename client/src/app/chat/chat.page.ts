@@ -72,6 +72,9 @@ import {
   pause,
   flagOutline,
   arrowRedoOutline,
+  pinOutline,
+  starOutline,
+  star,
 } from 'ionicons/icons';
 import {
   ChatApiService,
@@ -85,6 +88,8 @@ import {
   ChatSocketService,
   type SearchResult,
   type IncomingChatMessage,
+  type MessageReactionGroup,
+  type PinnedMessagePreview,
 } from '../services/chat-socket.service';
 import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
 import { MediaService } from '../services/media.service';
@@ -141,6 +146,7 @@ export interface ChatMessage {
   replyToId?: string | null;
   replyTo?: ReplyToSnapshot;
   forwardedFrom?: { messageId: string; senderId: string; senderDisplayName: string };
+  reactions?: MessageReactionGroup[];
 }
 
 export interface MessageReader {
@@ -364,10 +370,21 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   /** Долгое нажатие: id сообщения, для которого открыто контекстное меню (остальной чат затемнён). */
   messageContextMessageId = signal<string | null>(null);
+  /** Сообщение закреплено в этом чате (для всех участников). */
+  pinnedMessage = signal<PinnedMessagePreview | null>(null);
+  /** Состояние «в избранном» для текущего контекстного меню (null — ещё не загрузили). */
+  contextMenuSaved = signal<boolean | null>(null);
+
+  /** Быстрые реакции в полоске над пузырём при открытом контекстном меню. */
+  readonly quickReactionEmojis: readonly string[] = ['👍', '❤️', '😂', '😮', '🙏'];
 
   /** Модалка: кто прочитал сообщение. */
   readersModalOpen = signal(false);
   readersModalMessageId = signal<string | null>(null);
+
+  /** Центрированная модалка: полный список эмодзи из реакций («показать все»). */
+  reactionEmojiModalOpen = signal(false);
+  reactionEmojiModalMessage = signal<ChatMessage | null>(null);
 
   @HostBinding('class.tg-context-open') get isContextOpen(): boolean {
     return !!this.messageContextMessageId();
@@ -634,6 +651,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       play,
       pause,
       flagOutline,
+      pinOutline,
+      starOutline,
+      star,
     });
     const id = this.route.snapshot.paramMap.get('conversationId') ?? '';
     this.conversationId.set(id);
@@ -647,7 +667,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => {
       this.threadCache.applyIncomingMessage(msg as IncomingChatMessage & { id: string });
       if (msg.conversationId !== this.conversationId()) return;
-      this.messages.update((list) => [...list, msg]);
+      this.messages.update((list) => [
+        ...list,
+        { ...msg, reactions: msg.reactions ?? [] } as ChatMessage,
+      ]);
       // Автоскролл при входящих не делаем — только при своей отправке (send / голос).
       // Нельзя вызывать isNearBottom() сразу после update: scrollHeight ещё без нового пузыря,
       // кажется что «у низа», и уходит markRead до фактического показа — у отправителя ложные галочки.
@@ -693,6 +716,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.threadCache.applyMessageDeleted(conversationId, messageIds);
       if (conversationId !== this.conversationId()) return;
       const idsSet = new Set(messageIds);
+      const pinId = this.pinnedMessage()?.id;
+      if (pinId && idsSet.has(pinId)) {
+        this.pinnedMessage.set(null);
+      }
       this.messages.update((list) => list.filter((m) => !idsSet.has(m.id)));
       this.selectedMessageIds.update((set) => {
         const next = new Set(set);
@@ -715,8 +742,25 @@ export class ChatPage implements AfterViewInit, OnDestroy {
                 replyTo: message.replyTo,
                 editedAt: message.editedAt ?? null,
                 forwardedFrom: message.forwardedFrom,
+                reactions: message.reactions ?? m.reactions ?? [],
               }
             : m,
+        ),
+      );
+    });
+
+    this.chatSocket.conversationPinned$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, pinnedMessage: p }) => {
+      this.threadCache.setPinnedMessage(conversationId, p);
+      if (conversationId !== this.conversationId()) return;
+      this.pinnedMessage.set(p);
+    });
+
+    this.chatSocket.messageReactions$.pipe(takeUntil(this.destroy$)).subscribe(({ conversationId, messageId, reactions }) => {
+      this.threadCache.applyMessageReactions(conversationId, messageId, reactions);
+      if (conversationId !== this.conversationId()) return;
+      this.messages.update((list) =>
+        list.map((m) =>
+          m.id === messageId ? { ...m, reactions: reactions.slice() } : m,
         ),
       );
     });
@@ -925,7 +969,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.threadCache.patchPagination(targetConvo, { hasMoreHistory: false });
           return;
         }
-        const olderAsc = olderDesc.slice().reverse();
+        const olderAsc = olderDesc
+          .slice()
+          .reverse()
+          .map((r) => ({ ...r, reactions: r.reactions ?? [] })) as ChatMessage[];
         this.messages.update((list) => [...olderAsc, ...list]);
         this.oldestMessageId = olderAsc[0].id;
         if (olderDesc.length < 50) {
@@ -972,7 +1019,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.historyNewerSub = this.chatSocket.listMessagesAfter(convoId, { after: this.newestMessageId, limit: 50 }).subscribe({
       next: (rows: ChatMessage[]) => {
         if (this.conversationId() !== targetConvo) return;
-        const newerAsc = rows ?? [];
+        const newerAsc = (rows ?? []).map((r) => ({
+          ...r,
+          reactions: r.reactions ?? [],
+        })) as ChatMessage[];
         if (!newerAsc.length) {
           this.hasMoreNewerHistory.set(false);
           this.threadCache.patchPagination(targetConvo, { hasMoreNewerHistory: false });
@@ -1113,7 +1163,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     options?: { stripMessageIdFromUrl?: boolean },
   ): void {
     const convoId = this.conversationId();
-    const list: ChatMessage[] = [...res.before, res.anchor, ...res.after] as ChatMessage[];
+    const list: ChatMessage[] = [...res.before, res.anchor, ...res.after].map((m) => ({
+      ...m,
+      reactions: m.reactions ?? [],
+    })) as ChatMessage[];
     this.messages.set(list);
     this.oldestMessageId = list.length ? list[0].id : null;
     this.newestMessageId = list.length ? list[list.length - 1].id : null;
@@ -1305,6 +1358,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       friendIds: [...this.friendIds()],
       draft: this.draft(),
       replyToMessage: this.replyToMessage() ? { ...this.replyToMessage()! } : null,
+      pinnedMessage: this.pinnedMessage(),
     };
   }
 
@@ -1327,6 +1381,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.friendIds.set(new Set(state.friendIds));
     this.draft.set(state.draft);
     this.replyToMessage.set(state.replyToMessage as ChatMessage | null);
+    this.pinnedMessage.set(state.pinnedMessage ?? null);
 
     const cid = this.conversationId();
     if (cid) {
@@ -1357,6 +1412,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.participantsMap.set(new Map());
       this.participantsWithReadAt.set(new Map());
       this.friendIds.set(new Set());
+      this.pinnedMessage.set(null);
       return;
     }
     const ctype = c['type'];
@@ -1430,6 +1486,24 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       });
     } else {
       this.friendIds.set(new Set());
+    }
+
+    const pinRaw = c['pinnedMessage'] as Record<string, unknown> | null | undefined;
+    if (
+      pinRaw &&
+      typeof pinRaw['id'] === 'string' &&
+      typeof pinRaw['senderId'] === 'string' &&
+      typeof pinRaw['content'] === 'string'
+    ) {
+      const seq = Number(pinRaw['seq']);
+      this.pinnedMessage.set({
+        id: pinRaw['id'],
+        content: pinRaw['content'],
+        senderId: pinRaw['senderId'],
+        seq: Number.isFinite(seq) ? seq : 0,
+      });
+    } else {
+      this.pinnedMessage.set(null);
     }
   }
 
@@ -1784,7 +1858,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
             this.threadCache.put(id, this.captureThreadState());
             return;
           }
-          const list = raw.slice().reverse();
+          const list = raw
+            .slice()
+            .reverse()
+            .map((r) => ({ ...r, reactions: r.reactions ?? [] })) as ChatMessage[];
           this.messages.set(list);
           this.oldestMessageId = list.length ? list[0].id : null;
           this.newestMessageId = list.length ? list[list.length - 1].id : null;
@@ -1857,6 +1934,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   senderAvatar(senderId: string): string | null {
     return this.participantsMap().get(senderId)?.avatarUrl ?? null;
+  }
+
+  private static readonly REACTION_FACEPILE_MAX = 3;
+
+  /** До N пользователей для мини-фото в чипе реакции (стек как в Telegram). */
+  reactionFacepileUserIds(g: MessageReactionGroup): string[] {
+    const ids = g.userIds ?? [];
+    if (ids.length <= ChatPage.REACTION_FACEPILE_MAX) return [...ids];
+    return ids.slice(0, ChatPage.REACTION_FACEPILE_MAX);
   }
 
   /** Имя в пузырьке группы — только displayName (без @username), как в Telegram. */
@@ -1932,6 +2018,19 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return (m.attachments ?? []).some((a) => a.type === 'image' || a.type === 'video');
   }
 
+  /** Есть картинки, которые ещё не в кэше загрузки (для одного лоадера на блок медиа). */
+  messageHasPendingImages(m: ChatMessage): boolean {
+    const atts = m.attachments ?? [];
+    const loaded = this.mediaImageLoadedKeys();
+    const broken = this.brokenImageKeys();
+    for (const att of atts) {
+      if (att.type !== 'image') continue;
+      if (broken.has(att.key)) continue;
+      if (!loaded.has(att.key)) return true;
+    }
+    return false;
+  }
+
   /** Фото/видео без текста и без голоса в том же сообщении — превью на всю ширину, время на превью. */
   isPhotoVideoCaptionless(m: ChatMessage): boolean {
     if (!this.messageHasPhotoOrVideo(m)) return false;
@@ -1989,6 +2088,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.longPressMessageId = null;
       this.adjustContextMenuDirection(m.id);
       this.messageContextMessageId.set(m.id);
+      this.refreshContextSavedState(m.id);
       setTimeout(() => {
         this.scrollToMessage(m.id, this.contextMenuOpenUp());
       }, 0);
@@ -2010,6 +2110,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     document.removeEventListener('click', this.contextCloseOnDocumentClick, true);
     this.messageContextMessageId.set(null);
     this.contextMenuOpenUp.set(false);
+    this.contextMenuSaved.set(null);
+  }
+
+  private refreshContextSavedState(messageId: string): void {
+    this.contextMenuSaved.set(null);
+    this.api.getSavedMessageStatus(messageId).subscribe({
+      next: (r) => this.contextMenuSaved.set(!!r?.saved),
+      error: () => this.contextMenuSaved.set(false),
+    });
   }
 
   closeReadersModal(): void {
@@ -2072,9 +2181,17 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   /** Закрыть контекстное меню при клике вне самого меню (в т.ч. под сообщением, в футере). */
   private closeContextIfClickOutside(e: Event): void {
     if (!this.messageContextMessageId()) return;
-    const target = e.target as Node;
-    const menu = document.querySelector('.tg-context-actions');
-    if (menu?.contains(target)) return;
+    const path = typeof e.composedPath === 'function' ? e.composedPath() : [e.target as EventTarget];
+    const keepOpen = path.some((n) => {
+      if (!(n instanceof HTMLElement)) return false;
+      return (
+        n.classList.contains('tg-context-actions') ||
+        n.classList.contains('tg-reaction-quick-strip') ||
+        n.tagName === 'ION-POPOVER' ||
+        n.tagName === 'ION-MODAL'
+      );
+    });
+    if (keepOpen) return;
     this.closeMessageContext();
   }
 
@@ -2089,6 +2206,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     event.stopPropagation();
     this.adjustContextMenuDirection(m.id);
     this.messageContextMessageId.set(m.id);
+    this.refreshContextSavedState(m.id);
     setTimeout(() => {
       this.scrollToMessage(m.id, this.contextMenuOpenUp());
       this.addContextCloseListener();
@@ -2141,6 +2259,126 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (!msg) return;
     this.setReplyTo(msg);
     this.closeMessageContext();
+  }
+
+  pinnedPreviewSender(pin: PinnedMessagePreview): string {
+    if (pin.senderId === this.currentUserId()) return 'Вы';
+    return this.participantsMap().get(pin.senderId)?.displayName ?? pin.senderId;
+  }
+
+  jumpToPinnedMessage(): void {
+    const pin = this.pinnedMessage();
+    const convoId = this.conversationId();
+    if (!pin || !convoId) return;
+    if (this.messages().some((m) => m.id === pin.id)) {
+      this.highlightedMessageId.set(pin.id);
+      requestAnimationFrame(() => {
+        this.scrollToMessageCentered(pin.id);
+        setTimeout(() => {
+          if (this.highlightedMessageId() === pin.id) {
+            this.highlightedMessageId.set(null);
+          }
+        }, 2000);
+      });
+      return;
+    }
+    this.chatSocket.getMessagesAround(convoId, pin.id, { before: 25, after: 25 }).subscribe({
+      next: (res) => this.applyMessagesWindowAroundAnchor(res),
+      error: () => {},
+    });
+  }
+
+  pinFromContext(): void {
+    const msg = this.contextMessage();
+    const cid = this.conversationId();
+    if (!msg || !cid || this.conversationType() === 'self') return;
+    const cur = this.pinnedMessage();
+    const nextId = cur?.id === msg.id ? null : msg.id;
+    this.closeMessageContext();
+    this.chatSocket.pinConversationMessage(cid, nextId).subscribe({
+      error: async () => {
+        const t = await this.toastCtrl.create({
+          message: 'Не удалось изменить закреп',
+          duration: 2200,
+          color: 'danger',
+        });
+        await t.present();
+      },
+    });
+  }
+
+  /** Выбор эмодзи в центрированной модалке реакций. */
+  onReactionEmojiModalPick(emoji: string): void {
+    const msg = this.reactionEmojiModalMessage();
+    if (!emoji?.trim() || !msg) {
+      this.closeReactionEmojiModal();
+      return;
+    }
+    this.toggleReactionOnMessage(msg, emoji);
+    this.closeReactionEmojiModal();
+  }
+
+  closeReactionEmojiModal(): void {
+    this.reactionEmojiModalOpen.set(false);
+    this.reactionEmojiModalMessage.set(null);
+  }
+
+  openReactionEmojiCenterModal(ev: Event, msg: ChatMessage): void {
+    ev.stopPropagation();
+    this.reactionEmojiModalMessage.set(msg);
+    this.reactionEmojiModalOpen.set(true);
+  }
+
+  toggleReactionOnMessage(m: ChatMessage, emoji: string): void {
+    const cid = this.conversationId();
+    if (!cid) return;
+    this.chatSocket.reactToMessage(cid, m.id, emoji).subscribe({ error: () => {} });
+  }
+
+  async toggleSaveFromContext(): Promise<void> {
+    const msg = this.contextMessage();
+    if (!msg) return;
+    const saved = this.contextMenuSaved() === true;
+    this.closeMessageContext();
+    if (saved) {
+      this.api.unsaveMessageById(msg.id).subscribe({
+        next: async () => {
+          const t = await this.toastCtrl.create({
+            message: 'Убрано из избранного',
+            duration: 1800,
+            color: 'success',
+          });
+          await t.present();
+        },
+        error: async () => {
+          const t = await this.toastCtrl.create({
+            message: 'Не удалось убрать',
+            duration: 2200,
+            color: 'danger',
+          });
+          await t.present();
+        },
+      });
+    } else {
+      this.api.saveMessageById(msg.id).subscribe({
+        next: async () => {
+          const t = await this.toastCtrl.create({
+            message: 'Сохранено',
+            duration: 1800,
+            color: 'success',
+          });
+          await t.present();
+        },
+        error: async () => {
+          const t = await this.toastCtrl.create({
+            message: 'Не удалось сохранить',
+            duration: 2200,
+            color: 'danger',
+          });
+          await t.present();
+        },
+      });
+    }
   }
 
   /** Переслать сообщение: выбор чата в модалке (тот же или другой диалог). */

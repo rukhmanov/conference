@@ -30,6 +30,12 @@ export interface ForwardedFromSnapshot {
   senderDisplayName: string;
 }
 
+export interface MessageReactionGroup {
+  emoji: string;
+  userIds: string[];
+  count: number;
+}
+
 export interface IncomingChatMessage {
   id: string;
   conversationId: string;
@@ -42,7 +48,16 @@ export interface IncomingChatMessage {
   replyToId?: string | null;
   replyTo?: ReplyToSnapshot;
   forwardedFrom?: ForwardedFromSnapshot;
+  reactions?: MessageReactionGroup[];
 }
+
+/** Закреплённое сообщение в шапке диалога. */
+export type PinnedMessagePreview = {
+  id: string;
+  content: string;
+  senderId: string;
+  seq: number;
+};
 
 export interface SearchResult {
   id: string;
@@ -155,6 +170,19 @@ export class ChatSocketService implements OnDestroy {
   private messageUpdatedSubject = new Subject<{ conversationId: string; message: IncomingChatMessage }>();
   readonly messageUpdated$ = this.messageUpdatedSubject.asObservable();
 
+  private conversationPinnedSubject = new Subject<{
+    conversationId: string;
+    pinnedMessage: PinnedMessagePreview | null;
+  }>();
+  readonly conversationPinned$ = this.conversationPinnedSubject.asObservable();
+
+  private messageReactionsSubject = new Subject<{
+    conversationId: string;
+    messageId: string;
+    reactions: MessageReactionGroup[];
+  }>();
+  readonly messageReactions$ = this.messageReactionsSubject.asObservable();
+
   /** userId пользователей с хотя бы одним активным сокетом (вкладка открыта и чат подключён). */
   private onlineUserIdsState = signal<ReadonlySet<string>>(new Set());
   readonly onlineUserIds = this.onlineUserIdsState.asReadonly();
@@ -238,6 +266,40 @@ export class ChatSocketService implements OnDestroy {
       this.messageUpdatedSubject.next(payload);
       this.scheduleConversationListResync('message:updated');
     });
+    this.socket.on(
+      'conversation:pinned',
+      (payload: {
+        conversationId?: string;
+        pinnedMessage?: PinnedMessagePreview | null;
+      }) => {
+        logSocketIn('conversation:pinned', payload);
+        const conversationId = payload?.conversationId;
+        if (typeof conversationId !== 'string' || !conversationId) return;
+        const pinned =
+          payload?.pinnedMessage === undefined || payload?.pinnedMessage === null
+            ? null
+            : payload.pinnedMessage;
+        this.conversationPinnedSubject.next({ conversationId, pinnedMessage: pinned });
+      },
+    );
+    this.socket.on(
+      'message:reactions',
+      (payload: {
+        conversationId?: string;
+        messageId?: string;
+        reactions?: MessageReactionGroup[];
+      }) => {
+        logSocketIn('message:reactions', payload);
+        const conversationId = payload?.conversationId;
+        const messageId = payload?.messageId;
+        if (typeof conversationId !== 'string' || typeof messageId !== 'string') return;
+        this.messageReactionsSubject.next({
+          conversationId,
+          messageId,
+          reactions: Array.isArray(payload?.reactions) ? payload.reactions : [],
+        });
+      },
+    );
     this.socket.on('presence:snapshot', (payload: { userIds?: string[] }) => {
       logSocketIn('presence:snapshot', payload);
       const ids = (payload?.userIds ?? []).filter((x): x is string => typeof x === 'string' && !!x);
@@ -620,6 +682,28 @@ export class ChatSocketService implements OnDestroy {
 
   setConversationArchived(conversationId: string, archived: boolean): Observable<{ archivedAt: string | null }> {
     return this.emitWithAck<{ archivedAt: string | null }>('conversation:archive', { conversationId, archived });
+  }
+
+  pinConversationMessage(
+    conversationId: string,
+    messageId: string | null,
+  ): Observable<{ pinnedMessage: PinnedMessagePreview | null }> {
+    return this.emitWithAck<{ pinnedMessage: PinnedMessagePreview | null }>('conversation:pin', {
+      conversationId,
+      messageId,
+    });
+  }
+
+  reactToMessage(
+    conversationId: string,
+    messageId: string,
+    emoji: string,
+  ): Observable<{ reactions: MessageReactionGroup[] }> {
+    return this.emitWithAck<{ reactions: MessageReactionGroup[] }>('message:react', {
+      conversationId,
+      messageId,
+      emoji,
+    });
   }
 
   deleteMessages(conversationId: string, messageIds: string[]): Observable<{ deletedIds: string[] }> {

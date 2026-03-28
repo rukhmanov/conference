@@ -6,6 +6,7 @@
   flex: 1;
   min-height: 0;
   height: 100%;
+  background: var(--tg-list-bg);
 }
 
 .tg-stacked-page-headers {
@@ -16,6 +17,29 @@
 ion-content {
   flex: 1;
   min-height: 0;
+  --background: var(--tg-list-bg);
+}
+
+ion-content::part(scroll) {
+  min-height: auto;
+}
+
+ion-list {
+  background: transparent;
+}
+
+ion-item {
+  --background: transparent;
+  --border-color: var(--tg-divider);
+  --color: var(--tg-text-primary);
+}
+
+ion-segment {
+  --background: var(--tg-input-bg);
+}
+
+ion-card {
+  --background: var(--tg-input-bg);
 }
 
 /* Пустой экран / загрузка / ошибка: контент по вертикали по центру доступной области */
