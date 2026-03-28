@@ -34,8 +34,16 @@ export interface ChatMessagePayload {
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
+  /** ISO или null, если сообщение не редактировали. */
+  editedAt?: string | null;
   replyToId?: string | null;
   replyTo?: { id: string; content: string; senderId: string };
+  /** Пересланное сообщение: автор оригинала (снимок имени). */
+  forwardedFrom?: {
+    messageId: string;
+    senderId: string;
+    senderDisplayName: string;
+  };
 }
 
 /** Расширение Socket с полем user после аутентификации */
@@ -367,6 +375,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         messages: messages.map((m) => ({
           ...m,
           createdAt: toIso(m.createdAt),
+          editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
         })),
       };
     } catch (e: unknown) {
@@ -430,6 +439,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         messages: messages.map((m) => ({
           ...m,
           createdAt: toIso(m.createdAt),
+          editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
         })),
       };
     } catch (e: unknown) {
@@ -479,6 +489,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         content: m.content,
         attachments: [],
         createdAt: toIso(m.createdAt),
+        editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
+        ...(m.forwardedFrom ? { forwardedFrom: m.forwardedFrom } : {}),
       }));
       this.socketTraffic(
         `${G}[OUT] ✓ → conversation:search${X} {"results":${mapped.length}}`,
@@ -550,7 +562,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         content: m.content,
         attachments: (m.attachments ?? []) as ChatMessageAttachment[],
         createdAt: toIso(m.createdAt as Date),
+        editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
         replyToId: m.replyToId ?? null,
+        ...(m.forwardedFromMessageId && m.forwardedFromSenderId
+          ? {
+              forwardedFrom: {
+                messageId: m.forwardedFromMessageId,
+                senderId: m.forwardedFromSenderId,
+                senderDisplayName:
+                  String(m.forwardedFromSenderName ?? '').trim() || '…',
+              },
+            }
+          : {}),
       });
       const anchor = mapMsg(res.anchor);
       const before = res.before.map(mapMsg);
@@ -576,6 +599,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       content?: string;
       attachments?: ChatMessageAttachment[];
       replyToId?: string | null;
+      forwardFromMessageId?: string;
+      forwardFromConversationId?: string;
     },
   ): Promise<{ message: ChatMessagePayload } | { error: string }> {
     this.socketTraffic(
@@ -588,6 +613,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       ? payload.attachments
       : undefined;
     const replyToId = payload?.replyToId ?? undefined;
+    const fwdId =
+      typeof payload?.forwardFromMessageId === 'string'
+        ? payload.forwardFromMessageId
+        : undefined;
+    const forwardFromMessageId = fwdId?.trim() || undefined;
+    const forwardFromConversationId =
+      typeof payload?.forwardFromConversationId === 'string'
+        ? payload.forwardFromConversationId.trim() || undefined
+        : undefined;
     if (!userId) {
       this.socketTraffic(
         `${R}[OUT] ✗ → message:send (error)${X} {"error":"Unauthorized"}`,
@@ -607,10 +641,19 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         content,
         attachments,
         replyToId,
+        forwardFromMessageId
+          ? {
+              messageId: forwardFromMessageId,
+              ...(forwardFromConversationId
+                ? { sourceConversationId: forwardFromConversationId }
+                : {}),
+            }
+          : null,
       );
       const payloadOut: ChatMessagePayload = {
         ...message,
         createdAt: toIso(message.createdAt),
+        editedAt: message.editedAt ? toIso(message.editedAt as Date) : null,
       };
       this.emitNewMessage(conversationId, payloadOut);
       this.socketTraffic(
@@ -664,6 +707,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const payloadOut: ChatMessagePayload = {
         ...message,
         createdAt: toIso(message.createdAt),
+        editedAt: message.editedAt ? toIso(message.editedAt as Date) : null,
       };
       const room = `conversation:${conversationId}`;
       this.server
@@ -748,7 +792,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         content: result.content,
         attachments: result.attachments,
         createdAt: toIso(result.createdAt),
+        editedAt: result.editedAt ? toIso(result.editedAt as Date) : null,
         replyToId: result.replyToId ?? null,
+        ...(result.forwardedFrom
+          ? { forwardedFrom: result.forwardedFrom }
+          : {}),
       };
       this.server
         .to(room)

@@ -44,6 +44,20 @@ export class Message {
   @Column('uuid', { nullable: true })
   replyToId: string | null;
 
+  /** Пересылка: исходное сообщение и автор снимка (имя на момент отправки). */
+  @Column('uuid', { nullable: true })
+  forwardedFromMessageId: string | null;
+
+  @Column('varchar', { length: 255, nullable: true })
+  forwardedFromSenderId: string | null;
+
+  @Column('varchar', { length: 512, nullable: true })
+  forwardedFromSenderName: string | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt: Date;
+
+  /** Время последней правки текста или вложений; null — не редактировалось. */
+  @Column({ type: 'timestamp', nullable: true })
+  editedAt: Date | null;
 }

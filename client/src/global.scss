@@ -82,3 +82,24 @@ ion-popover.popover-emoji .popover-viewport {
   max-height: min(520px, calc(100dvh - 160px));
   overflow: auto;
 }
+
+/* Меню «Ещё» в шапке чата — фон и разделители как у списков приложения */
+ion-popover.popover-add-friend {
+  --background: var(--tg-list-bg);
+  --width: fit-content;
+  min-width: 220px;
+}
+
+ion-popover.popover-add-friend::part(content) {
+  --background: var(--tg-list-bg);
+  border-radius: 12px;
+}
+
+/* Модалка «Кому переслать» — тот же фон, что у списка чатов (не дефолтный iOS). */
+ion-modal.tg-forward-pick-modal {
+  --background: var(--tg-list-bg);
+}
+
+ion-modal.tg-forward-pick-modal ion-content {
+  --background: var(--tg-list-bg);
+}

@@ -102,76 +102,92 @@
           <ion-icon name="close-outline"></ion-icon>
         </ion-button>
       } @else {
+      @if (!compactChatHeader()) {
       <ion-button fill="clear" (click)="startVideo()" aria-label="Видеоконференция">
         <ion-icon name="videocam-outline"></ion-icon>
       </ion-button>
+      }
       <ion-button fill="clear" aria-label="Поиск" (click)="toggleSearch()">
         <ion-icon name="search-outline"></ion-icon>
       </ion-button>
-      @if (chatMoreMenuHasItems()) {
+      @if (chatMoreMenuShown()) {
         <ion-button id="chat-more-btn" fill="clear" aria-label="Ещё">
           <ion-icon name="ellipsis-horizontal-outline"></ion-icon>
         </ion-button>
-        <ion-popover #addFriendPopover trigger="chat-more-btn" triggerAction="click" class="popover-add-friend">
+        <ion-popover
+          #addFriendPopover
+          trigger="chat-more-btn"
+          triggerAction="click"
+          class="popover-add-friend"
+          [dismissOnSelect]="true"
+        >
           <ng-template>
-            <div class="add-friend-popover">
+            <ion-list lines="full" class="tg-chat-more-menu-list">
+              @if (compactChatHeader()) {
+                <ion-item button="true" detail="false" (click)="onVideoFromHeaderMenu()">
+                  <ion-icon name="videocam-outline" slot="start" aria-hidden="true"></ion-icon>
+                  <ion-label>Видеоконференция</ion-label>
+                </ion-item>
+              }
               @if (conversationType() === 'direct' && chatPartnerId(); as partnerId) {
                 @if (isPartnerFriend()) {
-                  <ion-item button (click)="removeFriendFromChat(partnerId)">
-                    <ion-label>Удалить из контактов</ion-label>
+                  <ion-item button="true" detail="false" (click)="removeFriendFromChat(partnerId)">
+                    <ion-icon name="person-remove-outline" slot="start" color="danger" aria-hidden="true"></ion-icon>
+                    <ion-label color="danger">Удалить из контактов</ion-label>
                   </ion-item>
                 } @else {
                   @if (canAcceptFriendRequestInDirectChat()) {
-                    <ion-item button (click)="acceptFriendRequestFromChat(partnerId)">
-                      <ion-icon name="checkmark-outline" slot="start"></ion-icon>
+                    <ion-item button="true" detail="false" (click)="acceptFriendRequestFromChat(partnerId)">
+                      <ion-icon name="checkmark-outline" slot="start" aria-hidden="true"></ion-icon>
                       <ion-label>Принять заявку</ion-label>
                     </ion-item>
                   }
                   @if (canDeclineFriendRequestInDirectChat()) {
-                    <ion-item button (click)="declineFriendRequestFromChat(partnerId)">
-                      <ion-icon name="close-outline" slot="start" color="medium"></ion-icon>
+                    <ion-item button="true" detail="false" (click)="declineFriendRequestFromChat(partnerId)">
+                      <ion-icon name="close-outline" slot="start" color="medium" aria-hidden="true"></ion-icon>
                       <ion-label>Отклонить заявку</ion-label>
                     </ion-item>
                   }
                   @if (canRevokeFriendRequestInDirectChat()) {
-                    <ion-item button (click)="revokeFriendRequestFromChat(partnerId)">
-                      <ion-icon name="arrow-undo-outline" slot="start" color="medium"></ion-icon>
+                    <ion-item button="true" detail="false" (click)="revokeFriendRequestFromChat(partnerId)">
+                      <ion-icon name="arrow-undo-outline" slot="start" color="medium" aria-hidden="true"></ion-icon>
                       <ion-label>Отозвать заявку</ion-label>
                     </ion-item>
                   }
                   @if (canRequestFriendInDirectChat()) {
-                    <ion-item button (click)="requestFriendFromChat(partnerId)">
+                    <ion-item button="true" detail="false" (click)="requestFriendFromChat(partnerId)">
+                      <ion-icon name="person-add-outline" slot="start" aria-hidden="true"></ion-icon>
                       <ion-label>Добавить в контакты</ion-label>
                     </ion-item>
                   }
                 }
               } @else if (conversationType() === 'group' && groupId(); as gId) {
                 @if (isGroupAdmin()) {
-                  <ion-item button (click)="openAddMember()">
-                    <ion-icon name="person-add-outline" slot="start"></ion-icon>
+                  <ion-item button="true" detail="false" (click)="openAddMember()">
+                    <ion-icon name="person-add-outline" slot="start" aria-hidden="true"></ion-icon>
                     <ion-label>Добавить участника</ion-label>
                   </ion-item>
-                  <ion-item button (click)="renameGroup()">
-                    <ion-icon name="pencil-outline" slot="start"></ion-icon>
+                  <ion-item button="true" detail="false" (click)="renameGroup()">
+                    <ion-icon name="pencil-outline" slot="start" aria-hidden="true"></ion-icon>
                     <ion-label>Переименовать</ion-label>
                   </ion-item>
                 }
-                <ion-item button (click)="openGroupInfo(gId)">
-                  <ion-icon name="people-outline" slot="start"></ion-icon>
+                <ion-item button="true" detail="false" (click)="openGroupInfo(gId)">
+                  <ion-icon name="people-outline" slot="start" aria-hidden="true"></ion-icon>
                   <ion-label>Информация о группе</ion-label>
                 </ion-item>
                 @if (isGroupAdmin()) {
-                  <ion-item button (click)="confirmDeleteGroup()">
-                    <ion-icon name="trash-outline" slot="start" color="danger"></ion-icon>
+                  <ion-item button="true" detail="false" (click)="confirmDeleteGroup()">
+                    <ion-icon name="trash-outline" slot="start" color="danger" aria-hidden="true"></ion-icon>
                     <ion-label color="danger">Удалить группу</ion-label>
                   </ion-item>
                 }
-                <ion-item button (click)="confirmLeaveGroup()">
-                  <ion-icon name="log-out-outline" slot="start"></ion-icon>
+                <ion-item button="true" detail="false" (click)="confirmLeaveGroup()">
+                  <ion-icon name="log-out-outline" slot="start" aria-hidden="true"></ion-icon>
                   <ion-label>Покинуть группу</ion-label>
                 </ion-item>
               }
-            </div>
+            </ion-list>
           </ng-template>
         </ion-popover>
       }
@@ -302,6 +318,9 @@
                   {{ senderBubbleName(m.senderId) }}
                 </button>
               }
+              @if (m.forwardedFrom) {
+                <div class="tg-bubble-forward">Переслано от {{ m.forwardedFrom.senderDisplayName }}</div>
+              }
               @if (m.replyTo) {
                 <div class="tg-bubble-reply" [style.--tg-reply-accent]="replyQuoteAccent(m)">
                   <span class="tg-bubble-reply-name">{{
@@ -330,7 +349,21 @@
                           </span>
                         } @else {
                           <button type="button" class="tg-media-link" (click)="onMediaClick($event, m, att)">
-                            <img [src]="getMediaUrlSafe(att)" [alt]="att.key" class="tg-media-img" referrerpolicy="no-referrer" loading="lazy" (load)="onChatMediaLayoutChanged()" (error)="markImageBroken(att.key)" />
+                            @if (!mediaImageLoadedKeys().has(att.key)) {
+                              <span class="tg-media-img-loader" aria-hidden="true">
+                                <ion-spinner name="crescent"></ion-spinner>
+                              </span>
+                            }
+                            <img
+                              [src]="getMediaUrlSafe(att)"
+                              [alt]="att.key"
+                              class="tg-media-img"
+                              [class.tg-media-img--pending]="!mediaImageLoadedKeys().has(att.key)"
+                              referrerpolicy="no-referrer"
+                              loading="lazy"
+                              (load)="onMediaImageLoaded(att.key)"
+                              (error)="markImageBroken(att.key)"
+                            />
                           </button>
                         }
                       }
@@ -361,6 +394,9 @@
                   @if (isPhotoVideoCaptionless(m)) {
                     <span class="tg-bubble-meta tg-bubble-meta--on-media">
                       {{ formatTime(m.createdAt) }}
+                      @if (m.editedAt) {
+                        <span class="tg-bubble-edited" aria-label="Изменено">· изм.</span>
+                      }
                       @if (isMyMessage(m)) {
                         <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
                       }
@@ -369,11 +405,14 @@
                 </div>
               }
               @if (m.content) {
-                <div class="tg-bubble-content">{{ m.content }}</div>
+                <div class="tg-bubble-content" [innerHTML]="m.content | chatMessageFormat"></div>
               }
               @if (!isPhotoVideoCaptionless(m)) {
                 <span class="tg-bubble-meta">
                   {{ formatTime(m.createdAt) }}
+                  @if (m.editedAt) {
+                    <span class="tg-bubble-edited" aria-label="Изменено">· изм.</span>
+                  }
                   @if (isMyMessage(m)) {
                     <ion-icon name="checkmark-done-outline" class="tg-double-check" [class.tg-double-check-read]="isMessageRead(m)"></ion-icon>
                   }
@@ -387,6 +426,12 @@
                   <button type="button" class="tg-context-action" (click)="replyFromContext()">
                     <ion-icon name="arrow-undo-outline"></ion-icon>
                     <span>Ответить</span>
+                  </button>
+                </li>
+                <li>
+                  <button type="button" class="tg-context-action" (click)="forwardMessageFromContext()">
+                    <ion-icon name="arrow-redo-outline"></ion-icon>
+                    <span>Переслать</span>
                   </button>
                 </li>
                 @if (isMyMessage(ctxMsg)) {

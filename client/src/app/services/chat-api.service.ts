@@ -336,6 +336,19 @@ export class ChatApiService {
     );
   }
 
+  getConversationDraft(conversationId: string) {
+    return this.http.get<{ text: string; updatedAt: string }>(
+      `${this.api}/conversations/${encodeURIComponent(conversationId)}/draft`,
+    );
+  }
+
+  putConversationDraft(conversationId: string, text: string) {
+    return this.http.put<{ text: string; updatedAt: string }>(
+      `${this.api}/conversations/${encodeURIComponent(conversationId)}/draft`,
+      { text },
+    );
+  }
+
   createContentReport(payload: {
     targetType: 'group' | 'message';
     groupId: string;

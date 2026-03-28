@@ -8,6 +8,7 @@ import { ContactsDataStoreService } from '../services/contacts-data-store.servic
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
 import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
+import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
 
 export interface LoginRequest {
   email: string;
@@ -65,6 +66,7 @@ export class LocalAuthService {
     private chatApi: ChatApiService,
     private chatSocket: ChatSocketService,
     private chatThreadCache: ChatThreadCacheService,
+    private chatDraftStorage: ChatDraftLocalStorageService,
   ) {
     this.loadStoredUser();
   }
@@ -117,6 +119,7 @@ export class LocalAuthService {
     this.conversationListStore.clear();
     this.contactsDataStore.clear();
     this.chatThreadCache.clear();
+    this.chatDraftStorage.clearAll();
     try {
       localStorage.removeItem(CHAT_TAB_SYNC_STORAGE_KEY);
     } catch {

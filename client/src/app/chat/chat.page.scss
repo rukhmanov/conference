@@ -292,6 +292,15 @@
     max-width: min(96%, 480px);
   }
 
+  .tg-msg-row:has(.tg-media-img) .tg-bubble-media > .tg-media-link:has(.tg-media-img--pending) {
+    min-height: 240px;
+    min-width: min(100%, min(320px, 92vw));
+  }
+
+  .tg-msg-row .tg-bubble-media-outer--solo .tg-media-link:has(.tg-media-img--pending) {
+    min-height: min(360px, 62vh);
+  }
+
   /** Мозаика задаёт высоту ячеек; не дублируем лимиты одиночных превью. */
   .tg-msg-row:has(.tg-bubble-media--album) .tg-bubble-media--album .tg-media-img,
   .tg-msg-row:has(.tg-bubble-media--album) .tg-bubble-media--album .tg-media-video {
@@ -467,6 +476,11 @@
 
   .tg-media-link {
     max-width: none;
+    position: relative;
+  }
+
+  .tg-media-link:has(.tg-media-img--pending) {
+    min-height: min(320px, 56vh);
   }
 
   .tg-media-img,
@@ -477,6 +491,10 @@
     border-radius: 0;
     object-fit: cover;
     vertical-align: bottom;
+  }
+
+  .tg-media-img.tg-media-img--pending {
+    opacity: 0;
   }
 
   .tg-media-broken {
@@ -525,6 +543,12 @@
     min-width: 0;
   }
 
+  /** Пока грузится фото — не даём flex сжимать превью в «щель» (у потомков выше `min-width: 0`). */
+  > .tg-media-link:has(.tg-media-img--pending) {
+    flex-shrink: 0;
+    min-width: min(100%, 260px);
+  }
+
   .tg-media-link {
     display: block;
     line-height: 0;
@@ -535,6 +559,32 @@
     cursor: pointer;
     border-radius: 8px;
     max-width: 100%;
+    position: relative;
+  }
+
+  .tg-media-img-loader {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+    border-radius: inherit;
+    background: var(--tg-input-bg, rgba(0, 0, 0, 0.06));
+    pointer-events: none;
+
+    ion-spinner {
+      width: 36px;
+      height: 36px;
+      --color: var(--ion-color-medium);
+    }
+  }
+
+  .tg-media-link:has(.tg-media-img--pending) {
+    min-height: 220px;
+    min-width: min(100%, 260px);
   }
 
   .tg-media-img {
@@ -544,6 +594,12 @@
     border-radius: 8px;
     object-fit: cover;
     display: block;
+    position: relative;
+    z-index: 2;
+  }
+
+  .tg-media-img.tg-media-img--pending {
+    opacity: 0;
   }
 
   .tg-media-broken {
@@ -583,6 +639,12 @@
   min-height: 0;
   min-width: 0;
 
+  /** Ячейка с лоадером: нижний порог площади, чтобы спиннер не сдавливало сеткой. */
+  > .tg-media-link:has(.tg-media-img--pending) {
+    min-width: 88px;
+    min-height: 88px;
+  }
+
   .tg-media-link {
     display: block;
     max-width: none;
@@ -591,6 +653,7 @@
     border-radius: 5px;
     overflow: hidden;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+    position: relative;
   }
 
   .tg-media-img,
@@ -602,6 +665,12 @@
     object-fit: cover;
     display: block;
     border-radius: inherit;
+    position: relative;
+    z-index: 2;
+  }
+
+  .tg-media-img.tg-media-img--pending {
+    opacity: 0;
   }
 
   .tg-media-video {
@@ -899,6 +968,12 @@
   float: right;
 }
 
+.tg-bubble-edited {
+  font-size: inherit;
+  opacity: 0.92;
+  white-space: nowrap;
+}
+
 .tg-bubble-meta--on-media {
   position: absolute;
   right: 8px;
@@ -945,6 +1020,37 @@
 .tg-edit-hint-text {
   font-size: 0.75rem;
   color: var(--ion-color-primary);
+}
+
+/* Заголовок пересылки: не «вторичный текст на фоне пузыря», а отдельная плашка как у цитаты. */
+.tg-bubble-forward {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.35;
+  margin-bottom: 6px;
+  padding: 6px 8px 6px 10px;
+  border-inline-start: 3px solid var(--tg-accent);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.2);
+  max-width: 100%;
+}
+
+.tg-msg-out .tg-bubble-forward {
+  color: rgba(255, 255, 255, 0.96);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.12);
+}
+
+.tg-msg-in .tg-bubble-forward {
+  color: var(--tg-bubble-in-text);
+  opacity: 0.98;
+}
+
+.tg-msg-in .tg-bubble:has(.tg-bubble-media--album) .tg-bubble-forward {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.tg-msg-out .tg-bubble:has(.tg-bubble-media--album) .tg-bubble-forward {
+  background: rgba(0, 0, 0, 0.28);
 }
 
 .tg-bubble-reply {
@@ -1338,9 +1444,20 @@
   color: var(--tg-text-secondary);
 }
 
-.add-friend-popover {
-  padding: 8px 0;
+.tg-chat-more-menu-list {
+  margin: 0;
   min-width: 220px;
+  padding: 0;
+  --background: var(--tg-list-bg);
+
+  ion-item {
+    --background: var(--tg-list-bg);
+    --border-color: var(--tg-divider);
+    --padding-start: 16px;
+    --padding-end: 12px;
+    --inner-padding-end: 0;
+    --min-height: 48px;
+  }
 }
 
 // Emoji popover: ширина как у "телеграм" панели

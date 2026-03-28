@@ -3,6 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, BehaviorSubject, firstValueFrom } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import { environment } from '../../../environments/environment';
+import { ChatDraftLocalStorageService } from '../../services/chat-draft-local-storage.service';
 
 export interface LoginRequest {
   email: string;
@@ -44,7 +45,10 @@ export class LocalAuthService {
   public currentUser$ = this.currentUserSubject.asObservable();
   private authMeInflight: Promise<AuthMeUser | null> | null = null;
 
-  constructor(private http: HttpClient) {
+  constructor(
+    private http: HttpClient,
+    private chatDraftStorage: ChatDraftLocalStorageService,
+  ) {
     this.loadStoredUser();
   }
 
@@ -80,6 +84,7 @@ export class LocalAuthService {
 
   async logout(): Promise<void> {
     this.authMeInflight = null;
+    this.chatDraftStorage.clearAll();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('current_user');

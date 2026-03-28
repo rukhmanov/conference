@@ -1,0 +1,61 @@
+/* Как список чатов и модалка «Создать группу»: общий фон ленты, не дефолтный iOS «чёрный». */
+:host {
+  display: block;
+  --background: var(--tg-list-bg);
+}
+
+ion-header ion-toolbar {
+  --background: var(--tg-list-bg);
+  --border-color: var(--tg-divider);
+}
+
+ion-title {
+  color: var(--tg-text-primary);
+}
+
+.tg-forward-pick-search {
+  padding: 8px;
+  --background: var(--tg-input-bg);
+  --border-radius: 8px;
+  --color: var(--tg-text-primary);
+  --placeholder-color: var(--tg-text-secondary);
+  --icon-color: var(--tg-text-secondary);
+}
+
+ion-content {
+  --background: var(--tg-list-bg);
+}
+
+ion-content::part(scroll) {
+  min-height: auto;
+}
+
+.tg-forward-pick-list {
+  --background: transparent;
+  background: transparent;
+  padding: 0;
+}
+
+ion-item {
+  --background: transparent;
+  --border-color: var(--tg-divider);
+  --color: var(--tg-text-primary);
+  --detail-icon-color: var(--tg-text-secondary);
+  --ripple-color: var(--tg-text-secondary);
+}
+
+ion-label h2 {
+  color: var(--tg-text-primary);
+}
+
+ion-label p {
+  color: var(--tg-text-secondary);
+}
+
+ion-note {
+  color: var(--tg-text-secondary);
+}
+
+ion-avatar ion-icon {
+  color: var(--tg-text-secondary);
+}

@@ -8,6 +8,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { environment } from '../../../environments/environment';
 import { PushRegistrationService } from '../../services/push-registration.service';
+import { ChatDraftLocalStorageService } from '../../services/chat-draft-local-storage.service';
 
 export interface AuthUser {
   yandexUser?: YandexUser;
@@ -88,6 +89,7 @@ export class AuthService {
   async clearAllAuthData(): Promise<void> {
     await this.injector.get(PushRegistrationService).unregisterFromBackend();
     await this.signOut();
+    this.injector.get(ChatDraftLocalStorageService).clearAll();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('yandex_access_token');
     localStorage.removeItem('google_access_token');

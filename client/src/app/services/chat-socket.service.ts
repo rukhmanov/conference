@@ -24,6 +24,12 @@ export interface ReplyToSnapshot {
   senderId: string;
 }
 
+export interface ForwardedFromSnapshot {
+  messageId: string;
+  senderId: string;
+  senderDisplayName: string;
+}
+
 export interface IncomingChatMessage {
   id: string;
   conversationId: string;
@@ -32,8 +38,10 @@ export interface IncomingChatMessage {
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
+  editedAt?: string | null;
   replyToId?: string | null;
   replyTo?: ReplyToSnapshot;
+  forwardedFrom?: ForwardedFromSnapshot;
 }
 
 export interface SearchResult {
@@ -579,10 +587,24 @@ export class ChatSocketService implements OnDestroy {
     content: string,
     attachments?: ChatMessageAttachment[],
     replyToId?: string | null,
+    forward?: { messageId: string; sourceConversationId?: string } | null,
   ): Observable<IncomingChatMessage & { id: string }> {
     return this.emitWithAck<{ message: IncomingChatMessage & { id: string } }>(
       'message:send',
-      { conversationId, content, attachments, replyToId },
+      {
+        conversationId,
+        content,
+        attachments,
+        replyToId,
+        ...(forward?.messageId
+          ? {
+              forwardFromMessageId: forward.messageId,
+              ...(forward.sourceConversationId
+                ? { forwardFromConversationId: forward.sourceConversationId }
+                : {}),
+            }
+          : {}),
+      },
     ).pipe(map((r) => r.message));
   }
 

@@ -13,6 +13,7 @@ import { ContactsDataStoreService } from '../services/contacts-data-store.servic
 import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
 import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
 import { ChatApiService } from '../services/chat-api.service';
+import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
 
 export interface AuthUser {
   yandexUser?: YandexUser;
@@ -101,6 +102,7 @@ export class AuthService {
     this.injector.get(ConversationListStoreService).clear();
     this.injector.get(ContactsDataStoreService).clear();
     this.injector.get(ChatThreadCacheService).clear();
+    this.injector.get(ChatDraftLocalStorageService).clearAll();
     await this.signOut();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('refresh_token');

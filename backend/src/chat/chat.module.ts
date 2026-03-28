@@ -12,6 +12,7 @@ import { ConversationParticipant } from './entities/conversation-participant.ent
 import { Message } from './entities/message.entity';
 import { VideoRoom } from './entities/video-room.entity';
 import { ContentReport } from './entities/content-report.entity';
+import { ConversationDraft } from './entities/conversation-draft.entity';
 import { UserService } from './user.service';
 import { UsersController } from './users.controller';
 import { FriendshipService } from './friendship.service';
@@ -20,6 +21,7 @@ import { GroupService } from './group.service';
 import { GroupsController } from './groups.controller';
 import { ConversationService } from './conversation.service';
 import { ConversationsController } from './conversations.controller';
+import { ConversationDraftService } from './conversation-draft.service';
 import { MessageService } from './message.service';
 import { RoomLinkService } from './room-link.service';
 import { ChatGateway } from './chat.gateway';
@@ -39,6 +41,7 @@ import { ReportsController } from './reports.controller';
       Message,
       VideoRoom,
       ContentReport,
+      ConversationDraft,
     ]),
     AuthModule,
     PushModule,
@@ -59,6 +62,7 @@ import { ReportsController } from './reports.controller';
     ConversationService,
     MessageService,
     RoomLinkService,
+    ConversationDraftService,
   ],
   exports: [UserService],
 })

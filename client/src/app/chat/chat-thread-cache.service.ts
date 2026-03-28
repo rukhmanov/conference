@@ -18,8 +18,10 @@ export interface CachedChatMessage {
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
+  editedAt?: string | null;
   replyToId?: string | null;
   replyTo?: { id: string; content: string; senderId: string };
+  forwardedFrom?: { messageId: string; senderId: string; senderDisplayName: string };
 }
 
 export interface CachedChatThreadState {
@@ -104,6 +106,8 @@ export class ChatThreadCacheService {
             attachments: message.attachments,
             replyToId: message.replyToId,
             replyTo: message.replyTo,
+            editedAt: message.editedAt ?? null,
+            forwardedFrom: message.forwardedFrom,
           }
         : m,
     );

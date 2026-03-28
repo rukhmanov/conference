@@ -60,6 +60,7 @@ import {
   closeCircle,
   imageOutline,
   personAddOutline,
+  personRemoveOutline,
   pencilOutline,
   logOutOutline,
   trashOutline,
@@ -70,8 +71,14 @@ import {
   play,
   pause,
   flagOutline,
+  arrowRedoOutline,
 } from 'ionicons/icons';
-import { ChatApiService, type FriendshipRelation } from '../services/chat-api.service';
+import {
+  ChatApiService,
+  type ConversationListItem,
+  type FriendshipRelation,
+} from '../services/chat-api.service';
+import { ConversationListStoreService } from '../services/conversation-list-store.service';
 import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
 import { ContactsRealtimeService } from '../services/contacts-realtime.service';
 import {
@@ -85,7 +92,7 @@ import type { ChatMessageAttachment } from '../services/chat-socket.service';
 import { VoiceRecorderService } from '../services/voice-recorder.service';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { environment } from '../../environments/environment';
-import { forkJoin, of, Subject, Subscription } from 'rxjs';
+import { firstValueFrom, forkJoin, of, Subject, Subscription } from 'rxjs';
 import { catchError, distinctUntilChanged, map, switchMap, takeUntil, tap } from 'rxjs/operators';
 import { EmojiPopoverComponent } from './emoji/emoji-popover.component';
 import { ReportModalComponent } from '../reports/report-modal.component';
@@ -94,11 +101,16 @@ import {
   type CachedChatMessage,
   type CachedChatThreadState,
 } from './chat-thread-cache.service';
+import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
+import { ChatMessageFormatPipe } from './chat-message-format.pipe';
+import { ForwardPickChatModalComponent } from './forward-pick-chat-modal.component';
 import { conversationListPreviewText } from '../shared/conversation-preview';
 import { formatChatLastSeen } from '../shared/format-last-seen';
 
 const SWIPE_REPLY_THRESHOLD = 55;
 const SWIPE_HORIZONTAL_MIN = 18;
+/** Совпадает с `chat.page.scss`: узкая колонка чата — камера в меню «Ещё». */
+const CHAT_HEADER_COMPACT_MEDIA = '(max-width: 900px)';
 
 function parseFriendshipRelation(raw: unknown): FriendshipRelation {
   if (
@@ -125,8 +137,10 @@ export interface ChatMessage {
   content: string;
   attachments?: ChatMessageAttachment[];
   createdAt: string;
+  editedAt?: string | null;
   replyToId?: string | null;
   replyTo?: ReplyToSnapshot;
+  forwardedFrom?: { messageId: string; senderId: string; senderDisplayName: string };
 }
 
 export interface MessageReader {
@@ -171,6 +185,7 @@ export type ChatParticipantInfo = {
     IonProgressBar,
     IonSkeletonText,
     EmojiPopoverComponent,
+    ChatMessageFormatPipe,
   ],
 })
 export class ChatPage implements AfterViewInit, OnDestroy {
@@ -190,6 +205,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private lastScrollBottomMetrics: { top: number; max: number } | null = null;
   private bottomPinResizeObserver: ResizeObserver | null = null;
   private bottomPinDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private chatHeaderCompactMql: MediaQueryList | null = null;
+  private onChatHeaderCompactChange: ((this: MediaQueryList, ev: MediaQueryListEvent) => void) | null = null;
 
   /** Свайп влево для ответа: состояние жеста на контейнере прокрутки (capture phase). */
   private swipeRow: HTMLElement | null = null;
@@ -209,9 +226,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private modalCtrl = inject(ModalController);
   private chatSocket = inject(ChatSocketService);
   private convListRefresh = inject(ConversationListRefreshService);
+  private convListStore = inject(ConversationListStoreService);
   private contactsRt = inject(ContactsRealtimeService);
   private profileReturn = inject(ProfileReturnConversationService);
   private threadCache = inject(ChatThreadCacheService);
+  private draftStorage = inject(ChatDraftLocalStorageService);
   private mediaService = inject(MediaService);
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
@@ -243,8 +262,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
    */
   private unreadEntryLandingScrollTop: number | null = null;
 
+  private draftPersistTimer: ReturnType<typeof setTimeout> | null = null;
+
   /** Ключи вложений, у которых не загрузилась картинка */
   readonly brokenImageKeys = signal<Set<string>>(new Set());
+  /** Ключи картинок в сообщениях, для которых сработал `load` (до этого в пузыре — лоадер). */
+  readonly mediaImageLoadedKeys = signal<Set<string>>(new Set());
 
   /** Скрытый input для выбора файла */
   private fileInput: HTMLInputElement | null = null;
@@ -495,6 +518,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     return false;
   });
 
+  /** Узкая шапка: камера уходит в popover. */
+  readonly compactChatHeader = signal(
+    typeof matchMedia !== 'undefined' && matchMedia(CHAT_HEADER_COMPACT_MEDIA).matches,
+  );
+
+  /** Кнопка «⋯» и popover: есть пункты или на мобильной ширине нужна камера внутри меню. */
+  chatMoreMenuShown = computed(() => this.chatMoreMenuHasItems() || this.compactChatHeader());
+
   /** Модал «Добавить участника» в группу. */
   addMemberModalOpen = signal(false);
   /** Список контактов для выбора в модале добавления участника. */
@@ -591,6 +622,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       closeCircle,
       imageOutline,
       personAddOutline,
+      personRemoveOutline,
       pencilOutline,
       logOutOutline,
       trashOutline,
@@ -598,6 +630,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       checkmarkOutline,
       closeOutline,
       arrowUndoOutline,
+      arrowRedoOutline,
       play,
       pause,
       flagOutline,
@@ -674,7 +707,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.messages.update((list) =>
         list.map((m) =>
           m.id === message.id
-            ? { ...m, content: message.content, attachments: message.attachments, replyToId: message.replyToId, replyTo: message.replyTo }
+            ? {
+                ...m,
+                content: message.content,
+                attachments: message.attachments,
+                replyToId: message.replyToId,
+                replyTo: message.replyTo,
+                editedAt: message.editedAt ?? null,
+                forwardedFrom: message.forwardedFrom,
+              }
             : m,
         ),
       );
@@ -712,6 +753,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
+    if (typeof matchMedia !== 'undefined') {
+      const mql = matchMedia(CHAT_HEADER_COMPACT_MEDIA);
+      this.compactChatHeader.set(mql.matches);
+      const onChange = (ev: MediaQueryListEvent) => this.compactChatHeader.set(ev.matches);
+      mql.addEventListener('change', onChange);
+      this.chatHeaderCompactMql = mql;
+      this.onChatHeaderCompactChange = onChange;
+    }
+
     this.route.paramMap
       .pipe(
         map((pm) => pm.get('conversationId')?.trim() ?? ''),
@@ -721,7 +771,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       .subscribe((id) => {
         const prev = this.conversationId();
         if (prev && prev !== id) {
+          this.flushDraftPersistTimer();
           this.threadCache.put(prev, this.captureThreadState());
+          this.draftStorage.save(prev, this.draft());
           this.chatSocket.leaveConversation(prev);
         }
         this.conversationId.set(id);
@@ -1181,9 +1233,16 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.chatHeaderCompactMql && this.onChatHeaderCompactChange) {
+      this.chatHeaderCompactMql.removeEventListener('change', this.onChatHeaderCompactChange);
+      this.chatHeaderCompactMql = null;
+      this.onChatHeaderCompactChange = null;
+    }
+    this.flushDraftPersistTimer();
     const curId = this.conversationId();
     if (curId) {
       this.threadCache.put(curId, this.captureThreadState());
+      this.draftStorage.save(curId, this.draft());
     }
     const el = this.scrollContainerRef?.nativeElement;
     if (el) {
@@ -1270,6 +1329,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.replyToMessage.set(state.replyToMessage as ChatMessage | null);
 
     const cid = this.conversationId();
+    if (cid) {
+      this.draftStorage.save(cid, state.draft);
+    }
+
     const me = this.currentUserId();
     if (cid && me) {
       const mySeq = this.participantsWithReadAt().get(me);
@@ -1653,6 +1716,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.hasMoreHistory.set(true);
       this.hasMoreNewerHistory.set(false);
       this.loading.set(true);
+      this.draft.set(this.draftStorage.load(id));
+      setTimeout(() => this.resizeDraftHeight(), 0);
     }
 
     let openedAroundAnchor = false;
@@ -1664,11 +1729,21 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.loadPipelineSub = forkJoin({
       convo: this.chatSocket.getConversation(id).pipe(catchError(() => of(null))),
       me: this.api.getMeForChatLoad().pipe(catchError(() => of(null))),
+      draftRemote: this.api.getConversationDraft(id).pipe(catchError(() => of(null))),
     })
       .pipe(
-        tap(({ me }) => {
+        tap(({ me, draftRemote }) => {
           if (this.conversationId() !== targetConversationId) return;
           if (me?.id) this.currentUserId.set(me.id);
+          if (
+            !restoredFromCache &&
+            draftRemote?.text != null &&
+            draftRemote.text.trim().length > 0
+          ) {
+            this.draft.set(draftRemote.text);
+            this.draftStorage.save(id, draftRemote.text);
+            setTimeout(() => this.resizeDraftHeight(), 0);
+          }
         }),
         switchMap(({ convo }) => {
           if (this.conversationId() !== targetConversationId) {
@@ -2068,6 +2143,134 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.closeMessageContext();
   }
 
+  /** Переслать сообщение: выбор чата в модалке (тот же или другой диалог). */
+  async forwardMessageFromContext(): Promise<void> {
+    const msg = this.contextMessage();
+    const convId = this.conversationId();
+    if (!msg || !convId) return;
+    this.closeMessageContext();
+    const list = await this.ensureForwardPickerConversations();
+    if (!list.length) {
+      const t = await this.toastCtrl.create({
+        message: 'Нет чатов для пересылки',
+        duration: 2000,
+        color: 'warning',
+      });
+      await t.present();
+      return;
+    }
+    const modal = await this.modalCtrl.create({
+      component: ForwardPickChatModalComponent,
+      componentProps: { conversations: list, currentConversationId: convId },
+      cssClass: 'tg-forward-pick-modal',
+    });
+    await modal.present();
+    const { data } = await modal.onDidDismiss<{ targetConversationId?: string }>();
+    const targetId = data?.targetConversationId?.trim();
+    if (!targetId) return;
+    this.executeForwardToConversation(msg.id, convId, targetId);
+  }
+
+  private mergeConversationLists(
+    a: ConversationListItem[],
+    b: ConversationListItem[],
+  ): ConversationListItem[] {
+    const byId = new Map<string, ConversationListItem>();
+    for (const c of b) byId.set(c.id, c);
+    for (const c of a) byId.set(c.id, c);
+    return [...byId.values()];
+  }
+
+  private sortConversationsForPicker(list: ConversationListItem[]): ConversationListItem[] {
+    return list.slice().sort((x, y) => {
+      const aIsFav = x.type === 'self';
+      const bIsFav = y.type === 'self';
+      if (aIsFav !== bIsFav) return aIsFav ? -1 : 1;
+      const aTime = x.lastMessage?.createdAt ?? x.updatedAt;
+      const bTime = y.lastMessage?.createdAt ?? y.updatedAt;
+      return new Date(bTime).getTime() - new Date(aTime).getTime();
+    });
+  }
+
+  private buildForwardPickerListFromStore(): ConversationListItem[] {
+    const active = this.convListStore.activeConversations();
+    const archived = this.convListStore.archivedConversations();
+    return this.sortConversationsForPicker(this.mergeConversationLists(active, archived));
+  }
+
+  private async ensureForwardPickerConversations(): Promise<ConversationListItem[]> {
+    let list = this.buildForwardPickerListFromStore();
+    if (list.length > 0) return list;
+    const [a, ar] = await Promise.all([
+      firstValueFrom(
+        this.chatSocket.listConversations({ archived: false }).pipe(catchError(() => of([]))),
+      ),
+      firstValueFrom(
+        this.chatSocket.listConversations({ archived: true }).pipe(catchError(() => of([]))),
+      ),
+    ]);
+    list = this.sortConversationsForPicker(this.mergeConversationLists(a, ar));
+    return list;
+  }
+
+  private resolveConversationTitle(conversationId: string): string {
+    const hit =
+      this.convListStore.activeConversations().find((c) => c.id === conversationId) ??
+      this.convListStore.archivedConversations().find((c) => c.id === conversationId);
+    return hit?.title?.trim() || 'чат';
+  }
+
+  private executeForwardToConversation(
+    messageId: string,
+    sourceConversationId: string,
+    targetConversationId: string,
+  ): void {
+    this.sending.set(true);
+    this.chatSocket
+      .sendMessage(targetConversationId, '', undefined, null, {
+        messageId,
+        sourceConversationId,
+      })
+      .subscribe({
+        next: async (m) => {
+          const here = targetConversationId === this.conversationId();
+          if (here) {
+            this.messages.update((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
+            setTimeout(() => this.scrollToBottom(), 0);
+            const t = await this.toastCtrl.create({
+              message: 'Переслано',
+              duration: 1200,
+              color: 'success',
+            });
+            await t.present();
+          } else {
+            const title = this.resolveConversationTitle(targetConversationId);
+            const t = await this.toastCtrl.create({
+              message: `Переслано в «${title}»`,
+              duration: 4000,
+              color: 'success',
+              buttons: [
+                {
+                  text: 'Открыть',
+                  role: 'cancel',
+                  handler: () => {
+                    void this.router.navigate(['/chat/tabs/chats', targetConversationId]);
+                  },
+                },
+              ],
+            });
+            await t.present();
+          }
+        },
+        error: async (e) => {
+          const err = (e as Error)?.message ?? 'Не удалось переслать';
+          const t = await this.toastCtrl.create({ message: err, duration: 2000, color: 'danger' });
+          await t.present();
+        },
+        complete: () => this.sending.set(false),
+      });
+  }
+
   /** Жалоба на сообщение в групповом чате (как в Telegram). */
   async reportMessageFromContext(): Promise<void> {
     if (this.conversationType() !== 'group') return;
@@ -2096,9 +2299,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   /** Установить сообщение для ответа (фокус на ввод, превью над полем). */
   setReplyTo(m: ChatMessage): void {
+    const cid = this.conversationId();
     this.replyToMessage.set(m);
     this.editingMessageId.set(null);
     this.draft.set('');
+    if (cid) this.clearDraftSynced(cid);
     setTimeout(() => {
       this.resizeDraftHeight();
       this.focusInput();
@@ -2129,6 +2334,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const next = prev.slice(0, start) + emoji + prev.slice(end);
     this.draft.set(next);
     this.onDraftInput();
+    this.scheduleDraftPersist();
     queueMicrotask(() => {
       if (!inputEl) return;
       inputEl.focus();
@@ -2145,13 +2351,16 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.replyToMessage.set(null);
     this.editingMessageId.set(msg.id);
     this.draft.set(msg.content);
+    this.scheduleDraftPersist();
     this.closeMessageContext();
   }
 
   /** Отменить редактирование сообщения (очистить поле и editingMessageId). */
   cancelEdit(): void {
+    const cid = this.conversationId();
     this.editingMessageId.set(null);
     this.draft.set('');
+    if (cid) this.clearDraftSynced(cid);
     setTimeout(() => this.resizeDraftHeight(), 0);
   }
 
@@ -2241,7 +2450,40 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const el = ev.target as HTMLTextAreaElement;
     this.draft.set(el.value);
     this.onDraftInput();
+    this.scheduleDraftPersist();
     this.resizeDraftHeight();
+  }
+
+  private scheduleDraftPersist(): void {
+    const cid = this.conversationId();
+    if (!cid) return;
+    if (this.draftPersistTimer) clearTimeout(this.draftPersistTimer);
+    this.draftPersistTimer = setTimeout(() => {
+      this.draftPersistTimer = null;
+      const id = this.conversationId();
+      if (id) {
+        const t = this.draft();
+        this.draftStorage.save(id, t);
+        this.api.putConversationDraft(id, t).pipe(catchError(() => of(null))).subscribe();
+      }
+    }, 400);
+  }
+
+  private flushDraftPersistTimer(): void {
+    if (!this.draftPersistTimer) return;
+    clearTimeout(this.draftPersistTimer);
+    this.draftPersistTimer = null;
+    const id = this.conversationId();
+    if (id) {
+      const t = this.draft();
+      this.draftStorage.save(id, t);
+      this.api.putConversationDraft(id, t).pipe(catchError(() => of(null))).subscribe();
+    }
+  }
+
+  private clearDraftSynced(conversationId: string): void {
+    this.draftStorage.remove(conversationId);
+    this.api.putConversationDraft(conversationId, '').pipe(catchError(() => of(null))).subscribe();
   }
 
   /** Подстроить высоту textarea под содержимое (до 40% высоты чата). */
@@ -2269,9 +2511,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         next: (m) => {
           this.editingMessageId.set(null);
           this.draft.set('');
+          this.clearDraftSynced(id);
           setTimeout(() => this.resizeDraftHeight(), 0);
           this.messages.update((list) =>
-            list.map((msg) => (msg.id === m.id ? { ...msg, content: m.content, attachments: m.attachments } : msg)),
+            list.map((msg) =>
+              msg.id === m.id
+                ? {
+                    ...msg,
+                    content: m.content,
+                    attachments: m.attachments,
+                    editedAt: m.editedAt ?? null,
+                    forwardedFrom: m.forwardedFrom,
+                  }
+                : msg,
+            ),
           );
           this.toastCtrl.create({ message: 'Сообщение изменено', duration: 1500, color: 'success' }).then((t) => t.present());
         },
@@ -2300,6 +2553,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.chatSocket.sendMessage(id, text, attachmentsToSend, replyId).subscribe({
       next: (m) => {
         this.draft.set('');
+        this.clearDraftSynced(id);
         setTimeout(() => this.resizeDraftHeight(), 0);
         this.pendingAttachments.set([]);
         this.replyToMessage.set(null);
@@ -2745,6 +2999,17 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     });
   }
 
+  /** Успешная загрузка превью картинки в пузыре — убрать лоадер и пересчитать низ скролла. */
+  onMediaImageLoaded(key: string): void {
+    this.mediaImageLoadedKeys.update((set) => {
+      if (set.has(key)) return set;
+      const next = new Set(set);
+      next.add(key);
+      return next;
+    });
+    this.onChatMediaLayoutChanged();
+  }
+
   /** Кэш SafeUrl по URL, чтобы не создавать новый объект при каждом CD — иначе видео/картинки мигают. */
   private mediaUrlSafeCache = new Map<string, SafeUrl>();
   private static readonly MEDIA_URL_CACHE_MAX = 500;
@@ -2929,6 +3194,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         }
       },
     });
+  }
+
+  onVideoFromHeaderMenu(): void {
+    void this.addFriendPopover?.dismiss();
+    void this.startVideo();
   }
 
   back() {

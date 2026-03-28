@@ -26,6 +26,12 @@ export type MessageAttachment = {
   durationMs?: number;
 };
 
+export type MessageForwardedFromPublic = {
+  messageId: string;
+  senderId: string;
+  senderDisplayName: string;
+};
+
 @Injectable()
 export class MessageService implements OnModuleInit {
   private readonly log = new Logger(MessageService.name);
@@ -249,6 +255,24 @@ export class MessageService implements OnModuleInit {
     }));
   }
 
+  private forwardedFromPublic(m: Message): MessageForwardedFromPublic | undefined {
+    if (!m.forwardedFromMessageId || !m.forwardedFromSenderId) return undefined;
+    return {
+      messageId: m.forwardedFromMessageId,
+      senderId: m.forwardedFromSenderId,
+      senderDisplayName: (m.forwardedFromSenderName ?? '').trim() || '…',
+    };
+  }
+
+  private async resolveSenderDisplayName(senderId: string): Promise<string> {
+    const u = await this.users.findById(senderId);
+    return (
+      u?.displayName?.trim() ||
+      (u?.username ? `@${u.username}` : '') ||
+      'User'
+    );
+  }
+
   /** Карта цитат replyTo по id (один запрос с IN вместо OR по id). */
   private async fetchReplySnapshotMap(
     replyToIds: string[],
@@ -368,9 +392,11 @@ export class MessageService implements OnModuleInit {
       content: string;
       attachments: MessageAttachment[];
       createdAt: Date;
+      editedAt: Date | null;
       seq: number;
       replyToId?: string | null;
       replyTo?: { id: string; content: string; senderId: string };
+      forwardedFrom?: MessageForwardedFromPublic;
     }> = [];
     for (let i = 0; i < rows.length; i++) {
       const m = rows[i];
@@ -382,9 +408,11 @@ export class MessageService implements OnModuleInit {
         content: m.content,
         attachments: attachmentsByRow[i] ?? [],
         createdAt: m.createdAt,
+        editedAt: m.editedAt ?? null,
         seq: m.seq,
         replyToId: m.replyToId ?? undefined,
         replyTo: replyTo ?? undefined,
+        forwardedFrom: this.forwardedFromPublic(m),
       });
     }
     return result;
@@ -451,9 +479,11 @@ export class MessageService implements OnModuleInit {
       content: string;
       attachments: MessageAttachment[];
       createdAt: Date;
+      editedAt: Date | null;
       seq: number;
       replyToId?: string | null;
       replyTo?: { id: string; content: string; senderId: string };
+      forwardedFrom?: MessageForwardedFromPublic;
     }> = [];
 
     for (let i = 0; i < rows.length; i++) {
@@ -466,9 +496,11 @@ export class MessageService implements OnModuleInit {
         content: m.content,
         attachments: attachmentsByRow[i] ?? [],
         createdAt: m.createdAt,
+        editedAt: m.editedAt ?? null,
         seq: m.seq,
         replyToId: m.replyToId ?? undefined,
         replyTo: replyTo ?? undefined,
+        forwardedFrom: this.forwardedFromPublic(m),
       });
     }
 
@@ -495,14 +527,16 @@ export class MessageService implements OnModuleInit {
     userId: string;
     query: string;
     limit?: number;
-  }): Promise<
+  }  ): Promise<
     {
       id: string;
       conversationId: string;
       senderId: string;
       content: string;
       createdAt: Date;
+      editedAt: Date | null;
       seq: number;
+      forwardedFrom?: MessageForwardedFromPublic;
     }[]
   > {
     const { conversationId, userId, query } = params;
@@ -525,7 +559,9 @@ export class MessageService implements OnModuleInit {
       senderId: m.senderId,
       content: m.content,
       createdAt: m.createdAt,
+      editedAt: m.editedAt ?? null,
       seq: m.seq,
+      forwardedFrom: this.forwardedFromPublic(m),
     }));
   }
 
@@ -603,49 +639,96 @@ export class MessageService implements OnModuleInit {
     content: string,
     attachments?: MessageAttachment[],
     replyToId?: string | null,
+    forwardFrom?: { messageId: string; sourceConversationId?: string } | null,
   ) {
     const { convo, nextSeq } = await this.requireConversationAndNextSeq(
       conversationId,
       userId,
     );
-    const text = (content ?? '').trim();
-    const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
-    if (!text && !hasAttachments) {
-      throw new BadRequestException('content or attachments required');
-    }
-    if (text.length > 5000) throw new BadRequestException('content too long');
-    if (hasAttachments && attachments.length > 10) {
-      throw new BadRequestException('max 10 attachments per message');
-    }
 
-    const [, replyMsg] = await Promise.all([
-      this.friendships.assertCanSendDirectMessage(userId, convo),
-      replyToId
-        ? this.msgRepo.findOne({
-            where: { id: replyToId, conversationId },
-            select: ['id', 'content', 'senderId'],
-          })
-        : Promise.resolve(null),
-    ]);
-
+    let text: string;
+    let attachmentRows: Array<{
+      type: 'image' | 'video' | 'voice';
+      key: string;
+      durationMs?: number;
+    }>;
     let replyTo: { id: string; content: string; senderId: string } | undefined;
-    if (replyToId) {
-      if (!replyMsg)
-        throw new BadRequestException('replyToId: message not found');
-      replyTo = {
-        id: replyMsg.id,
-        content: replyMsg.content,
-        senderId: replyMsg.senderId,
-      };
+    let forwardedFromMessageId: string | null = null;
+    let forwardedFromSenderId: string | null = null;
+    let forwardedFromSenderName: string | null = null;
+
+    if (forwardFrom?.messageId) {
+      const sourceConvId =
+        forwardFrom.sourceConversationId?.trim() || conversationId;
+      await this.ensureParticipant(sourceConvId, userId);
+      const source = await this.msgRepo.findOne({
+        where: { id: forwardFrom.messageId, conversationId: sourceConvId },
+      });
+      if (!source) {
+        throw new BadRequestException('forward: message not found');
+      }
+      text = (source.content ?? '').trim();
+      attachmentRows = (source.attachments ?? []).map((a) => ({
+        type: a.type,
+        key: a.key,
+        ...(a.durationMs != null ? { durationMs: a.durationMs } : {}),
+      }));
+      if (!text && !attachmentRows.length) {
+        throw new BadRequestException('forward: empty message');
+      }
+      if (text.length > 5000) throw new BadRequestException('content too long');
+      if (attachmentRows.length > 10) {
+        throw new BadRequestException('max 10 attachments per message');
+      }
+      await this.friendships.assertCanSendDirectMessage(userId, convo);
+      forwardedFromMessageId = source.id;
+      forwardedFromSenderId = source.senderId;
+      forwardedFromSenderName = await this.resolveSenderDisplayName(
+        source.senderId,
+      );
+    } else {
+      text = (content ?? '').trim();
+      const hasAttachments =
+        Array.isArray(attachments) && attachments.length > 0;
+      if (!text && !hasAttachments) {
+        throw new BadRequestException('content or attachments required');
+      }
+      if (text.length > 5000) throw new BadRequestException('content too long');
+      if (hasAttachments && attachments!.length > 10) {
+        throw new BadRequestException('max 10 attachments per message');
+      }
+
+      const [, replyMsg] = await Promise.all([
+        this.friendships.assertCanSendDirectMessage(userId, convo),
+        replyToId
+          ? this.msgRepo.findOne({
+              where: { id: replyToId, conversationId },
+              select: ['id', 'content', 'senderId'],
+            })
+          : Promise.resolve(null),
+      ]);
+
+      if (replyToId) {
+        if (!replyMsg)
+          throw new BadRequestException('replyToId: message not found');
+        replyTo = {
+          id: replyMsg.id,
+          content: replyMsg.content,
+          senderId: replyMsg.senderId,
+        };
+      }
+
+      attachmentRows = hasAttachments
+        ? attachments!.map((a) => ({
+            type: a.type,
+            key: a.key,
+            durationMs: a.durationMs,
+          }))
+        : [];
     }
 
-    const attachmentRows = hasAttachments
-      ? attachments.map((a) => ({
-          type: a.type,
-          key: a.key,
-          durationMs: a.durationMs,
-        }))
-      : [];
+    const hasAttachmentsForPush = attachmentRows.length > 0;
+    const effectiveReplyToId = forwardFrom?.messageId ? null : (replyToId ?? null);
 
     const participantRows = await this.partRepo.find({
       where: { conversationId },
@@ -668,7 +751,10 @@ export class MessageService implements OnModuleInit {
             content: text || '',
             seq: nextSeq,
             attachments: attachmentRows,
-            replyToId: replyToId ?? null,
+            replyToId: effectiveReplyToId,
+            forwardedFromMessageId,
+            forwardedFromSenderId,
+            forwardedFromSenderName,
           })
           .returning([
             'id',
@@ -679,6 +765,10 @@ export class MessageService implements OnModuleInit {
             'attachments',
             'replyToId',
             'createdAt',
+            'editedAt',
+            'forwardedFromMessageId',
+            'forwardedFromSenderId',
+            'forwardedFromSenderName',
           ])
           .execute();
 
@@ -714,7 +804,7 @@ export class MessageService implements OnModuleInit {
         conversationId,
         senderId: userId,
         text: text || '',
-        hasAttachments,
+        hasAttachments: hasAttachmentsForPush,
         messageId: msg.id,
         badgeByUserId,
       }).catch((err) =>
@@ -724,6 +814,16 @@ export class MessageService implements OnModuleInit {
       );
     }
 
+    const forwardedFrom =
+      forwardedFromMessageId && forwardedFromSenderId
+        ? {
+            messageId: forwardedFromMessageId,
+            senderId: forwardedFromSenderId,
+            senderDisplayName:
+              (forwardedFromSenderName ?? '').trim() || '…',
+          }
+        : undefined;
+
     return {
       id: msg.id,
       conversationId: msg.conversationId,
@@ -731,9 +831,11 @@ export class MessageService implements OnModuleInit {
       content: msg.content,
       attachments: resolvedAttachments,
       createdAt: msg.createdAt,
+      editedAt: msg.editedAt ?? null,
       seq: msg.seq,
       replyToId: msg.replyToId ?? undefined,
       replyTo: replyTo ?? undefined,
+      forwardedFrom,
     };
   }
 
@@ -852,6 +954,9 @@ export class MessageService implements OnModuleInit {
     content: string;
     attachments: MessageAttachment[];
     createdAt: Date;
+    editedAt: Date | null;
+    replyToId?: string | null;
+    forwardedFrom?: MessageForwardedFromPublic;
   }> {
     const convo = await this.requireConversationAsParticipant(
       conversationId,
@@ -867,6 +972,7 @@ export class MessageService implements OnModuleInit {
     if (!msg) throw new NotFoundException('Message not found');
 
     msg.content = text;
+    msg.editedAt = new Date();
     await this.msgRepo.save(msg);
 
     const resolvedAttachments = await this.resolveAttachmentsForViewer(
@@ -884,6 +990,9 @@ export class MessageService implements OnModuleInit {
       content: msg.content,
       attachments: resolvedAttachments,
       createdAt: msg.createdAt,
+      editedAt: msg.editedAt ?? null,
+      replyToId: msg.replyToId ?? undefined,
+      forwardedFrom: this.forwardedFromPublic(msg),
     };
   }
 
@@ -906,7 +1015,9 @@ export class MessageService implements OnModuleInit {
         content: string;
         attachments: MessageAttachment[];
         createdAt: Date;
+        editedAt: Date | null;
         replyToId?: string | null;
+        forwardedFrom?: MessageForwardedFromPublic;
       }
     | { deleted: true; messageId: string }
   > {
@@ -956,6 +1067,7 @@ export class MessageService implements OnModuleInit {
       key: a.key,
       durationMs: a.durationMs,
     }));
+    msg.editedAt = new Date();
     await this.msgRepo.save(msg);
 
     const resolvedAttachments = await this.resolveAttachmentsForViewer(
@@ -974,7 +1086,9 @@ export class MessageService implements OnModuleInit {
       content: msg.content,
       attachments: resolvedAttachments,
       createdAt: msg.createdAt,
+      editedAt: msg.editedAt ?? null,
       replyToId: msg.replyToId ?? undefined,
+      forwardedFrom: this.forwardedFromPublic(msg),
     };
   }
 }
