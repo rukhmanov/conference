@@ -15,12 +15,33 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
-/* Скруглённая «плавающая» шапка только в активном чате — как раньше */
-.tg-chat-page > .tg-chat-header {
+/* Верх чата: шапка, поиск, закреп — общий контейнер для матового слоя при контекстном меню */
+.tg-chat-top-stack {
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
   margin: 0 8px 0;
+}
+
+/* Контекстное меню: шапка убирается из потока; safe-area и верхний отступ как у скрытой шапки */
+:host.tg-context-open .tg-chat-top-stack {
+  padding-top: calc(6px + env(safe-area-inset-top, 0px));
+}
+
+:host.tg-context-open .tg-chat-top-stack > .tg-chat-header {
+  display: none;
+}
+
+/* Скруглённая «плавающая» шапка только в активном чате — как раньше */
+.tg-chat-page > .tg-chat-top-stack > .tg-chat-header {
   border-radius: 22px;
   padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px 0;
   padding-inline-start: max(0px, env(safe-area-inset-start, 0px));
+}
+
+.tg-chat-bottom-stack {
+  position: relative;
+  flex-shrink: 0;
 }
 
 // IonContent должен быть флекс-элементом, иначе он может перекрывать footer прозрачным слоем
@@ -29,6 +50,15 @@
   min-height: 0;
   position: relative;
   z-index: 0;
+}
+
+/* Контекстное меню у нижних сообщений уходит в зону футера: весь ion-content выше нижнего стека */
+:host.tg-context-open .tg-chat-page > ion-content {
+  z-index: 2;
+}
+
+:host.tg-context-open .tg-chat-bottom-stack {
+  z-index: 1;
 }
 
 .tg-search-in-header {
@@ -55,7 +85,7 @@
 /** Закреп под шапкой чата (вне ion-content) — не участвует в скролле ленты, не конфликтует с липкой датой. */
 .tg-pinned-under-header {
   flex-shrink: 0;
-  margin: 4px 8px 0;
+  margin: 4px 0 0;
   position: relative;
   z-index: 2;
   background: var(--tg-list-bg);
@@ -1818,27 +1848,21 @@
 // Оверлей вне скролла: покрывает всю видимую область чата на десктопе, скролл отключён
 .tg-chat-main-wrap.tg-context-open {
   .tg-msg-row.tg-msg-context-active {
-    z-index: 2;
+    z-index: 20;
     position: relative;
   }
 }
 
-@media (max-width: 900px) {
-  .tg-chat-main-wrap.tg-context-open
-    ~ .tg-upload-progress,
-  .tg-chat-main-wrap.tg-context-open
-    ~ .tg-pending-attachments,
-  .tg-chat-main-wrap.tg-context-open
-    ~ .tg-edit-hint,
-  .tg-chat-main-wrap.tg-context-open
-    ~ .tg-reply-preview,
-  .tg-chat-main-wrap.tg-context-open
-    ~ .tg-chat-footer,
-  .tg-chat-main-wrap.tg-context-open
-    ~ .tg-typing-bar {
-    opacity: 0;
-    pointer-events: none;
-  }
+/** Матовое стекло поверх нижней панели (ввод и т.п.) при контекстном меню */
+.tg-context-chrome-frost {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  cursor: default;
+  touch-action: none;
 }
 
 // При открытом контексте убираем transform у скролл-контейнера Ionic,
@@ -1896,6 +1920,10 @@
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
   z-index: 3;
   position: relative;
+
+  .tg-msg-row.tg-msg-context-active & {
+    z-index: 30;
+  }
 
   .tg-msg-out & {
     align-self: flex-end;

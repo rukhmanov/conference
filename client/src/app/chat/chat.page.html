@@ -1,4 +1,5 @@
 <div class="tg-chat-page">
+  <div class="tg-chat-top-stack">
   <header class="tg-chat-header">
     <ion-buttons slot="start">
       <ion-button fill="clear" class="tg-back-btn" (click)="searchOpen() ? toggleSearch() : back()" aria-label="Назад">
@@ -237,6 +238,8 @@
       </ion-item>
     </div>
   }
+
+  </div>
 
   <ion-content
     fullscreen
@@ -634,6 +637,7 @@
   </div>
   </ion-content>
 
+  <div class="tg-chat-bottom-stack">
   @if (selectionMode()) {
     <div class="tg-selection-bar">
       <span class="tg-selection-count">{{ selectedMessageIds().size }} выбрано</span>
@@ -780,6 +784,15 @@
       }
     </footer>
   }
+  @if (messageContextMessageId()) {
+    <div
+      class="tg-context-chrome-frost"
+      (click)="closeMessageContext()"
+      aria-hidden="true"
+    ></div>
+  }
+  </div>
+
   @if (showScrollToBottomButton() && !messageContextMessageId()) {
     <button
       type="button"
