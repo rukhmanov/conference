@@ -249,6 +249,29 @@
   width: 100%;
 }
 
+/* Узкий экран (как у скрытия кнопки эмодзи): сообщения шире, превью фото/видео крупнее. */
+@media (max-width: 900px) {
+  .tg-msg-row {
+    max-width: 92%;
+  }
+
+  .tg-msg-row:has(.tg-media-img),
+  .tg-msg-row:has(.tg-media-video) {
+    .tg-media-img,
+    .tg-media-video {
+      max-width: min(100%, 400px);
+    }
+
+    .tg-media-img {
+      max-height: 280px;
+    }
+
+    .tg-media-video {
+      max-height: 240px;
+    }
+  }
+}
+
 .tg-msg-line {
   display: flex;
   flex-direction: row;
@@ -382,6 +405,13 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 4px;
+  /* Во flex-цепочке иначе img/video с большой intrinsic-шириной раздувают пузырь на мобильных. */
+  min-width: 0;
+  max-width: 100%;
+
+  > * {
+    min-width: 0;
+  }
 
   .tg-media-link {
     display: block;
@@ -392,9 +422,11 @@
     background: none;
     cursor: pointer;
     border-radius: 8px;
+    max-width: 100%;
   }
 
   .tg-media-img {
+    width: 100%;
     max-width: 240px;
     max-height: 200px;
     border-radius: 8px;
@@ -418,10 +450,12 @@
   }
 
   .tg-media-video {
+    width: 100%;
     max-width: 240px;
     max-height: 180px;
     border-radius: 8px;
     display: block;
+    flex-shrink: 1;
   }
 }
 

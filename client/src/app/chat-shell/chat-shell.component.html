@@ -128,13 +128,14 @@
 </div>
 
 <!-- Модал: создать группу -->
-<ion-modal [isOpen]="createGroupOpen()" (didDismiss)="closeCreateGroupModal()" [initialBreakpoint]="0.7">
+<ion-modal class="tg-create-group-modal" [isOpen]="createGroupOpen()" (didDismiss)="closeCreateGroupModal()"
+  [initialBreakpoint]="0.7">
   <ng-template>
     <app-tg-page-header title="Создать группу" [showBack]="false">
       <ion-button slot="end" fill="clear" (click)="closeCreateGroupModal()">Закрыть</ion-button>
     </app-tg-page-header>
     <ion-content>
-      <ion-list lines="full">
+      <ion-list class="tg-create-group-list" lines="full">
         <ion-item>
           <ion-input label="Название группы" labelPlacement="stacked" placeholder="Введите название группы"
             [value]="createGroupName()"

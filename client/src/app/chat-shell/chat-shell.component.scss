@@ -308,3 +308,42 @@
   font-style: italic;
 }
 
+/* Модалка «Создать группу»: без отдельного почти чёрного ios-фона у ion-list */
+.tg-create-group-modal {
+  --background: var(--tg-list-bg);
+}
+
+.tg-create-group-modal ion-content {
+  --background: var(--tg-list-bg);
+}
+
+.tg-create-group-modal ion-content::part(scroll) {
+  min-height: auto;
+}
+
+.tg-create-group-list {
+  --background: transparent;
+  background: transparent;
+  padding: 0;
+}
+
+.tg-create-group-modal ion-item {
+  --background: transparent;
+  --border-color: var(--tg-divider);
+  --color: var(--tg-text-primary);
+}
+
+.tg-create-group-modal ion-label div {
+  color: var(--tg-text-secondary);
+  font-size: 0.875rem;
+}
+
+.tg-create-group-modal ion-input {
+  --background: var(--tg-input-bg);
+  --color: var(--tg-text-primary);
+  --placeholder-color: var(--tg-text-secondary);
+  --border-radius: 8px;
+  --padding-start: 12px;
+  --padding-end: 12px;
+}
+
