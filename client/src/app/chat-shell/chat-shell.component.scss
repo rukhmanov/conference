@@ -231,6 +231,13 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+}
+
+/* Бейдж absolute у нижнего края — отступ только у превью, время в верхней строке не сдвигаем */
+.tg-chat-item:has(.tg-unread-badge) .tg-chat-preview {
+  padding-inline-end: 48px;
+  box-sizing: border-box;
 }
 
 .tg-unread-badge {
@@ -286,6 +293,8 @@
 .tg-chat-preview {
   font-size: 0.875rem;
   color: var(--tg-text-secondary);
+  min-width: 0;
+  display: block;
 }
 
 .tg-chat-preview-inner {
