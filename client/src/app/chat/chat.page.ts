@@ -1047,28 +1047,46 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.chatSocket
       .getMessagesAround(convoId, result.id, { before: 25, after: 25 })
       .subscribe({
-        next: (res) => {
-          const list: ChatMessage[] = [...res.before, res.anchor, ...res.after];
-          this.messages.set(list);
-          this.oldestMessageId = list.length ? list[0].id : null;
-          this.newestMessageId = list.length ? list[list.length - 1].id : null;
-          this.hasMoreHistory.set(res.before.length === 25);
-          this.hasMoreNewerHistory.set(res.after.length === 25);
-          this.threadCache.put(convoId, this.captureThreadState());
-          this.highlightedMessageId.set(res.anchor.id);
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-              this.scrollToMessageCentered(res.anchor.id);
-              setTimeout(() => {
-                if (this.highlightedMessageId() === res.anchor.id) {
-                  this.highlightedMessageId.set(null);
-                }
-              }, 2000);
-            });
-          });
-        },
+        next: (res) => this.applyMessagesWindowAroundAnchor(res),
         error: () => {},
       });
+  }
+
+  /**
+   * Единый путь: окно сообщений вокруг якоря (поиск, deep link ?messageId=).
+   * После успешного входа по URL убираем query, чтобы обычный reload()/повторный заход шли к хвосту.
+   */
+  private applyMessagesWindowAroundAnchor(
+    res: { before: IncomingChatMessage[]; anchor: IncomingChatMessage; after: IncomingChatMessage[] },
+    options?: { stripMessageIdFromUrl?: boolean },
+  ): void {
+    const convoId = this.conversationId();
+    const list: ChatMessage[] = [...res.before, res.anchor, ...res.after] as ChatMessage[];
+    this.messages.set(list);
+    this.oldestMessageId = list.length ? list[0].id : null;
+    this.newestMessageId = list.length ? list[list.length - 1].id : null;
+    this.hasMoreHistory.set(res.before.length === 25);
+    this.hasMoreNewerHistory.set(res.after.length === 25);
+    if (convoId) this.threadCache.put(convoId, this.captureThreadState());
+    this.highlightedMessageId.set(res.anchor.id);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        this.scrollToMessageCentered(res.anchor.id);
+        setTimeout(() => {
+          if (this.highlightedMessageId() === res.anchor.id) {
+            this.highlightedMessageId.set(null);
+          }
+        }, 2000);
+      });
+    });
+    if (options?.stripMessageIdFromUrl) {
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { messageId: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
   }
 
   /** Подскроллить к сообщению. Если меню открыто вверх (openUp), оставляем сверху место под меню. */
@@ -1608,6 +1626,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const id = this.conversationId();
     if (!id) return;
     const targetConversationId = id;
+    const anchorMessageId = this.route.snapshot.queryParamMap.get('messageId')?.trim() ?? '';
+    const useDeepLinkAnchor = !!anchorMessageId;
+
     this.loadPipelineSub?.unsubscribe();
     this.loadPipelineSub = null;
     this.historyOlderSub?.unsubscribe();
@@ -1618,7 +1639,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.unreadEntryLandingScrollTop = null;
     this.chatSocket.joinConversation(id);
 
-    const cached = this.threadCache.get(id);
+    const cached = useDeepLinkAnchor ? undefined : this.threadCache.get(id);
     const restoredFromCache = !!cached;
     if (restoredFromCache && cached) {
       this.applyThreadCache(cached);
@@ -1634,6 +1655,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.loading.set(true);
     }
 
+    let openedAroundAnchor = false;
+
+    type LoadMessagesPayload =
+      | { type: 'around'; res: { before: IncomingChatMessage[]; anchor: IncomingChatMessage; after: IncomingChatMessage[] } }
+      | { type: 'tail'; rows: ChatMessage[] };
+
     this.loadPipelineSub = forkJoin({
       convo: this.chatSocket.getConversation(id).pipe(catchError(() => of(null))),
       me: this.api.getMeForChatLoad().pipe(catchError(() => of(null))),
@@ -1645,20 +1672,39 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         }),
         switchMap(({ convo }) => {
           if (this.conversationId() !== targetConversationId) {
-            return of<ChatMessage[]>([]);
+            return of<LoadMessagesPayload>({ type: 'tail', rows: [] });
           }
           if (convo != null) {
             this.applyConversationPayload((convo as Record<string, unknown> | null | undefined) ?? null);
           } else if (!restoredFromCache) {
             this.applyConversationPayload(null);
           }
-          return this.chatSocket.listMessages(id, { limit: 50 }).pipe(catchError(() => of([])));
+          if (anchorMessageId) {
+            return this.chatSocket.getMessagesAround(id, anchorMessageId, { before: 25, after: 25 }).pipe(
+              map((res) => ({ type: 'around' as const, res })),
+              catchError(() =>
+                this.chatSocket.listMessages(id, { limit: 50 }).pipe(
+                  map((rows) => ({ type: 'tail' as const, rows: rows ?? [] })),
+                  catchError(() => of<LoadMessagesPayload>({ type: 'tail', rows: [] })),
+                ),
+              ),
+            );
+          }
+          return this.chatSocket.listMessages(id, { limit: 50 }).pipe(
+            map((rows) => ({ type: 'tail' as const, rows: rows ?? [] })),
+            catchError(() => of<LoadMessagesPayload>({ type: 'tail', rows: [] })),
+          );
         }),
       )
       .subscribe({
-        next: (rows) => {
+        next: (payload) => {
           if (this.conversationId() !== targetConversationId) return;
-          const raw = rows ?? [];
+          if (payload.type === 'around') {
+            openedAroundAnchor = true;
+            this.applyMessagesWindowAroundAnchor(payload.res, { stripMessageIdFromUrl: true });
+            return;
+          }
+          const raw = payload.rows ?? [];
           if (raw.length === 0 && restoredFromCache) {
             this.threadCache.put(id, this.captureThreadState());
             return;
@@ -1683,7 +1729,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         complete: () => {
           if (this.conversationId() !== targetConversationId) return;
           this.loading.set(false);
-          if (!restoredFromCache) {
+          if (!restoredFromCache && !openedAroundAnchor) {
             setTimeout(() => this.applyInitialScrollAfterLoad(), 0);
           }
         },
