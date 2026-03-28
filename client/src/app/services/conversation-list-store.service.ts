@@ -201,28 +201,31 @@ export class ConversationListStoreService {
   refresh(ev?: CustomEvent): void {
     this.loading.set(true);
     const archived = this.archiveViewMode() === 'archived';
-    this.fetchConversationList$(archived).subscribe({
-      next: (rows) => {
-        const list = this.sortConversations(rows ?? []);
-        if (archived) {
-          this.archivedConversations.set(list);
-          this.lastFetchAt.archived = Date.now();
-        } else {
-          this.activeConversations.set(list);
-          this.lastFetchAt.active = Date.now();
-        }
-        this.syncBrowserTabIndicator();
-        this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
-        this.listReplaced$.next(list.map((c) => c.id));
-      },
-      error: () => {
-        this.chatSocket.syncListConversationRooms(this.conversations().map((c) => c.id));
-      },
-      complete: () => {
-        this.loading.set(false);
-        (ev?.target as { complete?: () => void } | undefined)?.complete?.();
-      },
-    });
+    this.fetchConversationList$(archived)
+      .pipe(
+        finalize(() => {
+          this.loading.set(false);
+          (ev?.target as { complete?: () => void } | undefined)?.complete?.();
+        }),
+      )
+      .subscribe({
+        next: (rows) => {
+          const list = this.sortConversations(rows ?? []);
+          if (archived) {
+            this.archivedConversations.set(list);
+            this.lastFetchAt.archived = Date.now();
+          } else {
+            this.activeConversations.set(list);
+            this.lastFetchAt.active = Date.now();
+          }
+          this.syncBrowserTabIndicator();
+          this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
+          this.listReplaced$.next(list.map((c) => c.id));
+        },
+        error: () => {
+          this.chatSocket.syncListConversationRooms(this.conversations().map((c) => c.id));
+        },
+      });
   }
 
   /** Сообщение о прочтении и т.п.: всегда подтягиваем активный список (shell может быть размонтирован). */

@@ -284,6 +284,33 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   typingUserIds = signal<Set<string>>(new Set());
 
   messages = signal<ChatMessage[]>([]);
+
+  /**
+   * Сообщения по календарным дням. Обёртка `.tg-day-section` нужна для `position: sticky` у даты:
+   * иначе липкая зона — вся лента, и при скролле вниз все подписи скапливаются друг на друга.
+   */
+  readonly messageDaySections = computed(() => {
+    const list = this.messages();
+    type Item = { message: ChatMessage; globalIndex: number };
+    type Section = { dateKey: string; label: string; items: Item[] };
+    const sections: Section[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const message = list[i]!;
+      const dateKey = new Date(message.createdAt).toDateString();
+      const last = sections[sections.length - 1];
+      if (!last || last.dateKey !== dateKey) {
+        sections.push({
+          dateKey,
+          label: this.formatDateSeparator(message.createdAt),
+          items: [{ message, globalIndex: i }],
+        });
+      } else {
+        last.items.push({ message, globalIndex: i });
+      }
+    }
+    return sections;
+  });
+
   /** Есть ли ещё более старые сообщения наверху. */
   hasMoreHistory = signal(true);
   /** Сейчас идёт догрузка старой истории. */
@@ -1787,16 +1814,6 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
     }
     return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-  }
-
-  /** Строка с датой над первым сообщением дня (как в Telegram). */
-  showDateSeparatorBefore(index: number): boolean {
-    const list = this.messages();
-    if (!list.length || index < 0 || index >= list.length) return false;
-    if (index === 0) return true;
-    const cur = new Date(list[index]!.createdAt);
-    const prev = new Date(list[index - 1]!.createdAt);
-    return cur.toDateString() !== prev.toDateString();
   }
 
   /** Таймер долгого нажатия на сообщение. */

@@ -112,7 +112,8 @@
 
 .tg-chat-main {
   flex: 1;
-  overflow-x: hidden;
+  /* clip вместо hidden — иначе position:sticky у дат не видит скролл ion-content */
+  overflow-x: clip;
   overflow-y: visible;
   padding: 12px 16px 16px;
   display: flex;
@@ -177,11 +178,20 @@
   gap: 4px;
   align-items: stretch;
   min-width: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   padding: 4px 4px; /* место под обводку выбранных сообщений (outline + offset) */
 }
 
-/** Международная «лента» Telegram: подпись дня по центру. */
+/** Один календарный день: ограничивает «зону липкости» подписи даты (иначе все даты залипают вверху). */
+.tg-day-section {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+}
+
+/** Международная «лента» Telegram: подпись дня по центру (липкая при скролле — без отдельной полосы фона). */
 .tg-date-separator {
   display: flex;
   justify-content: center;
@@ -190,6 +200,10 @@
   width: 100%;
   padding: 8px 12px 4px;
   box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  flex-shrink: 0;
 }
 
 .tg-date-separator-text {

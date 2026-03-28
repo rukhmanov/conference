@@ -551,6 +551,11 @@ export class ConversationService implements OnModuleInit {
         ]
       : [...new Set([selfConvo.id, ...parts.map((p) => p.conversationId)])];
 
+    // Пустой список id (типично: архив без чатов) — дальше QueryBuilder даёт INVALID SQL для IN ().
+    if (ids.length === 0) {
+      return [];
+    }
+
     const convos = await this.convoRepo.findBy({ id: In(ids) });
     const directOtherIds = convos
       .filter((c) => c.type === 'direct')
