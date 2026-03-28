@@ -1,11 +1,6 @@
-<ion-header>
-  <ion-toolbar>
-    <ion-buttons slot="start">
-      <ion-back-button defaultHref="/chat/tabs/settings" text="Назад"></ion-back-button>
-    </ion-buttons>
-    <ion-title>Мои жалобы</ion-title>
-  </ion-toolbar>
-  <ion-toolbar>
+<div class="tg-stacked-page-headers">
+  <app-tg-page-header title="Мои жалобы" backAriaLabel="Назад к настройкам" (backClick)="navigateBack()"></app-tg-page-header>
+  <div class="tg-page-header-sub">
     <ion-segment [value]="tab()" (ionChange)="onTabChange($event)">
       <ion-segment-button value="active">
         <ion-label>Активные</ion-label>
@@ -14,22 +9,17 @@
         <ion-label>История</ion-label>
       </ion-segment-button>
     </ion-segment>
-  </ion-toolbar>
-</ion-header>
+  </div>
+</div>
 <ion-content [class.ion-padding-bottom]="!compactBody()">
   <ion-refresher slot="fixed" (ionRefresh)="onRefresh($event)">
     <ion-refresher-content></ion-refresher-content>
   </ion-refresher>
 
   @if (loading() && !currentTabLoaded()) {
-    <div class="reports-fill">
-      <ion-card>
-        <ion-card-content class="ion-text-center ion-padding-vertical">
-          <ion-spinner name="crescent" aria-label="Загрузка"></ion-spinner>
-          <p class="ion-text-secondary ion-margin-top ion-no-margin">Загрузка списка…</p>
-        </ion-card-content>
-      </ion-card>
-    </div>
+    <ion-list lines="full" class="ion-margin-top tg-reports-skel-list" [attr.aria-busy]="true">
+      <app-tg-list-skeleton kind="report" [rowCount]="8"></app-tg-list-skeleton>
+    </ion-list>
   } @else if (error()) {
     <div class="reports-fill">
       <ion-card>

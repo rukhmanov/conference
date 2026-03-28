@@ -1,19 +1,23 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-buttons slot="start">
-      <ion-button type="button" fill="clear" (click)="goBack()">
-        <ion-icon slot="start" name="chevron-back-outline" aria-hidden="true"></ion-icon>
-        Назад
-      </ion-button>
-    </ion-buttons>
-    <ion-title>Информация</ion-title>
-  </ion-toolbar>
-</ion-header>
+<app-tg-page-header
+  title="Информация"
+  [avatarUrl]="user()?.avatarUrl ?? undefined"
+  leadingIcon="person-circle-outline"
+  (backClick)="goBack()"
+></app-tg-page-header>
 
 <ion-content [fullscreen]="true" class="tg-user-profile">
   @if (loading()) {
-    <div class="tg-profile-loading">
-      <ion-spinner name="crescent"></ion-spinner>
+    <div class="tg-profile-loading-skel ion-padding">
+      <div class="tg-profile-hero-skel">
+        <ion-avatar class="tg-profile-avatar">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </ion-avatar>
+        <ion-skeleton-text [animated]="true" class="tg-profile-name-skel"></ion-skeleton-text>
+        <ion-skeleton-text [animated]="true" class="tg-profile-status-skel"></ion-skeleton-text>
+      </div>
+      <ion-list lines="full" class="tg-profile-info-list" [attr.aria-busy]="true">
+        <app-tg-list-skeleton kind="double" [rowCount]="5"></app-tg-list-skeleton>
+      </ion-list>
     </div>
   } @else if (error()) {
     <p class="ion-padding ion-text-center">{{ error() }}</p>

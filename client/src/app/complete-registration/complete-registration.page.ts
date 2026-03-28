@@ -1,8 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal, computed } from '@angular/core';
 import {
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonButton,
   IonInput,
@@ -17,6 +14,7 @@ import { Subject, of } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap, catchError } from 'rxjs/operators';
 import { ChatApiService } from '../services/chat-api.service';
 import { ToastController } from '@ionic/angular';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 
 const USERNAME_PATTERN = /^[a-z0-9_]{5,32}$/;
 
@@ -25,9 +23,7 @@ const USERNAME_PATTERN = /^[a-z0-9_]{5,32}$/;
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   imports: [
-    IonHeader,
-    IonToolbar,
-    IonTitle,
+    TgPageHeaderComponent,
     IonContent,
     IonButton,
     IonInput,
@@ -110,6 +106,10 @@ export class CompleteRegistrationPage {
 
   get usernameControl() {
     return this.form.get('username');
+  }
+
+  goBack(): void {
+    void this.router.navigate(['/auth']);
   }
 
   canSubmit(): boolean {

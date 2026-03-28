@@ -8,6 +8,34 @@
   padding: 48px;
 }
 
+.tg-profile-loading-skel .tg-profile-hero-skel {
+  text-align: center;
+  padding: 8px 16px 24px;
+}
+
+.tg-profile-loading-skel .tg-profile-avatar ion-skeleton-text {
+  width: 112px;
+  height: 112px;
+  margin: 0 auto;
+  border-radius: 50%;
+}
+
+.tg-profile-name-skel {
+  display: block;
+  width: min(200px, 60%);
+  height: 22px;
+  margin: 12px auto 0;
+  border-radius: 8px;
+}
+
+.tg-profile-status-skel {
+  display: block;
+  width: min(140px, 45%);
+  height: 14px;
+  margin: 12px auto 0;
+  border-radius: 6px;
+}
+
 .tg-profile-hero {
   text-align: center;
   padding: 8px 16px 16px;

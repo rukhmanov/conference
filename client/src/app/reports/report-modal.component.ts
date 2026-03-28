@@ -1,11 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, inject, signal } from '@angular/core';
 import {
-  IonHeader,
   IonFooter,
   IonToolbar,
-  IonTitle,
-  IonButtons,
   IonButton,
   IonContent,
   IonList,
@@ -19,6 +16,7 @@ import {
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ChatApiService } from '../services/chat-api.service';
 import { REPORT_REASON_OPTIONS } from './report-reasons';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 
 @Component({
   selector: 'app-report-modal',
@@ -27,11 +25,9 @@ import { REPORT_REASON_OPTIONS } from './report-reasons';
   imports: [
     CommonModule,
     ReactiveFormsModule,
-    IonHeader,
+    TgPageHeaderComponent,
     IonFooter,
     IonToolbar,
-    IonTitle,
-    IonButtons,
     IonButton,
     IonContent,
     IonList,

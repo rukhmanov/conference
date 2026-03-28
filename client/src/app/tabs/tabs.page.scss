@@ -40,6 +40,8 @@
   display: flex;
   flex-direction: column;
   order: 1; /* на мобильной — сверху */
+  /* Единый фон под шапками «Чаты / Контакты / Настройки» — blur шапки даёт тот же оттенок */
+  background: var(--tg-list-bg);
 }
 
 /* Angular вставляет активный компонент сразу после router-outlet — даём ему всю высоту main */

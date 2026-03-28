@@ -1,0 +1,67 @@
+@for (i of rowIndices(); track i) {
+<ion-item lines="none" class="tg-list-skel-item">
+  @switch (kind()) {
+    @case ('one-line') {
+      <ion-label>
+        <ion-skeleton-text [animated]="true" class="tg-list-skel-one"></ion-skeleton-text>
+      </ion-label>
+    }
+    @case ('double') {
+      <ion-label>
+        <div class="tg-list-skel-title-line">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+        <div class="tg-list-skel-sub-line">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+      </ion-label>
+    }
+    @case ('avatar') {
+      <ion-avatar slot="start" class="tg-list-skel-avatar">
+        <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+      </ion-avatar>
+      <ion-label>
+        <div class="tg-list-skel-title-line">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+        <div class="tg-list-skel-sub-line">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+      </ion-label>
+    }
+    @case ('avatar-actions') {
+      <ion-avatar slot="start" class="tg-list-skel-avatar">
+        <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+      </ion-avatar>
+      <ion-label>
+        <div class="tg-list-skel-title-line">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+        <div class="tg-list-skel-sub-line">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+      </ion-label>
+      <div class="tg-list-skel-actions" slot="end">
+        <ion-skeleton-text [animated]="true" class="tg-list-skel-btn"></ion-skeleton-text>
+        <ion-skeleton-text [animated]="true" class="tg-list-skel-btn"></ion-skeleton-text>
+      </div>
+    }
+    @case ('report') {
+      <ion-label class="tg-list-skel-report-label">
+        <div class="tg-list-skel-report-title">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+        <div class="tg-list-skel-report-line">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+        <div class="tg-list-skel-report-line tg-list-skel-report-shorter">
+          <ion-skeleton-text [animated]="true"></ion-skeleton-text>
+        </div>
+      </ion-label>
+      <div class="tg-list-skel-badge-wrap" slot="end">
+        <ion-skeleton-text [animated]="true" class="tg-list-skel-badge"></ion-skeleton-text>
+      </div>
+    }
+  }
+</ion-item>
+}

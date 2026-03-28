@@ -1,11 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import {
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
-  IonBackButton,
   IonContent,
   IonSegment,
   IonSegmentButton,
@@ -31,6 +27,8 @@ import {
   type ContentReportItem,
 } from '../services/chat-api.service';
 import { reportReasonLabel, reportStatusLabel } from './report-reasons';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
+import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
 const PAGE_SIZE = 30;
 
@@ -42,11 +40,7 @@ const PAGE_SIZE = 30;
   styleUrls: ['./my-reports.page.scss'],
   imports: [
     CommonModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
-    IonBackButton,
+    TgPageHeaderComponent,
     IonContent,
     IonSegment,
     IonSegmentButton,
@@ -54,7 +48,6 @@ const PAGE_SIZE = 30;
     IonList,
     IonItem,
     IonBadge,
-    IonSpinner,
     IonRefresher,
     IonRefresherContent,
     IonCard,
@@ -62,10 +55,12 @@ const PAGE_SIZE = 30;
     IonIcon,
     IonInfiniteScroll,
     IonInfiniteScrollContent,
+    TgListSkeletonComponent,
   ],
 })
 export class MyReportsPage implements OnInit {
   private api = inject(ChatApiService);
+  private router = inject(Router);
 
   constructor() {
     addIcons({ flagOutline, informationCircleOutline });
@@ -110,6 +105,10 @@ export class MyReportsPage implements OnInit {
 
   ngOnInit(): void {
     this.loadInitialForTab('active');
+  }
+
+  navigateBack(): void {
+    void this.router.navigate(['/chat/tabs/settings']);
   }
 
   reasonLabel(code: string): string {

@@ -11,13 +11,9 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
-  IonHeader,
-  IonToolbar,
-  IonButtons,
-  IonTitle,
   IonContent,
   IonAvatar,
-  IonSpinner,
+  IonSkeletonText,
   IonButton,
   IonIcon,
   IonPopover,
@@ -41,7 +37,6 @@ import {
   copyOutline,
   personAddOutline,
   personCircleOutline,
-  chevronBackOutline,
   banOutline,
   personRemoveOutline,
 } from 'ionicons/icons';
@@ -54,6 +49,8 @@ import { ConversationListRefreshService } from '../services/conversation-list-re
 import { ProfileReturnConversationService } from '../services/profile-return-conversation.service';
 import { formatChatLastSeen } from '../shared/format-last-seen';
 import { peerRestrictsViewerInDirect } from '../shared/direct-block-status';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
+import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
 @Component({
   selector: 'app-user-profile',
@@ -61,13 +58,10 @@ import { peerRestrictsViewerInDirect } from '../shared/direct-block-status';
   standalone: true,
   imports: [
     CommonModule,
-    IonHeader,
-    IonToolbar,
-    IonButtons,
-    IonTitle,
+    TgPageHeaderComponent,
     IonContent,
     IonAvatar,
-    IonSpinner,
+    IonSkeletonText,
     IonButton,
     IonIcon,
     IonPopover,
@@ -76,6 +70,7 @@ import { peerRestrictsViewerInDirect } from '../shared/direct-block-status';
     IonSegment,
     IonSegmentButton,
     IonList,
+    TgListSkeletonComponent,
   ],
   templateUrl: './user-profile.page.html',
   styleUrls: ['./user-profile.page.scss'],
@@ -195,7 +190,6 @@ export class UserProfilePage implements OnInit {
       copyOutline,
       personAddOutline,
       personCircleOutline,
-      chevronBackOutline,
       banOutline,
       personRemoveOutline,
       checkmarkOutline,

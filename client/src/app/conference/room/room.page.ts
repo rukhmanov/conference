@@ -5,11 +5,7 @@ import { CommonModule } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import {
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
-  IonButtons,
   IonInput,
   IonButton,
   IonLabel,
@@ -22,6 +18,7 @@ import {
   ActionSheetController,
 } from '@ionic/angular/standalone';
 import { HeaderUserMenuComponent } from '../../shared/header-user-menu/header-user-menu.component';
+import { TgPageHeaderComponent } from '../../shared/tg-page-header/tg-page-header.component';
 import { Room, RoomEvent, Track } from 'livekit-client';
 import type { RemoteParticipant } from 'livekit-client';
 import { LocalAudioTrack, LocalVideoTrack } from 'livekit-client';
@@ -44,7 +41,6 @@ import {
   expandOutline,
   contractOutline,
   stopCircleOutline,
-  arrowBackOutline,
   chatbubbleOutline,
 } from 'ionicons/icons';
 
@@ -75,10 +71,7 @@ export interface ParticipantView {
   imports: [
     CommonModule,
     FormsModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
+    TgPageHeaderComponent,
     IonContent,
   IonInput,
   IonButton,
@@ -253,7 +246,6 @@ export class RoomPage implements OnDestroy {
       expandOutline,
       contractOutline,
       stopCircleOutline,
-      arrowBackOutline,
       chatbubbleOutline,
     });
   }

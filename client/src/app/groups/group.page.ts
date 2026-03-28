@@ -5,7 +5,6 @@ import {
   IonButton,
   IonButtons,
   IonContent,
-  IonHeader,
   IonIcon,
   IonItem,
   IonLabel,
@@ -13,8 +12,6 @@ import {
   IonModal,
   IonPopover,
   IonSpinner,
-  IonTitle,
-  IonToolbar,
   IonAvatar,
   ToastController,
   ModalController,
@@ -22,7 +19,6 @@ import {
 import { addIcons } from 'ionicons';
 import {
   chatbubbleOutline,
-  chevronBackOutline,
   videocamOutline,
   linkOutline,
   personAddOutline,
@@ -32,6 +28,8 @@ import {
 } from 'ionicons/icons';
 import { ChatApiService } from '../services/chat-api.service';
 import { ReportModalComponent } from '../reports/report-modal.component';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
+import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
 @Component({
   selector: 'app-group',
@@ -41,9 +39,7 @@ import { ReportModalComponent } from '../reports/report-modal.component';
   styleUrls: ['./group.page.scss'],
   imports: [
     CommonModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
+    TgPageHeaderComponent,
     IonButtons,
     IonContent,
     IonList,
@@ -55,6 +51,7 @@ import { ReportModalComponent } from '../reports/report-modal.component';
     IonModal,
     IonPopover,
     IonAvatar,
+    TgListSkeletonComponent,
   ],
 })
 export class GroupPage {
@@ -109,7 +106,6 @@ export class GroupPage {
   constructor() {
     addIcons({
       chatbubbleOutline,
-      chevronBackOutline,
       videocamOutline,
       linkOutline,
       personAddOutline,

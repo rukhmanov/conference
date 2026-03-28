@@ -1,18 +1,9 @@
 import { ChangeDetectionStrategy, Component, HostListener, Input, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import {
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonContent,
-  IonButton,
-  IonButtons,
-  IonIcon,
-  IonImg,
-  ModalController,
-} from '@ionic/angular/standalone';
+import { IonContent, IonButton, IonIcon, IonImg, ModalController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { close, chevronBack, chevronForward } from 'ionicons/icons';
+import { closeOutline, chevronBackOutline, chevronForwardOutline } from 'ionicons/icons';
+import { TgPageHeaderComponent } from '../tg-page-header/tg-page-header.component';
 
 @Component({
   selector: 'app-photo-gallery-modal',
@@ -22,12 +13,9 @@ import { close, chevronBack, chevronForward } from 'ionicons/icons';
   styleUrls: ['./photo-gallery-modal.component.scss'],
   imports: [
     CommonModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
+    TgPageHeaderComponent,
     IonContent,
     IonButton,
-    IonButtons,
     IonIcon,
     IonImg,
   ],
@@ -39,7 +27,7 @@ export class PhotoGalleryModalComponent implements OnInit {
   currentIndex = 0;
 
   constructor(private modalController: ModalController) {
-    addIcons({ close, chevronBack, chevronForward });
+    addIcons({ closeOutline, chevronBackOutline, chevronForwardOutline });
   }
 
   ngOnInit(): void {

@@ -4,9 +4,6 @@ import { RouterLink } from '@angular/router';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import {
   IonContent,
-  IonHeader,
-  IonTitle,
-  IonToolbar,
   IonList,
   IonItem,
   IonLabel,
@@ -27,6 +24,7 @@ import {
   trashOutline,
   flagOutline,
 } from 'ionicons/icons';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 
 @Component({
   selector: 'app-tabs-settings',
@@ -37,9 +35,7 @@ import {
   imports: [
     CommonModule,
     ReactiveFormsModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
+    TgPageHeaderComponent,
     IonContent,
     IonList,
     IonItem,

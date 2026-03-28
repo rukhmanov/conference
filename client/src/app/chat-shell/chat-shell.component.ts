@@ -31,10 +31,7 @@ import {
   IonInput,
   IonCheckbox,
   IonSpinner,
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
+  IonSkeletonText,
 } from '@ionic/angular/standalone';
 import { AlertController, PopoverController, ToastController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
@@ -73,6 +70,8 @@ import {
   parseDirectBlockStatus,
   peerRestrictsViewerInDirect,
 } from '../shared/direct-block-status';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
+import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
 @Component({
   selector: 'app-chat-shell',
@@ -102,10 +101,8 @@ import {
     IonInput,
     IonCheckbox,
     IonSpinner,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
+    TgPageHeaderComponent,
+    TgListSkeletonComponent,
   ],
 })
 export class ChatShellComponent implements OnDestroy {
@@ -147,12 +144,20 @@ export class ChatShellComponent implements OnDestroy {
   createGroupOpen = signal(false);
   createGroupName = signal('');
   createGroupFriends = signal<ApiUser[]>([]);
+  createGroupFriendsLoading = signal(false);
   createGroupSelectedIds = signal<Set<string>>(new Set());
   createGroupCreating = signal(false);
   searchQuery = signal('');
   /** 'active' — обычные чаты; 'archived' — показываем только заархивированные. */
   archiveMode = signal<'active' | 'archived'>('active');
   loading = signal(false);
+
+  /** Скелетон только при первой загрузке; при pull-to-refresh список уже есть — остаётся refresher. */
+  readonly showChatListSkeleton = computed(() => this.loading() && this.conversations().length === 0);
+
+  readonly showCreateGroupFriendsSkeleton = computed(
+    () => this.createGroupFriendsLoading() && this.createGroupFriends().length === 0,
+  );
 
   /** Активный диалог в URL (подсветка в списке слева). */
   conversationId = signal<string | null>(null);
@@ -946,9 +951,17 @@ export class ChatShellComponent implements OnDestroy {
     this.createGroupOpen.set(true);
     this.createGroupName.set('');
     this.createGroupSelectedIds.set(new Set());
+    this.createGroupFriends.set([]);
+    this.createGroupFriendsLoading.set(true);
     this.api.listFriends().subscribe({
-      next: (list) => this.createGroupFriends.set(list ?? []),
-      error: () => this.createGroupFriends.set([]),
+      next: (list) => {
+        this.createGroupFriends.set(list ?? []);
+        this.createGroupFriendsLoading.set(false);
+      },
+      error: () => {
+        this.createGroupFriends.set([]);
+        this.createGroupFriendsLoading.set(false);
+      },
     });
   }
 

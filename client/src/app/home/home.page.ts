@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import {
@@ -34,6 +34,7 @@ import { ChatSocketService } from '../services/chat-socket.service';
 import { ConversationListRefreshService } from '../services/conversation-list-refresh.service';
 import type { ConversationListItem } from '../services/chat-api.service';
 import { conversationListPreviewIcon, conversationListPreviewText } from '../shared/conversation-preview';
+import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
 @Component({
   selector: 'app-home',
@@ -58,6 +59,7 @@ import { conversationListPreviewIcon, conversationListPreviewText } from '../sha
     IonRefresherContent,
     HeaderUserMenuComponent,
     RouterLink,
+    TgListSkeletonComponent,
   ],
 })
 export class HomePage {
@@ -68,6 +70,10 @@ export class HomePage {
 
   loading = signal(false);
   conversations = signal<ConversationListItem[]>([]);
+
+  readonly showHomeListSkeleton = computed(
+    () => this.loading() && this.conversations().length === 0,
+  );
 
   constructor() {
     addIcons({

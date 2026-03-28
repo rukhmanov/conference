@@ -39,6 +39,11 @@ export const chatRoutes: Routes = [
       },
       {
         path: 'friends',
+        redirectTo: 'contacts',
+        pathMatch: 'full',
+      },
+      {
+        path: 'contacts',
         loadComponent: () => import('../friends/friends.page').then((m) => m.FriendsPage),
       },
       {
@@ -65,7 +70,8 @@ export const chatRoutes: Routes = [
   { path: 'yandex-callback', redirectTo: '/auth/yandex-callback', pathMatch: 'full' },
   { path: 'complete-registration', redirectTo: '/auth/complete-registration', pathMatch: 'full' },
   { path: 'chats', redirectTo: 'tabs/chats', pathMatch: 'full' },
-  { path: 'friends', redirectTo: 'tabs/friends', pathMatch: 'full' },
+  { path: 'contacts', redirectTo: 'tabs/contacts', pathMatch: 'full' },
+  { path: 'friends', redirectTo: 'tabs/contacts', pathMatch: 'full' },
   { path: 'groups', redirectTo: 'tabs/groups', pathMatch: 'full' },
   { path: 'home', redirectTo: 'tabs/chats', pathMatch: 'full' },
   { path: '', redirectTo: 'tabs/chats', pathMatch: 'full' },

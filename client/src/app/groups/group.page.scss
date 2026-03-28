@@ -12,89 +12,17 @@
   background: var(--tg-chat-bg, #1e2022);
 }
 
-.tg-group-header {
-  display: flex;
-  align-items: center;
-  min-height: 56px;
-  padding: 0 8px 0 0;
-  border-bottom: 1px solid var(--tg-divider);
-  background: var(--tg-list-bg);
-  flex-shrink: 0;
-}
-
-.tg-back-btn {
-  margin-inline-end: 4px;
-}
-
 .tg-group-header-actions--compact {
   display: none;
 }
 
 @media (max-width: 719px) {
-  .tg-back-label {
-    display: none;
-  }
-
   .tg-group-header-actions--wide {
     display: none;
   }
 
   .tg-group-header-actions--compact {
     display: flex;
-  }
-}
-
-.tg-group-title-row {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 0 8px;
-  min-width: 0;
-}
-
-.tg-group-title {
-  font-size: 1rem;
-  font-weight: 600;
-  color: var(--tg-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  width: 100%;
-}
-
-.tg-group-subtitle {
-  font-size: 0.75rem;
-  color: var(--tg-text-secondary);
-}
-
-.tg-group-header ion-button {
-  --padding-start: 8px;
-  --padding-end: 8px;
-  margin: 0;
-  --color: var(--tg-text-primary);
-}
-
-.tg-header-avatar {
-  width: 36px;
-  height: 36px;
-  --border-radius: 50%;
-  background: var(--tg-input-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  img {
-    border-radius: 50%;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  ion-icon {
-    font-size: 1.5rem;
-    color: var(--tg-text-secondary);
   }
 }
 

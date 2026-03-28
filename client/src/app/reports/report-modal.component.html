@@ -1,11 +1,6 @@
-<ion-header>
-  <ion-toolbar>
-    <ion-buttons slot="start">
-      <ion-button (click)="cancel()" [disabled]="submitting()">Отмена</ion-button>
-    </ion-buttons>
-    <ion-title>{{ headerTitle() }}</ion-title>
-  </ion-toolbar>
-</ion-header>
+<app-tg-page-header [title]="headerTitle()" [showBack]="false">
+  <ion-button slot="start" fill="clear" (click)="cancel()" [disabled]="submitting()">Отмена</ion-button>
+</app-tg-page-header>
 <ion-content class="ion-padding">
   @if (groupName) {
     <p class="ion-text-wrap ion-margin-bottom ion-text-secondary">

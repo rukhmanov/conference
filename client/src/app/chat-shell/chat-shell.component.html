@@ -2,7 +2,7 @@
 <div class="tg-layout" [class.with-chat-open]="showRightPanel()">
   <!-- Список чатов -->
   <div class="tg-list-panel" [class.hidden-on-mobile]="showRightPanel()">
-    <div class="tg-list-header">
+    <div class="tg-chat-header tg-list-header">
       <img src="assets/images/dialogium-chat-icon.svg" alt="" class="tg-brand-mark" width="36" height="36" />
       <h2 class="tg-list-title">Чаты</h2>
       <ion-button fill="clear" (click)="openCreateGroupModal()" aria-label="Создать группу">
@@ -26,7 +26,10 @@
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
         <ion-refresher-content pullingIcon="refresh-outline"></ion-refresher-content>
       </ion-refresher>
-      <ion-list lines="none" class="tg-chat-list">
+      <ion-list lines="none" class="tg-chat-list" [attr.aria-busy]="showChatListSkeleton()">
+        @if (showChatListSkeleton()) {
+        <app-tg-list-skeleton kind="avatar" [rowCount]="12" [chatLayout]="true"></app-tg-list-skeleton>
+        } @else {
         @for (c of filteredConversations(); track c.id) {
         <ion-item-sliding #sliding>
           <ion-item button [class.tg-selected]="conversationId() === c.id" (click)="openChat(c)"
@@ -107,6 +110,7 @@
           }
         </ion-item-sliding>
         }
+        }
       </ion-list>
     </ion-content>
   </div>
@@ -126,14 +130,9 @@
 <!-- Модал: создать группу -->
 <ion-modal [isOpen]="createGroupOpen()" (didDismiss)="closeCreateGroupModal()" [initialBreakpoint]="0.7">
   <ng-template>
-    <ion-header>
-      <ion-toolbar>
-        <ion-title>Создать группу</ion-title>
-        <ion-buttons slot="end">
-          <ion-button (click)="closeCreateGroupModal()">Закрыть</ion-button>
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
+    <app-tg-page-header title="Создать группу" [showBack]="false">
+      <ion-button slot="end" fill="clear" (click)="closeCreateGroupModal()">Закрыть</ion-button>
+    </app-tg-page-header>
     <ion-content>
       <ion-list lines="full">
         <ion-item>
@@ -141,7 +140,12 @@
             [value]="createGroupName()"
             (ionInput)="createGroupName.set(($any($event).detail?.value ?? '') + '')"></ion-input>
         </ion-item>
-        @if (createGroupFriends().length) {
+        @if (showCreateGroupFriendsSkeleton()) {
+        <ion-item lines="full">
+          <ion-label><strong>Участники (из контактов)</strong></ion-label>
+        </ion-item>
+        <app-tg-list-skeleton kind="avatar" [rowCount]="6"></app-tg-list-skeleton>
+        } @else if (createGroupFriends().length) {
         <ion-item lines="full">
           <ion-label><strong>Участники (из контактов)</strong></ion-label>
         </ion-item>

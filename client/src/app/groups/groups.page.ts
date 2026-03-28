@@ -1,25 +1,23 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import {
-  IonBackButton,
   IonButton,
-  IonButtons,
   IonCheckbox,
   IonContent,
-  IonHeader,
   IonIcon,
   IonInput,
   IonItem,
   IonLabel,
   IonList,
-  IonTitle,
-  IonToolbar,
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { addOutline } from 'ionicons/icons';
+import { forkJoin } from 'rxjs';
 import { ChatApiService, ApiUser } from '../services/chat-api.service';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
+import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
 @Component({
   selector: 'app-groups',
@@ -28,9 +26,7 @@ import { ChatApiService, ApiUser } from '../services/chat-api.service';
   templateUrl: './groups.page.html',
   imports: [
     CommonModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
+    TgPageHeaderComponent,
     IonContent,
     IonList,
     IonItem,
@@ -39,6 +35,7 @@ import { ChatApiService, ApiUser } from '../services/chat-api.service';
     IonButton,
     IonIcon,
     IonCheckbox,
+    TgListSkeletonComponent,
   ],
 })
 export class GroupsPage {
@@ -48,6 +45,15 @@ export class GroupsPage {
 
   groups = signal<{ id: string; name: string; avatarUrl: string | null }[]>([]);
   friends = signal<ApiUser[]>([]);
+  pageLoading = signal(true);
+
+  readonly showFriendsPickSkeleton = computed(
+    () => this.pageLoading() && this.friends().length === 0,
+  );
+
+  readonly showGroupsListSkeleton = computed(
+    () => this.pageLoading() && this.groups().length === 0,
+  );
 
   creatingName = signal('');
   selectedMemberIds = signal<Set<string>>(new Set());
@@ -58,8 +64,22 @@ export class GroupsPage {
   }
 
   load() {
-    this.api.listGroups().subscribe({ next: (x) => this.groups.set(x ?? []) });
-    this.api.listFriends().subscribe({ next: (x) => this.friends.set(x ?? []) });
+    this.pageLoading.set(true);
+    forkJoin({
+      groups: this.api.listGroups(),
+      friends: this.api.listFriends(),
+    }).subscribe({
+      next: ({ groups, friends }) => {
+        this.groups.set(groups ?? []);
+        this.friends.set(friends ?? []);
+        this.pageLoading.set(false);
+      },
+      error: () => {
+        this.groups.set([]);
+        this.friends.set([]);
+        this.pageLoading.set(false);
+      },
+    });
   }
 
   toggleMember(userId: string, checked: boolean) {

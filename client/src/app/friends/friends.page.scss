@@ -1,0 +1,50 @@
+/* Как на вкладке «Настройки»: общая колонка и тот же фон, что у шапки и списка чатов */
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--tg-list-bg);
+}
+
+ion-content {
+  flex: 1;
+  min-height: 0;
+  --background: var(--tg-list-bg);
+}
+
+ion-content::part(scroll) {
+  min-height: auto;
+}
+
+ion-list {
+  background: transparent;
+}
+
+ion-item {
+  --background: transparent;
+  --border-color: var(--tg-divider);
+  --color: var(--tg-text-primary);
+}
+
+ion-list-header {
+  --background: transparent;
+  --color: var(--tg-text-secondary);
+}
+
+ion-label div {
+  color: var(--tg-text-secondary);
+  font-size: 0.875rem;
+}
+
+ion-searchbar {
+  --background: var(--tg-input-bg);
+  --border-radius: 8px;
+  --color: var(--tg-text-primary);
+  --placeholder-color: var(--tg-text-secondary);
+  --icon-color: var(--tg-text-secondary);
+}
+
+ion-segment {
+  --background: var(--tg-input-bg);
+}

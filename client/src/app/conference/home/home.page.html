@@ -1,11 +1,6 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title>Видеоконференция</ion-title>
-    <ion-buttons slot="end">
-      <app-header-user-menu></app-header-user-menu>
-    </ion-buttons>
-  </ion-toolbar>
-</ion-header>
+<app-tg-page-header title="Видеоконференция" [showBack]="false">
+  <app-header-user-menu slot="end"></app-header-user-menu>
+</app-tg-page-header>
 
 <ion-content [fullscreen]="true">
   <div class="home-content">

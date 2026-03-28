@@ -1,8 +1,4 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title>Группы</ion-title>
-  </ion-toolbar>
-</ion-header>
+<app-tg-page-header title="Группы" [showBack]="false"></app-tg-page-header>
 
 <ion-content [fullscreen]="true">
   <ion-list>
@@ -14,7 +10,12 @@
       </ion-button>
     </ion-item>
 
-    @if (friends().length) {
+    @if (showFriendsPickSkeleton()) {
+    <ion-item lines="full">
+      <ion-label><strong>Участники (из контактов)</strong></ion-label>
+    </ion-item>
+    <app-tg-list-skeleton kind="avatar" [rowCount]="6"></app-tg-list-skeleton>
+    } @else if (friends().length) {
     <ion-item lines="full">
       <ion-label><strong>Участники (из контактов)</strong></ion-label>
     </ion-item>
@@ -31,14 +32,18 @@
     }
   </ion-list>
 
-  <ion-list>
+  <ion-list [attr.aria-busy]="showGroupsListSkeleton()">
     <ion-item lines="full">
       <ion-label><strong>Мои группы</strong></ion-label>
     </ion-item>
+    @if (showGroupsListSkeleton()) {
+    <app-tg-list-skeleton kind="one-line" [rowCount]="8"></app-tg-list-skeleton>
+    } @else {
     @for (g of groups(); track g.id) {
     <ion-item button detail (click)="openGroup(g.id)">
       <ion-label>{{ g.name }}</ion-label>
     </ion-item>
+    }
     }
   </ion-list>
 </ion-content>

@@ -1,15 +1,15 @@
 <div class="tg-group-page">
-  <header class="tg-group-header">
-    <ion-buttons slot="start">
-      <ion-button type="button" fill="clear" class="tg-back-btn" (click)="goBack()" aria-label="Назад в чат">
-        <ion-icon slot="start" name="chevron-back-outline" aria-hidden="true"></ion-icon>
-        <span class="tg-back-label">Назад</span>
-      </ion-button>
-    </ion-buttons>
-    <div class="tg-group-title-row">
-      <span class="tg-group-title">{{ group()?.name ?? 'Группа' }}</span>
-      <span class="tg-group-subtitle">Звонок</span>
-    </div>
+  <app-tg-page-header
+    [title]="group()?.name ?? 'Группа'"
+    subtitle="Звонок"
+    [avatarUrl]="group()?.avatarUrl ?? undefined"
+    leadingIcon="people-outline"
+    [leadingAsButton]="true"
+    leadingAriaLabel="Информация о группе"
+    backAriaLabel="Назад в чат"
+    (backClick)="goBack()"
+    (leadingClick)="openInfo()"
+  >
     <ion-buttons slot="end" class="tg-group-header-actions tg-group-header-actions--wide">
       <ion-button fill="clear" (click)="openChat()" [disabled]="!group()?.conversationId" aria-label="Чат">
         <ion-icon name="chatbubble-outline"></ion-icon>
@@ -19,15 +19,6 @@
       </ion-button>
       <ion-button fill="clear" (click)="openReportGroup()" aria-label="Пожаловаться на группу">
         <ion-icon name="flag-outline"></ion-icon>
-      </ion-button>
-      <ion-button fill="clear" (click)="openInfo()" aria-label="Информация о группе">
-        <ion-avatar class="tg-header-avatar">
-          @if (group()?.avatarUrl) {
-            <img [src]="group()?.avatarUrl" [alt]="group()?.name" referrerpolicy="no-referrer" />
-          } @else {
-            <ion-icon name="people-outline"></ion-icon>
-          }
-        </ion-avatar>
       </ion-button>
     </ion-buttons>
     <ion-buttons slot="end" class="tg-group-header-actions tg-group-header-actions--compact">
@@ -60,13 +51,13 @@
         </ng-template>
       </ion-popover>
     </ion-buttons>
-  </header>
+  </app-tg-page-header>
 
   <ion-content class="tg-group-content" [fullscreen]="true">
-    @if (loading()) {
-      <div class="tg-loading">
-        <ion-spinner></ion-spinner>
-      </div>
+    @if (loading() && !group()) {
+      <ion-list lines="none" class="tg-members-list ion-padding-top" [attr.aria-busy]="true">
+        <app-tg-list-skeleton kind="avatar" [rowCount]="10"></app-tg-list-skeleton>
+      </ion-list>
     } @else if (group(); as g) {
       <!-- Пригласить по ссылке -->
       <div class="tg-group-block">
@@ -149,14 +140,9 @@
 <!-- Модал: добавить участников из контактов -->
 <ion-modal [isOpen]="addMembersOpen()" (didDismiss)="addMembersOpen.set(false)" [initialBreakpoint]="0.6">
   <ng-template>
-    <ion-header>
-      <ion-toolbar>
-        <ion-title>Пригласить в группу</ion-title>
-        <ion-buttons slot="end">
-          <ion-button (click)="addMembersOpen.set(false)">Готово</ion-button>
-        </ion-buttons>
-      </ion-toolbar>
-    </ion-header>
+    <app-tg-page-header title="Пригласить в группу" [showBack]="false">
+      <ion-button slot="end" fill="clear" (click)="addMembersOpen.set(false)">Готово</ion-button>
+    </app-tg-page-header>
     <ion-content>
       <ion-list lines="full">
         @for (f of friendsNotInGroup(); track f.id) {

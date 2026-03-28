@@ -1,0 +1,103 @@
+:host.tg-list-skel-host {
+  display: contents;
+}
+
+.tg-list-skel-item {
+  --background: transparent;
+  pointer-events: none;
+}
+
+.tg-list-skel-host--chat .tg-list-skel-item {
+  --background: var(--tg-list-bg);
+  --padding-start: 12px;
+  --padding-end: 12px;
+  --min-height: 72px;
+}
+
+.tg-list-skel-avatar {
+  flex-shrink: 0;
+}
+
+.tg-list-skel-avatar ion-skeleton-text {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  border-radius: 50%;
+}
+
+.tg-list-skel-host--chat .tg-list-skel-avatar {
+  margin-inline-end: 12px;
+}
+
+.tg-list-skel-host--chat .tg-list-skel-avatar ion-skeleton-text {
+  width: 48px;
+  height: 48px;
+}
+
+.tg-list-skel-title-line ion-skeleton-text {
+  width: min(72%, 220px);
+  height: 15px;
+  margin: 0 0 8px;
+  border-radius: 6px;
+}
+
+.tg-list-skel-sub-line ion-skeleton-text {
+  width: min(88%, 280px);
+  height: 13px;
+  margin: 0;
+  border-radius: 6px;
+}
+
+ion-skeleton-text.tg-list-skel-one {
+  width: min(85%, 260px);
+  height: 14px;
+  margin: 0;
+  border-radius: 6px;
+}
+
+.tg-list-skel-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tg-list-skel-btn {
+  width: 40px;
+  height: 36px;
+  margin: 0;
+  border-radius: 8px;
+}
+
+.tg-list-skel-report-label {
+  width: 100%;
+}
+
+.tg-list-skel-report-title ion-skeleton-text {
+  width: min(78%, 240px);
+  height: 17px;
+  margin: 0 0 10px;
+  border-radius: 6px;
+}
+
+.tg-list-skel-report-line ion-skeleton-text {
+  width: min(92%, 300px);
+  height: 13px;
+  margin: 0 0 6px;
+  border-radius: 6px;
+}
+
+.tg-list-skel-report-line.tg-list-skel-report-shorter ion-skeleton-text {
+  width: min(55%, 160px);
+}
+
+.tg-list-skel-badge-wrap {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.tg-list-skel-badge {
+  width: 72px;
+  height: 22px;
+  margin: 0;
+  border-radius: 8px;
+}

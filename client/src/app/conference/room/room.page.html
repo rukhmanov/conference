@@ -1,16 +1,10 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-buttons slot="start">
-      <ion-button fill="clear" (click)="goToChat()" aria-label="В чат">
-        <ion-icon name="arrow-back-outline"></ion-icon>
-      </ion-button>
-    </ion-buttons>
-    <ion-title>{{ joined() ? (roomName || 'Комната') : 'В чат' }}</ion-title>
-    <ion-buttons slot="end">
-      <app-header-user-menu></app-header-user-menu>
-    </ion-buttons>
-  </ion-toolbar>
-</ion-header>
+<app-tg-page-header
+  [title]="joined() ? (roomName || 'Комната') : 'В чат'"
+  backAriaLabel="В чат"
+  (backClick)="goToChat()"
+>
+  <app-header-user-menu slot="end"></app-header-user-menu>
+</app-tg-page-header>
 
 <ion-content [fullscreen]="true">
   @if (!joined()) {

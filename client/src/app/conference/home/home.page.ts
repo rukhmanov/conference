@@ -1,16 +1,13 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import {
-  IonHeader,
-  IonToolbar,
-  IonTitle,
   IonContent,
   IonButton,
-  IonButtons,
   IonIcon,
   IonInput,
   IonItem,
 } from '@ionic/angular/standalone';
 import { HeaderUserMenuComponent } from '../../shared/header-user-menu/header-user-menu.component';
+import { TgPageHeaderComponent } from '../../shared/tg-page-header/tg-page-header.component';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { addIcons } from 'ionicons';
@@ -22,10 +19,7 @@ import { videocamOutline } from 'ionicons/icons';
   templateUrl: 'home.page.html',
   styleUrls: ['home.page.scss'],
   imports: [
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
+    TgPageHeaderComponent,
     IonContent,
     IonButton,
     IonIcon,

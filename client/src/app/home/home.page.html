@@ -2,7 +2,7 @@
   <ion-toolbar>
     <ion-title>Чаты</ion-title>
     <ion-buttons slot="end">
-      <ion-button fill="clear" [routerLink]="['/chat/friends']" aria-label="Контакты">
+      <ion-button fill="clear" [routerLink]="['/chat/contacts']" aria-label="Контакты">
         <ion-icon name="people-outline"></ion-icon>
       </ion-button>
       <app-header-user-menu></app-header-user-menu>
@@ -15,7 +15,10 @@
     <ion-refresher-content pullingIcon="refresh-outline"></ion-refresher-content>
   </ion-refresher>
 
-  <ion-list>
+  <ion-list [attr.aria-busy]="showHomeListSkeleton()">
+    @if (showHomeListSkeleton()) {
+    <app-tg-list-skeleton kind="avatar" [rowCount]="10" [chatLayout]="true"></app-tg-list-skeleton>
+    } @else {
     @for (c of conversations(); track c.id) {
     <ion-item button detail (click)="openChat(c.id)">
       <ion-avatar slot="start">
@@ -42,6 +45,7 @@
         </ion-note>
       </ion-label>
     </ion-item>
+    }
     }
   </ion-list>
 </ion-content>

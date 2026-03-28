@@ -1,13 +1,8 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title>Фотографии</ion-title>
-    <ion-buttons slot="end">
-      <ion-button (click)="close()">
-        <ion-icon name="close" slot="icon-only"></ion-icon>
-      </ion-button>
-    </ion-buttons>
-  </ion-toolbar>
-</ion-header>
+<app-tg-page-header title="Фотографии" [showBack]="false">
+  <ion-button slot="end" fill="clear" (click)="close()" aria-label="Закрыть">
+    <ion-icon name="close-outline" slot="icon-only"></ion-icon>
+  </ion-button>
+</app-tg-page-header>
 
 <ion-content [fullscreen]="true" class="gallery-content">
   @if (photos.length > 0) {
@@ -17,7 +12,7 @@
         fill="clear"
         (click)="previousPhoto()"
         [disabled]="!canGoPrevious">
-        <ion-icon name="chevron-back" slot="icon-only"></ion-icon>
+        <ion-icon name="chevron-back-outline" slot="icon-only"></ion-icon>
       </ion-button>
 
       <ion-button
@@ -25,7 +20,7 @@
         fill="clear"
         (click)="nextPhoto()"
         [disabled]="!canGoNext">
-        <ion-icon name="chevron-forward" slot="icon-only"></ion-icon>
+        <ion-icon name="chevron-forward-outline" slot="icon-only"></ion-icon>
       </ion-button>
 
       <div class="photo-wrapper">

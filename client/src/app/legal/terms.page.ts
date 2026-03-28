@@ -1,5 +1,7 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { IonContent, IonHeader, IonTitle, IonToolbar, IonBackButton, IonButtons } from '@ionic/angular/standalone';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { IonContent } from '@ionic/angular/standalone';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 
 @Component({
   selector: 'app-terms',
@@ -7,13 +9,12 @@ import { IonContent, IonHeader, IonTitle, IonToolbar, IonBackButton, IonButtons 
   standalone: true,
   templateUrl: './terms.page.html',
   styleUrls: ['./terms.page.scss'],
-  imports: [
-    IonHeader,
-    IonToolbar,
-    IonButtons,
-    IonBackButton,
-    IonTitle,
-    IonContent,
-  ],
+  imports: [TgPageHeaderComponent, IonContent],
 })
-export class TermsPage {}
+export class TermsPage {
+  private router = inject(Router);
+
+  goBack(): void {
+    void this.router.navigate(['/auth']);
+  }
+}

@@ -1,0 +1,208 @@
+// Общая шапка: blur, кнопка «назад» как в чате. По умолчанию на всю ширину без скруглений
+// (скругление только у шапки активного чата — см. .tg-chat-page > .tg-chat-header).
+
+.tg-chat-header {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 6px 8px;
+  padding-inline-start: max(8px, env(safe-area-inset-start, 0px));
+  margin: 0;
+  border-bottom: 1px solid var(--tg-divider);
+  background: var(--tg-list-bg);
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+  border-radius: 0;
+  overflow-x: hidden;
+  overflow-y: visible;
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .tg-chat-header {
+    background: rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(18px) saturate(140%);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    border-bottom-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+  }
+}
+
+/* Без кнопки «назад» — те же отступы, что у шапки списка чатов (раньше было 12px и визуально несовпадало). */
+.tg-chat-header--no-back {
+  padding-inline-start: max(8px, env(safe-area-inset-start, 0px));
+}
+
+.tg-chat-header--no-back:has(.tg-header-start-slot:not(:empty)) {
+  padding-inline-start: max(0px, env(safe-area-inset-start, 0px));
+}
+
+.tg-header-start-slot {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+
+  img {
+    display: block;
+  }
+}
+
+.tg-back-btn {
+  margin-inline-end: 4px;
+}
+
+.tg-back-icon {
+  transform: rotate(90deg);
+  font-size: 1.2rem;
+}
+
+@media (min-width: 901px) {
+  .tg-back-btn {
+    display: none;
+  }
+}
+
+.tg-chat-header-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding-inline-end: 8px;
+}
+
+.tg-header-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+  margin-inline-end: 12px;
+}
+
+.tg-header-avatar {
+  width: 48px;
+  height: 48px;
+  margin: 0;
+}
+
+.tg-header-avatar img,
+.tg-header-avatar ion-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+}
+
+.tg-header-avatar ion-icon {
+  font-size: 48px;
+  color: var(--tg-text-secondary);
+}
+
+.tg-chat-header .tg-online-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ion-color-success);
+  border: 2px solid var(--tg-list-bg, var(--ion-background-color));
+  box-sizing: border-box;
+  z-index: 1;
+}
+
+.tg-chat-title-block {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+}
+
+.tg-chat-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--tg-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.tg-chat-subtitle {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--tg-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tg-chat-header ion-button {
+  --padding-start: 8px;
+  --padding-end: 8px;
+  margin: 0;
+  --color: var(--tg-text-primary);
+}
+
+button.tg-header-open-profile {
+  appearance: none;
+  border: none;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+  width: 100%;
+  border-radius: 0;
+}
+
+button.tg-header-leading-tap {
+  appearance: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  text-align: start;
+}
+
+button.tg-header-leading-tap:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+/** Вторая строка под шапкой (сегменты и т.п.) */
+.tg-page-header-sub {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 6px 10px 10px;
+  border-bottom: 1px solid var(--tg-divider);
+  background: var(--tg-list-bg);
+  border-radius: 0;
+}
+
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .tg-page-header-sub {
+    background: rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border-bottom-color: rgba(255, 255, 255, 0.12);
+  }
+}
+
+.tg-stacked-page-headers {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+}

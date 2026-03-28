@@ -3,12 +3,10 @@ import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signa
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   IonAvatar,
-  IonBackButton,
   IonBadge,
   IonButton,
   IonButtons,
   IonContent,
-  IonHeader,
   IonIcon,
   IonInput,
   IonItem,
@@ -18,8 +16,6 @@ import {
   IonSearchbar,
   IonSegment,
   IonSegmentButton,
-  IonTitle,
-  IonToolbar,
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
@@ -35,6 +31,8 @@ import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { ChatApiService, ApiUser } from '../services/chat-api.service';
 import { ContactsRealtimeService } from '../services/contacts-realtime.service';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
+import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skeleton.component';
 
 type Tab = 'friends' | 'requests';
 
@@ -43,11 +41,10 @@ type Tab = 'friends' | 'requests';
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: true,
   templateUrl: './friends.page.html',
+  styleUrls: ['./friends.page.scss'],
   imports: [
     CommonModule,
-    IonHeader,
-    IonToolbar,
-    IonTitle,
+    TgPageHeaderComponent,
     IonContent,
   IonSegment,
   IonSegmentButton,
@@ -60,6 +57,7 @@ type Tab = 'friends' | 'requests';
   IonButton,
   IonBadge,
   IonIcon,
+  TgListSkeletonComponent,
   ],
 })
 export class FriendsPage {
@@ -76,6 +74,20 @@ export class FriendsPage {
   outgoing = signal<{ friendshipId: string; to: ApiUser }[]>([]);
 
   q = signal('');
+  /** Первая загрузка списков контактов и заявок (без повторного скелетона при loadRequestsOnly). */
+  listLoading = signal(true);
+
+  readonly showFriendsSkeleton = computed(
+    () => this.listLoading() && this.tab() === 'friends' && this.friends().length === 0,
+  );
+
+  readonly showRequestsSkeleton = computed(
+    () =>
+      this.listLoading() &&
+      this.tab() === 'requests' &&
+      this.requests().length === 0 &&
+      this.outgoing().length === 0,
+  );
 
   filteredFriends = computed(() => {
     const list = this.friends();
@@ -108,6 +120,7 @@ export class FriendsPage {
   }
 
   load() {
+    this.listLoading.set(true);
     forkJoin({
       friends: this.api.listFriends(),
       incoming: this.api.listFriendRequests(),
@@ -121,11 +134,13 @@ export class FriendsPage {
           (incoming ?? []).length,
           (outgoing ?? []).length,
         );
+        this.listLoading.set(false);
       },
       error: () => {
         this.friends.set([]);
         this.requests.set([]);
         this.outgoing.set([]);
+        this.listLoading.set(false);
       },
     });
   }

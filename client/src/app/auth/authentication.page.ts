@@ -7,10 +7,6 @@ import {
   signal,
 } from '@angular/core';
 import {
-  IonHeader,
-  IonToolbar,
-  IonTitle,
-  IonButtons,
   IonContent,
   IonButton,
   IonItem,
@@ -33,6 +29,7 @@ import { FormBuilder, FormGroup, Validators, ReactiveFormsModule, AbstractContro
 import { ToastController } from '@ionic/angular';
 import { addIcons } from 'ionicons';
 import { eyeOutline, eyeOffOutline } from 'ionicons/icons';
+import { TgPageHeaderComponent } from '../shared/tg-page-header/tg-page-header.component';
 
 function passwordMatchValidator(g: AbstractControl): ValidationErrors | null {
   const pass = g.get('password')?.value;
@@ -48,10 +45,7 @@ function passwordMatchValidator(g: AbstractControl): ValidationErrors | null {
   styleUrls: ['./authentication.page.scss'],
   standalone: true,
   imports: [
-    IonHeader,
-    IonToolbar,
-    IonTitle,
-    IonButtons,
+    TgPageHeaderComponent,
     IonContent,
     IonButton,
     IonItem,

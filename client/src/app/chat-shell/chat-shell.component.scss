@@ -1,17 +1,22 @@
 // Две панели: список чатов + область чата (вкладки в TabsPage)
 
+@use '../../theme/tg-chat-header-shared';
+
 :host {
   display: block;
   height: 100%;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  /* Один фон с вкладкой и левой колонкой (без тёмного «клина» справа и под списком) */
+  background: var(--tg-list-bg);
 }
 
 .tg-layout {
   display: flex;
   height: 100%;
   min-height: 100%;
+  background: var(--tg-list-bg);
 }
 
 .tg-list-panel {
@@ -31,7 +36,8 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: var(--tg-chat-bg);
+  /* До открытия чата совпадает со списком; открытый чат перекрывает своим --tg-chat-bg */
+  background: var(--tg-list-bg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -41,7 +47,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--tg-chat-bg);
+  background: var(--tg-list-bg);
 }
 
 .tg-empty-state {
@@ -79,25 +85,9 @@
   }
 }
 
-// List header and tabs
+// Шапка списка чатов — те же стили, что у app-tg-page-header (.tg-chat-header из shared)
 .tg-list-header {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-top: calc(8px + env(safe-area-inset-top, 0px));
-  padding-inline-end: 4px;
-  padding-bottom: 8px;
-  padding-inline-start: max(8px, env(safe-area-inset-start, 0px));
-  min-height: 56px;
-  border-bottom: 1px solid var(--tg-divider);
-  background: var(--tg-list-bg);
-  flex-shrink: 0;
-}
-
-.tg-list-header ion-button {
-  --padding-start: 8px;
-  --padding-end: 8px;
-  margin: 0;
+  gap: 8px;
 }
 
 .tg-brand-mark {
@@ -108,12 +98,17 @@
 
 .tg-list-title {
   flex: 1;
+  min-width: 0;
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1rem;
   font-weight: 600;
+  line-height: 1.25;
   color: var(--tg-text-primary);
   display: flex;
   align-items: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tg-search {
@@ -150,11 +145,18 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  --background: var(--tg-list-bg);
 }
 
 .tg-chat-list {
   background: transparent;
   padding: 0;
+}
+
+/* Едва заметная линия между чатами (чуть слабее --tg-divider) */
+.tg-chat-list > ion-item-sliding:not(:last-child),
+.tg-chat-list .tg-list-skel-item:not(:last-child) {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.038);
 }
 
 // Переопределяем Ionic: .list-ios-lines-none .item-options-ios { border-bottom-width: 0 }

@@ -1,0 +1,61 @@
+<header class="tg-chat-header" [class.tg-chat-header--no-back]="!showBack()">
+  @if (showBack()) {
+    <ion-buttons slot="start">
+      <ion-button fill="clear" class="tg-back-btn" type="button" (click)="onBack()" [attr.aria-label]="backAriaLabel()">
+        <ion-icon name="chevron-down-outline" class="tg-back-icon"></ion-icon>
+      </ion-button>
+    </ion-buttons>
+  }
+  <div class="tg-header-start-slot">
+    <ng-content select="[slot=start]"></ng-content>
+  </div>
+  @if (leadingAsButton()) {
+    <button
+      type="button"
+      class="tg-header-leading-tap tg-chat-header-main"
+      (click)="onLeadingClick()"
+      [attr.aria-label]="leadingAriaLabel() || null"
+    >
+      @if (avatarUrl() || leadingIcon()) {
+        <div class="tg-avatar-wrap tg-header-avatar-wrap">
+          <ion-avatar class="tg-avatar tg-header-avatar" aria-hidden="true">
+            @if (avatarUrl(); as url) {
+              <img [src]="url" [alt]="title()" referrerpolicy="no-referrer" />
+            } @else if (leadingIcon(); as ic) {
+              <ion-icon [name]="ic"></ion-icon>
+            }
+          </ion-avatar>
+        </div>
+      }
+      <div class="tg-chat-title-block">
+        <h1 class="tg-chat-title">{{ title() }}</h1>
+        @if (subtitle(); as sub) {
+          <p class="tg-chat-subtitle">{{ sub }}</p>
+        }
+      </div>
+    </button>
+  } @else {
+    <div class="tg-chat-header-main">
+      @if (avatarUrl() || leadingIcon()) {
+        <div class="tg-avatar-wrap tg-header-avatar-wrap">
+          <ion-avatar class="tg-avatar tg-header-avatar" aria-hidden="true">
+            @if (avatarUrl(); as url) {
+              <img [src]="url" [alt]="title()" referrerpolicy="no-referrer" />
+            } @else if (leadingIcon(); as ic) {
+              <ion-icon [name]="ic"></ion-icon>
+            }
+          </ion-avatar>
+        </div>
+      }
+      <div class="tg-chat-title-block">
+        <h1 class="tg-chat-title">{{ title() }}</h1>
+        @if (subtitle(); as sub) {
+          <p class="tg-chat-subtitle">{{ sub }}</p>
+        }
+      </div>
+    </div>
+  }
+  <ion-buttons slot="end">
+    <ng-content select="[slot=end]"></ng-content>
+  </ion-buttons>
+</header>

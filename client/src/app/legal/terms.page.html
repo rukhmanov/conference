@@ -1,11 +1,4 @@
-<ion-header>
-  <ion-toolbar>
-    <ion-buttons slot="start">
-      <ion-back-button defaultHref="/auth" text="Назад"></ion-back-button>
-    </ion-buttons>
-    <ion-title>Условия использования</ion-title>
-  </ion-toolbar>
-</ion-header>
+<app-tg-page-header title="Условия использования" (backClick)="goBack()"></app-tg-page-header>
 <ion-content [fullscreen]="true" class="ion-padding legal-content">
   <h1>Условия использования</h1>
   <p class="legal-updated">Дата последнего обновления: 17 февраля 2025 г.</p>

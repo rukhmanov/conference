@@ -1,8 +1,4 @@
-<ion-header [translucent]="true">
-  <ion-toolbar>
-    <ion-title>Контакты</ion-title>
-  </ion-toolbar>
-</ion-header>
+<app-tg-page-header title="Контакты" [showBack]="false"></app-tg-page-header>
 
 <ion-content [fullscreen]="true">
   <ion-segment [value]="tab()" (ionChange)="tab.set($any($event).detail.value)">
@@ -25,83 +21,92 @@
       debounce="200"
       class="ion-padding-horizontal"
     ></ion-searchbar>
-    <ion-list>
-      @for (u of filteredFriends(); track u.id) {
-        <ion-item>
-          <ion-label>
-            <strong>{{ u.displayName }}</strong>
-            <div>{{ u.email }}</div>
-          </ion-label>
-        </ion-item>
+    <ion-list [attr.aria-busy]="showFriendsSkeleton()">
+      @if (showFriendsSkeleton()) {
+        <app-tg-list-skeleton kind="double" [rowCount]="10"></app-tg-list-skeleton>
+      } @else {
+        @for (u of filteredFriends(); track u.id) {
+          <ion-item>
+            <ion-label>
+              <strong>{{ u.displayName }}</strong>
+              <div>{{ u.email }}</div>
+            </ion-label>
+          </ion-item>
+        }
       }
     </ion-list>
   }
 
   @if (tab() === 'requests') {
-    @if (requests().length) {
-      <ion-list>
-        <ion-list-header>Входящие</ion-list-header>
-        @for (r of requests(); track r.friendshipId) {
-          <ion-item button detail="true" (click)="openUserProfile(r.from)">
-            <ion-avatar slot="start" aria-hidden="true">
-              @if (r.from.avatarUrl) {
-                <img [src]="r.from.avatarUrl" [alt]="r.from.displayName || ''" referrerpolicy="no-referrer" />
-              } @else {
-                <ion-icon name="person-circle-outline"></ion-icon>
-              }
-            </ion-avatar>
-            <ion-label>
-              <strong>{{ r.from.displayName }}</strong>
-              <div>{{ r.from.email }}</div>
-            </ion-label>
-            <ion-button
-              slot="end"
-              fill="clear"
-              color="medium"
-              (click)="$event.stopPropagation(); declineFriend(r.from.id)"
-              aria-label="Отклонить"
-            >
-              <ion-icon name="close-outline"></ion-icon>
-            </ion-button>
-            <ion-button slot="end" (click)="$event.stopPropagation(); acceptFriend(r.from.id)" aria-label="Принять">
-              <ion-icon name="checkmark-outline"></ion-icon>
-            </ion-button>
-          </ion-item>
-        }
+    @if (showRequestsSkeleton()) {
+      <ion-list [attr.aria-busy]="true">
+        <app-tg-list-skeleton kind="avatar-actions" [rowCount]="8"></app-tg-list-skeleton>
       </ion-list>
-    }
-    @if (outgoing().length) {
-      <ion-list>
-        <ion-list-header>Исходящие</ion-list-header>
-        @for (r of outgoing(); track r.friendshipId) {
-          <ion-item button detail="true" (click)="openUserProfile(r.to)">
-            <ion-avatar slot="start" aria-hidden="true">
-              @if (r.to.avatarUrl) {
-                <img [src]="r.to.avatarUrl" [alt]="r.to.displayName || ''" referrerpolicy="no-referrer" />
-              } @else {
-                <ion-icon name="person-circle-outline"></ion-icon>
-              }
-            </ion-avatar>
-            <ion-label>
-              <strong>{{ r.to.displayName }}</strong>
-              <div>{{ r.to.email }}</div>
-            </ion-label>
-            <ion-button
-              slot="end"
-              fill="clear"
-              color="medium"
-              (click)="$event.stopPropagation(); revokeFriend(r.to.id)"
-              aria-label="Отозвать"
-            >
-              <ion-icon name="arrow-undo-outline"></ion-icon>
-            </ion-button>
-          </ion-item>
-        }
-      </ion-list>
-    }
-    @if (!requests().length && !outgoing().length) {
-      <p class="ion-padding ion-text-center ion-text-secondary">Нет заявок</p>
+    } @else {
+      @if (requests().length) {
+        <ion-list>
+          <ion-list-header>Входящие</ion-list-header>
+          @for (r of requests(); track r.friendshipId) {
+            <ion-item button detail="true" (click)="openUserProfile(r.from)">
+              <ion-avatar slot="start" aria-hidden="true">
+                @if (r.from.avatarUrl) {
+                  <img [src]="r.from.avatarUrl" [alt]="r.from.displayName || ''" referrerpolicy="no-referrer" />
+                } @else {
+                  <ion-icon name="person-circle-outline"></ion-icon>
+                }
+              </ion-avatar>
+              <ion-label>
+                <strong>{{ r.from.displayName }}</strong>
+                <div>{{ r.from.email }}</div>
+              </ion-label>
+              <ion-button
+                slot="end"
+                fill="clear"
+                color="medium"
+                (click)="$event.stopPropagation(); declineFriend(r.from.id)"
+                aria-label="Отклонить"
+              >
+                <ion-icon name="close-outline"></ion-icon>
+              </ion-button>
+              <ion-button slot="end" (click)="$event.stopPropagation(); acceptFriend(r.from.id)" aria-label="Принять">
+                <ion-icon name="checkmark-outline"></ion-icon>
+              </ion-button>
+            </ion-item>
+          }
+        </ion-list>
+      }
+      @if (outgoing().length) {
+        <ion-list>
+          <ion-list-header>Исходящие</ion-list-header>
+          @for (r of outgoing(); track r.friendshipId) {
+            <ion-item button detail="true" (click)="openUserProfile(r.to)">
+              <ion-avatar slot="start" aria-hidden="true">
+                @if (r.to.avatarUrl) {
+                  <img [src]="r.to.avatarUrl" [alt]="r.to.displayName || ''" referrerpolicy="no-referrer" />
+                } @else {
+                  <ion-icon name="person-circle-outline"></ion-icon>
+                }
+              </ion-avatar>
+              <ion-label>
+                <strong>{{ r.to.displayName }}</strong>
+                <div>{{ r.to.email }}</div>
+              </ion-label>
+              <ion-button
+                slot="end"
+                fill="clear"
+                color="medium"
+                (click)="$event.stopPropagation(); revokeFriend(r.to.id)"
+                aria-label="Отозвать"
+              >
+                <ion-icon name="arrow-undo-outline"></ion-icon>
+              </ion-button>
+            </ion-item>
+          }
+        </ion-list>
+      }
+      @if (!requests().length && !outgoing().length) {
+        <p class="ion-padding ion-text-center ion-text-secondary">Нет заявок</p>
+      }
     }
   }
 </ion-content>
-
