@@ -1,7 +1,6 @@
 import { Injectable, NgZone, Injector } from '@angular/core';
 import { Router } from '@angular/router';
-import { BehaviorSubject, firstValueFrom } from 'rxjs';
-import { HttpClient } from '@angular/common/http';
+import { BehaviorSubject } from 'rxjs';
 import { YandexAuthService, YandexUser } from './yandex-auth.service';
 import { GoogleAuthService, GoogleUser } from './google-auth.service';
 import { LocalAuthService } from './local-auth.service';
@@ -13,6 +12,7 @@ import { ConversationListStoreService } from '../services/conversation-list-stor
 import { ContactsDataStoreService } from '../services/contacts-data-store.service';
 import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
 import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
+import { ChatApiService } from '../services/chat-api.service';
 
 export interface AuthUser {
   yandexUser?: YandexUser;
@@ -29,7 +29,6 @@ export class AuthService {
     private ngZone: NgZone,
     private yandexAuthService: YandexAuthService,
     private googleAuthService: GoogleAuthService,
-    private http: HttpClient,
     private injector: Injector
   ) {
     this.yandexAuthService.user$.subscribe(() => this.updateUserState());
@@ -98,6 +97,7 @@ export class AuthService {
   async clearAllAuthData(): Promise<void> {
     await this.injector.get(PushRegistrationService).unregisterFromBackend();
     this.injector.get(ChatSocketService).connect(null);
+    this.injector.get(ChatApiService).resetMeCache();
     this.injector.get(ConversationListStoreService).clear();
     this.injector.get(ContactsDataStoreService).clear();
     this.injector.get(ChatThreadCacheService).clear();
@@ -128,22 +128,19 @@ export class AuthService {
   async validateTokensAndGetUser(): Promise<AuthUser | null> {
     const jwtToken = localStorage.getItem('auth_token');
     if (!jwtToken) return null;
-    try {
-      const user = await firstValueFrom(this.http.get<any>(`${environment.authApiUrl}/auth/me`));
-      if (user) {
-        if (user.authProvider === 'local') {
-          this.injector.get(LocalAuthService).setCurrentUserFromResponse(user);
-          return null;
-        }
-        this.updateUserStateFromUser(user);
-        return this.userSubject.value;
-      }
-    } catch {
-      const localAuth = this.injector.get(LocalAuthService);
-      const u = await localAuth.validateTokenAndGetUser();
-      if (u) return null;
+    const localAuth = this.injector.get(LocalAuthService);
+    const user = await localAuth.getAuthMeShared();
+    if (!user) {
+      await localAuth.validateTokenAndGetUser();
+      return null;
     }
-    return null;
+    if (user.authProvider === 'local') {
+      localAuth.setCurrentUserFromResponse(user);
+      return null;
+    }
+    localAuth.clearLocalStoredUserForOAuthSession();
+    this.updateUserStateFromUser(user);
+    return this.userSubject.value;
   }
 
   private updateUserStateFromUser(user: any): void {

@@ -35,11 +35,14 @@ export interface User {
   role?: { id: string; name: string };
 }
 
+export type AuthMeUser = User & { authProvider?: string };
+
 @Injectable({ providedIn: 'root' })
 export class LocalAuthService {
   private readonly apiUrl = environment.authApiUrl + '/auth';
   private currentUserSubject = new BehaviorSubject<User | null>(null);
   public currentUser$ = this.currentUserSubject.asObservable();
+  private authMeInflight: Promise<AuthMeUser | null> | null = null;
 
   constructor(private http: HttpClient) {
     this.loadStoredUser();
@@ -76,6 +79,7 @@ export class LocalAuthService {
   }
 
   async logout(): Promise<void> {
+    this.authMeInflight = null;
     localStorage.removeItem('auth_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('current_user');
@@ -98,20 +102,35 @@ export class LocalAuthService {
     this.currentUserSubject.next(user);
   }
 
+  getAuthMeShared(): Promise<AuthMeUser | null> {
+    if (!localStorage.getItem('auth_token')) return Promise.resolve(null);
+    this.authMeInflight ??= firstValueFrom(this.http.get<AuthMeUser>(`${environment.authApiUrl}/auth/me`))
+      .then((u) => u ?? null)
+      .catch(() => null)
+      .finally(() => {
+        this.authMeInflight = null;
+      });
+    return this.authMeInflight;
+  }
+
+  clearLocalStoredUserForOAuthSession(): void {
+    this.currentUserSubject.next(null);
+    localStorage.removeItem('current_user');
+  }
+
   async validateTokenAndGetUser(): Promise<User | null> {
     const token = localStorage.getItem('auth_token');
     if (!token) return null;
-    try {
-      const user = await firstValueFrom(
-        this.http.get<User>(`${environment.authApiUrl}/auth/me`)
-      );
-      if (user) {
-        this.setCurrentUserFromResponse(user);
-        return user;
-      }
-    } catch {
+    const user = await this.getAuthMeShared();
+    if (!user) {
       this.logout();
+      return null;
     }
+    if (user.authProvider === 'local') {
+      this.setCurrentUserFromResponse(user);
+      return user;
+    }
+    this.clearLocalStoredUserForOAuthSession();
     return null;
   }
 

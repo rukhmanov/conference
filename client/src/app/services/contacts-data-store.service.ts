@@ -82,7 +82,6 @@ export class ContactsDataStoreService {
 
     this.listLoading.set(false);
     if (Date.now() - this.lastFetchAt < maxAgeMs) {
-      this.refreshAllSilently();
       return;
     }
     this.refreshAllSilently();

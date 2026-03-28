@@ -5,6 +5,7 @@ import { tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 import { ConversationListStoreService } from '../services/conversation-list-store.service';
 import { ContactsDataStoreService } from '../services/contacts-data-store.service';
+import { ChatApiService } from '../services/chat-api.service';
 import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
 import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
 
@@ -46,25 +47,22 @@ export interface User {
   role?: { id: string; name: string };
 }
 
-interface UsersMeResponse {
-  id: string;
-  email: string | null;
-  displayName: string | null;
-  avatarUrl: string | null;
-  username: string | null;
-}
+/** Ответ `GET /auth/me` (провайдер приходит с бэкенда). */
+export type AuthMeUser = User & { authProvider?: string };
 
 @Injectable({ providedIn: 'root' })
 export class LocalAuthService {
   private readonly apiUrl = environment.authApiUrl + '/auth';
-  private readonly chatApiUrl = environment.apiUrl;
   private currentUserSubject = new BehaviorSubject<User | null>(null);
   public currentUser$ = this.currentUserSubject.asObservable();
+  /** Схлопывает параллельные вызовы `GET /auth/me` (guard + AuthService). */
+  private authMeInflight: Promise<AuthMeUser | null> | null = null;
 
   constructor(
     private http: HttpClient,
     private conversationListStore: ConversationListStoreService,
     private contactsDataStore: ContactsDataStoreService,
+    private chatApi: ChatApiService,
     private chatSocket: ChatSocketService,
     private chatThreadCache: ChatThreadCacheService,
   ) {
@@ -110,7 +108,9 @@ export class LocalAuthService {
   }
 
   async logout(): Promise<void> {
+    this.authMeInflight = null;
     this.chatSocket.connect(null);
+    this.chatApi.resetMeCache();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('current_user');
@@ -141,26 +141,39 @@ export class LocalAuthService {
     this.currentUserSubject.next(user);
   }
 
+  /**
+   * Один сетевой `GET /auth/me` на короткое окно: несколько подписчиков получают один ответ.
+   */
+  getAuthMeShared(): Promise<AuthMeUser | null> {
+    if (!localStorage.getItem('auth_token')) return Promise.resolve(null);
+    this.authMeInflight ??= firstValueFrom(this.http.get<AuthMeUser>(`${environment.authApiUrl}/auth/me`))
+      .then((u) => u ?? null)
+      .catch(() => null)
+      .finally(() => {
+        this.authMeInflight = null;
+      });
+    return this.authMeInflight;
+  }
+
+  /** Сбросить кеш «текущего пользователя» из localStorage OAuth-сессии (остаётся только OAuth state в AuthService). */
+  clearLocalStoredUserForOAuthSession(): void {
+    this.currentUserSubject.next(null);
+    localStorage.removeItem('current_user');
+  }
+
   async validateTokenAndGetUser(): Promise<User | null> {
     const token = localStorage.getItem('auth_token');
     if (!token) return null;
-    try {
-      const user = await firstValueFrom(
-        this.http.get<User & { authProvider?: string }>(`${environment.authApiUrl}/auth/me`)
-      );
-      if (user) {
-        // Храним в LocalAuth только пользователей, вошедших по email (не Google/Яндекс)
-        if (user.authProvider === 'local') {
-          this.setCurrentUserFromResponse(user);
-          return user;
-        }
-        this.currentUserSubject.next(null);
-        localStorage.removeItem('current_user');
-        return null;
-      }
-    } catch {
+    const user = await this.getAuthMeShared();
+    if (!user) {
       this.logout();
+      return null;
     }
+    if (user.authProvider === 'local') {
+      this.setCurrentUserFromResponse(user);
+      return user;
+    }
+    this.clearLocalStoredUserForOAuthSession();
     return null;
   }
 
@@ -192,9 +205,7 @@ export class LocalAuthService {
 
   private async refreshFromUsersMe(fallback: User & { authProvider?: string }): Promise<void> {
     try {
-      const me = await firstValueFrom(
-        this.http.get<UsersMeResponse>(`${this.chatApiUrl}/users/me`),
-      );
+      const me = await firstValueFrom(this.chatApi.getMe());
       if (!me) return;
 
       const name = (me.displayName ?? '').trim();

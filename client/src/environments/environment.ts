@@ -15,6 +15,8 @@ const API_URL = `${API_BASE}/api`;
 
 export const environment = {
   production: false,
+  /** Цветные логи сокета в DevTools (→ OUT / ← IN / ACK ✓✗). В проде выключено в environment.prod. */
+  socketTrafficLog: true,
   /** API (авторизация, чат, LiveKit) */
   apiUrl: API_URL,
   authApiUrl: API_URL,

@@ -5,6 +5,7 @@ const API_URL = `${API_BASE}/api`;
 
 export const environment = {
   production: true,
+  socketTrafficLog: false,
   apiUrl: API_URL,
   authApiUrl: API_URL,
   socketUrl: API_BASE,

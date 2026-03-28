@@ -14,10 +14,7 @@ export const authGuard: CanActivateFn = async (_, state: RouterStateSnapshot) =>
   // После F5 в памяти может быть пользователь из localStorage — всё равно проверяем JWT,
   // иначе «пустой» токен не сбросит сессию до запросов в чат.
   if (token) {
-    await Promise.all([
-      authService.validateTokensAndGetUser(),
-      localAuth.validateTokenAndGetUser(),
-    ]);
+    await authService.validateTokensAndGetUser();
   }
 
   const hasOAuth = authService.getCurrentUser() !== null;
@@ -61,10 +58,7 @@ export const guestGuard: CanActivateFn = async (_, state) => {
   const chatApi = inject(ChatApiService);
   const token = localStorage.getItem('auth_token');
   if (token) {
-    await Promise.all([
-      authService.validateTokensAndGetUser(),
-      localAuth.validateTokenAndGetUser(),
-    ]);
+    await authService.validateTokensAndGetUser();
   }
   const hasOAuth = authService.getCurrentUser() !== null;
   const hasLocal = localAuth.getCurrentUser() !== null;

@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { firstValueFrom, Observable, of } from 'rxjs';
-import { catchError, map, tap } from 'rxjs/operators';
+import { catchError, finalize, map, shareReplay, tap } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 import type { DirectBlockStatus } from '../shared/direct-block-status';
 
@@ -99,37 +99,72 @@ export interface ConversationListItem {
 @Injectable({ providedIn: 'root' })
 export class ChatApiService {
   private api = environment.apiUrl;
-  /** Кэш GET /users/me на время сессии (один и тот же токен) — переключение чатов без лишних запросов. */
+  /** Кэш профиля чата на время жизни текущего `auth_token`. */
   private chatLoadMeToken: string | null = null;
   private chatLoadMe: MeResponse | null = null;
+  /** Схлопывание параллельных GET /users/me до первого ответа. */
+  private getMeInFlight$: Observable<MeResponse | null> | null = null;
 
   constructor(private http: HttpClient) {}
 
-  syncMe() {
-    return this.http.post<MeResponse>(`${this.api}/users/sync`, {});
+  private authTokenSnapshot(): string | null {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
   }
 
-  getMe() {
-    return this.http.get<MeResponse | null>(`${this.api}/users/me`);
+  /** Сброс кеша при выходе или смене токена. */
+  resetMeCache(): void {
+    this.chatLoadMeToken = null;
+    this.chatLoadMe = null;
+    this.getMeInFlight$ = null;
+  }
+
+  private syncCacheTokenOrClear(): void {
+    const token = this.authTokenSnapshot();
+    if (this.chatLoadMeToken !== token) {
+      this.chatLoadMeToken = null;
+      this.chatLoadMe = null;
+      this.getMeInFlight$ = null;
+    }
+  }
+
+  private putMeInCache(me: MeResponse | null): void {
+    const token = this.authTokenSnapshot();
+    if (!token || !me?.id) return;
+    this.chatLoadMeToken = token;
+    this.chatLoadMe = me;
+  }
+
+  syncMe() {
+    return this.http.post<MeResponse>(`${this.api}/users/sync`, {}).pipe(tap((me) => this.putMeInCache(me)));
   }
 
   /**
-   * Профиль для экрана чата: повторно не ходит в HTTP, пока не сменился `auth_token`.
+   * Один сетевой GET на текущий токен (параллельные подписчики делят один запрос);
+   * повторные обращения — из кеша после первого успешного ответа.
    */
-  getMeForChatLoad(): Observable<MeResponse | null> {
-    const token =
-      typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
+  getMe(): Observable<MeResponse | null> {
+    this.syncCacheTokenOrClear();
+    const token = this.authTokenSnapshot();
     if (token && token === this.chatLoadMeToken && this.chatLoadMe != null) {
       return of(this.chatLoadMe);
     }
-    return this.getMe().pipe(
-      tap((me) => {
-        if (token && me?.id) {
-          this.chatLoadMeToken = token;
-          this.chatLoadMe = me;
-        }
+    if (this.getMeInFlight$) {
+      return this.getMeInFlight$;
+    }
+    this.getMeInFlight$ = this.http.get<MeResponse | null>(`${this.api}/users/me`).pipe(
+      tap((me) => this.putMeInCache(me)),
+      catchError(() => of(null)),
+      finalize(() => {
+        this.getMeInFlight$ = null;
       }),
+      shareReplay({ bufferSize: 1, refCount: false }),
     );
+    return this.getMeInFlight$;
+  }
+
+  /** Алиас для чата: тот же кеш и дедуп, что и {@link getMe}. */
+  getMeForChatLoad(): Observable<MeResponse | null> {
+    return this.getMe();
   }
 
   /**
@@ -137,7 +172,10 @@ export class ChatApiService {
    * Используется гостевым гардом и экраном входа, чтобы не гонять в чат без профиля.
    */
   async loadMeAfterSync(): Promise<MeResponse | null> {
-    await firstValueFrom(this.syncMe().pipe(catchError(() => of(null)))).catch(() => null);
+    const synced = await firstValueFrom(this.syncMe().pipe(catchError(() => of(null)))).catch(() => null);
+    if (synced?.id) {
+      return synced;
+    }
     return await firstValueFrom(
       this.getMe().pipe(
         catchError(() => of(null)),
@@ -147,11 +185,17 @@ export class ChatApiService {
   }
 
   patchMe(payload: { bio: string | null }) {
-    return this.http.patch<MeResponse>(`${this.api}/users/me`, payload);
+    return this.http
+      .patch<MeResponse>(`${this.api}/users/me`, payload)
+      .pipe(tap((me) => this.putMeInCache(me)));
   }
 
   deleteAccount() {
-    return this.http.delete<void>(`${this.api}/users/me`);
+    return this.http.delete<void>(`${this.api}/users/me`).pipe(
+      tap(() => {
+        this.resetMeCache();
+      }),
+    );
   }
 
   checkUsername(username: string) {
@@ -161,9 +205,11 @@ export class ChatApiService {
   }
 
   completeRegistration(username: string) {
-    return this.http.post<MeResponse>(`${this.api}/users/complete-registration`, {
-      username: username.trim().toLowerCase(),
-    });
+    return this.http
+      .post<MeResponse>(`${this.api}/users/complete-registration`, {
+        username: username.trim().toLowerCase(),
+      })
+      .pipe(tap((me) => this.putMeInCache(me)));
   }
 
   getUserByUsername(username: string) {

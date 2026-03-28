@@ -13,10 +13,7 @@ export const conferenceAuthGuard: CanActivateFn = async () => {
   const token = localStorage.getItem('auth_token');
 
   if (token && !hasOAuth && !hasLocal) {
-    await Promise.all([
-      authService.validateTokensAndGetUser(),
-      localAuth.validateTokenAndGetUser(),
-    ]);
+    await authService.validateTokensAndGetUser();
     hasOAuth = authService.getCurrentUser() !== null;
     hasLocal = localAuth.getCurrentUser() !== null;
   }

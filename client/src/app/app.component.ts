@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, inject, OnDestroy, OnInit } from '@
 import { IonApp, IonRouterOutlet } from '@ionic/angular/standalone';
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
-import { ChatApiService } from './services/chat-api.service';
 import { CurrentUserService } from './auth/current-user.service';
 import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from './services/chat-socket.service';
 import { PushRegistrationService } from './services/push-registration.service';
@@ -16,13 +15,11 @@ import { ConversationListRefreshService } from './services/conversation-list-ref
   imports: [IonApp, IonRouterOutlet],
 })
 export class AppComponent implements OnInit, OnDestroy {
-  private chatApi = inject(ChatApiService);
   private currentUser = inject(CurrentUserService);
   private chatSocket = inject(ChatSocketService);
   private push = inject(PushRegistrationService);
   private iconBadge = inject(AppIconBadgeService);
   private convListRefresh = inject(ConversationListRefreshService);
-  private didSync = false;
 
   private readonly onStorageTabSync = (e: StorageEvent): void => {
     if (e.key !== CHAT_TAB_SYNC_STORAGE_KEY || e.newValue == null) return;
@@ -72,9 +69,6 @@ export class AppComponent implements OnInit, OnDestroy {
           void this.push.tryRegister();
         }
       }
-      if (!u || this.didSync) return;
-      this.didSync = true;
-      this.chatApi.syncMe().subscribe({ error: () => {} });
     });
   }
 }
