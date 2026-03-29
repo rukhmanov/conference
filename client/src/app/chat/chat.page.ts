@@ -424,8 +424,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   /** Выбранные id сообщений в режиме выбора. */
   selectedMessageIds = signal<Set<string>>(new Set());
 
-  // Голосовые (Telegram-style)
-  /** Временно: false — кнопка микрофона в футере отключена; true — снова включить. */
+  // Голосовые: временно выкл. (кнопка микрофона в футере). Включить: Capacitor.isNativePlatform().
   readonly voiceRecordButtonEnabled = false;
   voiceRecording = signal(false);
   voiceCancelling = signal(false);
@@ -2459,6 +2458,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const nextId = cur?.id === msg.id ? null : msg.id;
     this.closeMessageContext();
     this.chatSocket.pinConversationMessage(cid, nextId).subscribe({
+      next: () => {
+        queueMicrotask(() => this.hapticOutgoingAck());
+      },
       error: async () => {
         const t = await this.toastCtrl.create({
           message: 'Не удалось изменить закреп',

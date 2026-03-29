@@ -27,6 +27,13 @@ export class VoiceRecorderService {
     return Capacitor.isNativePlatform();
   }
 
+  private hapticRecord(kind: 'start' | 'stop' | 'cancel'): void {
+    if (!Capacitor.isNativePlatform()) return;
+    const style =
+      kind === 'cancel' ? ImpactStyle.Heavy : ImpactStyle.Light;
+    void Haptics.impact({ style });
+  }
+
   /**
    * Начать запись.
    * - web: MediaRecorder
@@ -37,6 +44,7 @@ export class VoiceRecorderService {
     this.onLevel = onLevel ?? null;
     this.chunks = [];
     this.startAt = Date.now();
+    this.hapticRecord('start');
 
     // Native path (optional plugin)
     if (this.isNative) {
@@ -52,7 +60,6 @@ export class VoiceRecorderService {
           await plugin.requestAudioRecordingPermission?.();
         }
         await plugin.startRecording();
-        void Haptics.impact({ style: ImpactStyle.Light });
         return;
       }
       // else: fallback to MediaRecorder below
@@ -69,7 +76,6 @@ export class VoiceRecorderService {
     };
     recorder.start(100);
     this.startLevel(stream);
-    void Haptics.impact({ style: ImpactStyle.Light });
   }
 
   /** Остановить запись и вернуть blob + duration. */
@@ -82,7 +88,7 @@ export class VoiceRecorderService {
         const res = await plugin.stopRecording();
         // res.value is base64 (most plugin versions) or filePath; normalize to blob
         const blob = await this.nativeResultToBlob(res);
-        void Haptics.impact({ style: ImpactStyle.Medium });
+        this.hapticRecord('stop');
         return { blob, mimeType: (blob.type as VoiceMime) || 'audio/m4a', durationMs };
       }
     }
@@ -103,7 +109,7 @@ export class VoiceRecorderService {
     });
 
     this.cleanupWeb();
-    void Haptics.impact({ style: ImpactStyle.Medium });
+    this.hapticRecord('stop');
     return { blob, mimeType: (blob.type as VoiceMime) || 'audio/webm', durationMs };
   }
 
@@ -117,7 +123,7 @@ export class VoiceRecorderService {
         } catch {
           // ignore
         }
-        void Haptics.impact({ style: ImpactStyle.Heavy });
+        this.hapticRecord('cancel');
         return;
       }
     }
@@ -128,7 +134,7 @@ export class VoiceRecorderService {
       // ignore
     }
     this.cleanupWeb();
-    void Haptics.impact({ style: ImpactStyle.Heavy });
+    this.hapticRecord('cancel');
   }
 
   private cleanupWeb(): void {
