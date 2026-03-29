@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
 import {
+  ApplicationRef,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -246,12 +247,18 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private mediaService = inject(MediaService);
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
+  private appRef = inject(ApplicationRef);
   private injector = inject(Injector);
   private destroy$ = new Subject<void>();
   /** Отмена предыдущей цепочки load() при смене чата. */
   private loadPipelineSub: Subscription | null = null;
   private historyOlderSub: Subscription | null = null;
   private historyNewerSub: Subscription | null = null;
+  /** Следующая «страница» истории уже с сервера; подмешивается при скролле вверх без ожидания сети. */
+  private prefetchedOlderDesc: (IncomingChatMessage & { id: string })[] | null = null;
+  /** `oldestMessageId` на момент запроса префетча (курсор `before`); пока не совпадает — буфер не применяем. */
+  private prefetchOlderBeforeId: string | null = null;
+  private prefetchOlderSub: Subscription | null = null;
   /** Троттлинг авто-пометки прочитанным у нижней границы / потоке входящих. */
   private lastAutoMarkAsReadAtMs = 0;
   private autoMarkAsReadThrottleMs = 400;
@@ -970,71 +977,236 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
   }
 
+  private cancelOlderPrefetch(): void {
+    this.prefetchOlderSub?.unsubscribe();
+    this.prefetchOlderSub = null;
+    this.prefetchedOlderDesc = null;
+    this.prefetchOlderBeforeId = null;
+  }
+
+  /**
+   * Первая страница сразу + вторая (если первая полная) в одном заходе — у низа уже ~100 сообщений в DOM,
+   * дальше при скролле вверх подмешивается только префетч.
+   */
+  private tailPayloadWithEagerSecondPage(conversationId: string) {
+    type TailPayload = {
+      type: 'tail';
+      rows: (IncomingChatMessage & { id: string })[];
+      hasMoreOlder: boolean;
+    };
+    return this.chatSocket.listMessages(conversationId, { limit: 50 }).pipe(
+      switchMap((rows) => {
+        const r = rows ?? [];
+        if (r.length < 50) {
+          return of<TailPayload>({ type: 'tail', rows: r, hasMoreOlder: false });
+        }
+        const oldestInFirst = r[r.length - 1]?.id;
+        if (!oldestInFirst) {
+          return of<TailPayload>({ type: 'tail', rows: r, hasMoreOlder: false });
+        }
+        return this.chatSocket.listMessages(conversationId, { before: oldestInFirst, limit: 50 }).pipe(
+          map((olderRows): TailPayload => {
+            const p2 = olderRows ?? [];
+            if (!p2.length) {
+              return { type: 'tail', rows: r, hasMoreOlder: false };
+            }
+            const chrono = [...p2.slice().reverse(), ...r.slice().reverse()];
+            const mergedRaw = chrono.slice().reverse();
+            return { type: 'tail', rows: mergedRaw, hasMoreOlder: p2.length === 50 };
+          }),
+          catchError(() => of<TailPayload>({ type: 'tail', rows: r, hasMoreOlder: r.length === 50 })),
+        );
+      }),
+      catchError(() => of<TailPayload>({ type: 'tail', rows: [], hasMoreOlder: false })),
+    );
+  }
+
+  /** Фоновая загрузка следующей страницы «старее», чтобы у верхней границы не ждать сеть. */
+  private requestOlderHistoryPrefetch(convoId: string): void {
+    if (this.conversationId() !== convoId) return;
+    if (!this.hasMoreHistory() || !this.oldestMessageId) {
+      this.cancelOlderPrefetch();
+      return;
+    }
+    const beforeId = this.oldestMessageId;
+    if (this.prefetchedOlderDesc && this.prefetchOlderBeforeId === beforeId) {
+      return;
+    }
+    this.prefetchOlderSub?.unsubscribe();
+    this.prefetchOlderSub = null;
+    this.prefetchedOlderDesc = null;
+    this.prefetchOlderBeforeId = null;
+
+    this.prefetchOlderSub = this.chatSocket.listMessages(convoId, { before: beforeId, limit: 50 }).subscribe({
+      next: (rows) => {
+        if (this.conversationId() !== convoId) return;
+        if (this.oldestMessageId !== beforeId) return;
+        const desc = rows ?? [];
+        if (!desc.length) {
+          this.prefetchedOlderDesc = null;
+          this.prefetchOlderBeforeId = null;
+          return;
+        }
+        this.prefetchedOlderDesc = desc;
+        this.prefetchOlderBeforeId = beforeId;
+      },
+      error: () => {
+        if (this.conversationId() !== convoId) return;
+        this.prefetchedOlderDesc = null;
+        this.prefetchOlderBeforeId = null;
+      },
+      complete: () => {
+        this.prefetchOlderSub = null;
+      },
+    });
+  }
+
+  private applyOlderMessagesBatch(
+    targetConvo: string,
+    olderDesc: (IncomingChatMessage & { id: string })[],
+  ): void {
+    if (!olderDesc.length) return;
+    const olderAsc = olderDesc
+      .slice()
+      .reverse()
+      .map((r) => ({ ...r, reactions: r.reactions ?? [] })) as ChatMessage[];
+    this.messages.update((list) => [...olderAsc, ...list]);
+    this.oldestMessageId = olderAsc[0].id;
+    if (olderDesc.length < 50) {
+      this.hasMoreHistory.set(false);
+    } else {
+      this.hasMoreHistory.set(true);
+    }
+    this.threadCache.prependOlderMessages(
+      targetConvo,
+      olderAsc as CachedChatMessage[],
+      this.oldestMessageId,
+    );
+    this.threadCache.patchPagination(targetConvo, {
+      hasMoreHistory: olderDesc.length >= 50,
+    });
+  }
+
+  private scheduleHistoryScrollRestore(
+    scrollEl: HTMLElement,
+    prevScrollTop: number,
+    prevScrollHeight: number,
+    anchor: ReturnType<ChatPage['findHistoryScrollAnchor']>,
+    resizeObserveEl: HTMLElement,
+  ): void {
+    void this.appRef.whenStable().then(() => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (!scrollEl.isConnected) return;
+          const newScrollHeight = scrollEl.scrollHeight;
+          const diff = newScrollHeight - prevScrollHeight;
+          scrollEl.scrollTop = prevScrollTop + diff;
+          if (anchor) {
+            this.nudgeHistoryScrollToAnchor(scrollEl, anchor);
+            const ro = new ResizeObserver(() => {
+              if (!scrollEl.isConnected) return;
+              this.nudgeHistoryScrollToAnchor(scrollEl, anchor);
+            });
+            ro.observe(resizeObserveEl);
+            window.setTimeout(() => ro.disconnect(), 900);
+          }
+        });
+      });
+    });
+  }
+
+  private findHistoryScrollAnchor(
+    scrollEl: HTMLElement,
+  ): { row: HTMLElement; offsetInView: number } | null {
+    const sRect = scrollEl.getBoundingClientRect();
+    const rows = scrollEl.querySelectorAll<HTMLElement>('.tg-msg-row');
+    for (const row of Array.from(rows)) {
+      const r = row.getBoundingClientRect();
+      if (r.bottom <= sRect.top + 1) continue;
+      if (r.top >= sRect.bottom - 1) break;
+      return { row, offsetInView: r.top - sRect.top };
+    }
+    return null;
+  }
+
+  private nudgeHistoryScrollToAnchor(
+    scrollEl: HTMLElement,
+    anchor: { row: HTMLElement; offsetInView: number },
+  ): void {
+    if (!anchor.row.isConnected) return;
+    const sRect = scrollEl.getBoundingClientRect();
+    const r = anchor.row.getBoundingClientRect();
+    const delta = anchor.offsetInView - (r.top - sRect.top);
+    if (Math.abs(delta) >= 0.5) {
+      scrollEl.scrollTop += delta;
+    }
+  }
+
   private loadOlderMessages(): void {
     const convoId = this.conversationId();
     if (!convoId || this.loadingHistory() || !this.hasMoreHistory() || !this.oldestMessageId) return;
 
     this.loadingHistory.set(true);
-    let scrollEl: HTMLElement | null = null;
-    let prevScrollTop = 0;
-    let prevScrollHeight = 0;
-
-    // Важно: берём scrollEl через публичный API и фиксируем "якорь" до prepend,
-    // а корректировку делаем после того, как DOM успеет дорендериться.
-    void this.content?.getScrollElement().then((el) => {
-      scrollEl = el;
-      prevScrollTop = el.scrollTop;
-      prevScrollHeight = el.scrollHeight;
-    });
-
     const targetConvo = convoId;
-    this.historyOlderSub?.unsubscribe();
-    this.historyOlderSub = this.chatSocket.listMessages(convoId, { before: this.oldestMessageId, limit: 50 }).subscribe({
-      next: (rows) => {
-        if (this.conversationId() !== targetConvo) return;
-        const olderDesc = rows ?? [];
-        if (!olderDesc.length) {
-          this.hasMoreHistory.set(false);
-          this.threadCache.patchPagination(targetConvo, { hasMoreHistory: false });
-          return;
-        }
-        const olderAsc = olderDesc
-          .slice()
-          .reverse()
-          .map((r) => ({ ...r, reactions: r.reactions ?? [] })) as ChatMessage[];
-        this.messages.update((list) => [...olderAsc, ...list]);
-        this.oldestMessageId = olderAsc[0].id;
-        if (olderDesc.length < 50) {
-          this.hasMoreHistory.set(false);
-        }
-        this.threadCache.prependOlderMessages(
-          targetConvo,
-          olderAsc as CachedChatMessage[],
-          this.oldestMessageId,
-        );
-        this.threadCache.patchPagination(targetConvo, {
-          hasMoreHistory: olderDesc.length >= 50,
-        });
-      },
-      error: () => {
-        // при ошибке просто перестаём пытаться догружать
-      },
-      complete: () => {
-        if (this.conversationId() !== targetConvo) return;
-        this.loadingHistory.set(false);
-        if (!scrollEl) return;
 
-        // Ждём применения изменений в DOM (Angular/браузер), затем компенсируем высоту.
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            if (!scrollEl) return;
-            const newScrollHeight = scrollEl.scrollHeight;
-            const diff = newScrollHeight - prevScrollHeight;
-            scrollEl.scrollTop = prevScrollTop + diff;
-          });
-        });
-      },
-    });
+    void (async () => {
+      const scrollEl = await this.content?.getScrollElement();
+      if (!scrollEl || this.conversationId() !== targetConvo) {
+        this.loadingHistory.set(false);
+        return;
+      }
+      const prevScrollTop = scrollEl.scrollTop;
+      const prevScrollHeight = scrollEl.scrollHeight;
+      const anchor = this.findHistoryScrollAnchor(scrollEl);
+      const resizeObserveEl =
+        scrollEl.firstElementChild instanceof HTMLElement ? scrollEl.firstElementChild : scrollEl;
+
+      const beforeId = this.oldestMessageId;
+      if (!beforeId) {
+        this.loadingHistory.set(false);
+        return;
+      }
+
+      const buffered =
+        this.prefetchedOlderDesc &&
+        this.prefetchOlderBeforeId === beforeId &&
+        this.prefetchedOlderDesc.length > 0;
+
+      if (buffered) {
+        const olderDesc = this.prefetchedOlderDesc!;
+        this.cancelOlderPrefetch();
+        this.applyOlderMessagesBatch(targetConvo, olderDesc);
+        this.loadingHistory.set(false);
+        this.scheduleHistoryScrollRestore(scrollEl, prevScrollTop, prevScrollHeight, anchor, resizeObserveEl);
+        this.requestOlderHistoryPrefetch(targetConvo);
+        return;
+      }
+
+      this.historyOlderSub?.unsubscribe();
+      this.historyOlderSub = this.chatSocket.listMessages(convoId, { before: beforeId, limit: 50 }).subscribe({
+        next: (rows) => {
+          if (this.conversationId() !== targetConvo) return;
+          const olderDesc = rows ?? [];
+          if (!olderDesc.length) {
+            this.hasMoreHistory.set(false);
+            this.threadCache.patchPagination(targetConvo, { hasMoreHistory: false });
+            return;
+          }
+          this.applyOlderMessagesBatch(targetConvo, olderDesc);
+        },
+        error: () => {
+          if (this.conversationId() === targetConvo) {
+            this.loadingHistory.set(false);
+          }
+        },
+        complete: () => {
+          this.loadingHistory.set(false);
+          if (this.conversationId() !== targetConvo || !scrollEl.isConnected) return;
+          this.scheduleHistoryScrollRestore(scrollEl, prevScrollTop, prevScrollHeight, anchor, resizeObserveEl);
+          this.requestOlderHistoryPrefetch(targetConvo);
+        },
+      });
+    })();
   }
 
   private loadNewerMessages(): void {
@@ -1202,6 +1374,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.hasMoreHistory.set(res.before.length === 25);
     this.hasMoreNewerHistory.set(res.after.length === 25);
     if (convoId) this.threadCache.put(convoId, this.captureThreadState());
+    if (convoId) this.requestOlderHistoryPrefetch(convoId);
     this.highlightedMessageId.set(res.anchor.id);
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -1315,6 +1488,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelOlderPrefetch();
     if (this.chatHeaderCompactMql && this.onChatHeaderCompactChange) {
       this.chatHeaderCompactMql.removeEventListener('change', this.onChatHeaderCompactChange);
       this.chatHeaderCompactMql = null;
@@ -1806,6 +1980,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.historyOlderSub = null;
     this.historyNewerSub?.unsubscribe();
     this.historyNewerSub = null;
+    this.cancelOlderPrefetch();
 
     this.unreadEntryLandingScrollTop = null;
     this.chatSocket.joinConversation(id);
@@ -1815,7 +1990,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     if (restoredFromCache && cached) {
       this.applyThreadCache(cached);
       this.loading.set(false);
-      setTimeout(() => this.applyInitialScrollAfterLoad(), 0);
+      setTimeout(() => {
+        this.applyInitialScrollAfterLoad();
+        this.requestOlderHistoryPrefetch(id);
+      }, 0);
     } else {
       this.applyConversationPayload(null);
       this.messages.set([]);
@@ -1832,7 +2010,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
     type LoadMessagesPayload =
       | { type: 'around'; res: { before: IncomingChatMessage[]; anchor: IncomingChatMessage; after: IncomingChatMessage[] } }
-      | { type: 'tail'; rows: ChatMessage[] };
+      | {
+          type: 'tail';
+          rows: (IncomingChatMessage & { id: string })[];
+          hasMoreOlder: boolean;
+        };
 
     this.loadPipelineSub = forkJoin({
       convo: this.chatSocket.getConversation(id).pipe(catchError(() => of(null))),
@@ -1855,7 +2037,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         }),
         switchMap(({ convo }) => {
           if (this.conversationId() !== targetConversationId) {
-            return of<LoadMessagesPayload>({ type: 'tail', rows: [] });
+            return of<LoadMessagesPayload>({ type: 'tail', rows: [], hasMoreOlder: false });
           }
           if (convo != null) {
             this.applyConversationPayload((convo as Record<string, unknown> | null | undefined) ?? null);
@@ -1865,18 +2047,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           if (anchorMessageId) {
             return this.chatSocket.getMessagesAround(id, anchorMessageId, { before: 25, after: 25 }).pipe(
               map((res) => ({ type: 'around' as const, res })),
-              catchError(() =>
-                this.chatSocket.listMessages(id, { limit: 50 }).pipe(
-                  map((rows) => ({ type: 'tail' as const, rows: rows ?? [] })),
-                  catchError(() => of<LoadMessagesPayload>({ type: 'tail', rows: [] })),
-                ),
-              ),
+              catchError(() => this.tailPayloadWithEagerSecondPage(id)),
             );
           }
-          return this.chatSocket.listMessages(id, { limit: 50 }).pipe(
-            map((rows) => ({ type: 'tail' as const, rows: rows ?? [] })),
-            catchError(() => of<LoadMessagesPayload>({ type: 'tail', rows: [] })),
-          );
+          return this.tailPayloadWithEagerSecondPage(id);
         }),
       )
       .subscribe({
@@ -1899,7 +2073,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.messages.set(list);
           this.oldestMessageId = list.length ? list[0].id : null;
           this.newestMessageId = list.length ? list[list.length - 1].id : null;
-          this.hasMoreHistory.set(raw.length === 50);
+          this.hasMoreHistory.set(payload.hasMoreOlder);
           this.hasMoreNewerHistory.set(false);
           this.threadCache.put(id, this.captureThreadState());
         },
@@ -1918,6 +2092,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           if (!restoredFromCache && !openedAroundAnchor) {
             setTimeout(() => this.applyInitialScrollAfterLoad(), 0);
           }
+          this.requestOlderHistoryPrefetch(targetConversationId);
         },
       });
   }

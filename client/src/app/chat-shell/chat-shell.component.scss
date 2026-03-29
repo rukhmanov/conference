@@ -43,6 +43,17 @@
   overflow: hidden;
 }
 
+/* Как у `.tabs-content`: вложенный маршрут (страница чата) должен занимать всю высоту панели. */
+.tg-chat-panel > router-outlet ~ * {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-self: stretch;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
 .tg-chat-panel.empty {
   display: flex;
   align-items: center;

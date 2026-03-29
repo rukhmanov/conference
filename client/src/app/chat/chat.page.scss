@@ -681,13 +681,18 @@
   --color: var(--ion-color-medium-shade, var(--ion-color-medium));
 }
 
-/** Только фото/видео, без подписи: превью на всю ширину пузыря (с «вылетом» из бокового padding), время в углу. */
+/**
+ * Только фото/видео, без подписи: превью на всю ширину пузыря (с «вылетом» из бокового padding), время в углу.
+ * --tg-solo-footer-time-slot: неприкосновенная полоса под время (и с meta); если превью уже — min-inline-size раздувает блок.
+ */
 .tg-bubble-media-outer--solo {
+  --tg-solo-footer-time-slot: 4.75rem;
   display: block;
   position: relative;
   margin-left: -12px;
   margin-right: -12px;
   width: calc(100% + 24px);
+  min-inline-size: calc(var(--tg-solo-footer-time-slot) + 1.9rem);
   border-radius: 12px;
   overflow: hidden;
 
@@ -1341,7 +1346,7 @@
   opacity: 0.95;
 }
 
-/** Подпись поверх фото/видео без текста: та же строка реакции + время. */
+/** Подпись поверх фото/видео без текста: реакции не заходят в слот времени; слот задаётся --tg-solo-footer-time-slot на outer. */
 .tg-bubble-media-footer {
   position: absolute;
   left: 0;
@@ -1350,7 +1355,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   padding: 0 8px;
   z-index: 8;
   gap: 6px;
@@ -1359,14 +1364,22 @@
 
   .tg-bubble-reactions {
     pointer-events: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-right: auto;
+    max-width: calc(100% - var(--tg-solo-footer-time-slot, 4.75rem));
   }
 }
 
 .tg-bubble-media-footer .tg-bubble-meta--on-media {
+  flex: 0 0 auto;
   position: static;
   float: none;
   margin: 0;
   flex-shrink: 0;
+  min-width: var(--tg-solo-footer-time-slot, 4.75rem);
+  justify-content: flex-end;
+  box-sizing: border-box;
 }
 
 .tg-bubble-media-footer .tg-reaction-chip {
