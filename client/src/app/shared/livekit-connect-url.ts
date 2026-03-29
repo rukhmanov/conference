@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+
 function isLoopbackHostname(hostname: string): boolean {
   return (
     hostname === 'localhost' ||
@@ -19,6 +21,15 @@ export function coalesceLiveKitWebSocketUrl(serverUrl: string): string {
   const raw = serverUrl?.trim();
   if (!raw) return serverUrl;
   if (typeof window === 'undefined' || !window.location?.hostname) return serverUrl;
+
+  /**
+   * В Capacitor origin вида `capacitor://localhost` (или `http://localhost` на Android),
+   * но это не «SPA на десктопном localhost». Подмена на ws://localhost:7880 ломает
+   * подключение к продовому LiveKit (ServerUnreachable / ws 1006).
+   */
+  if (Capacitor.isNativePlatform()) {
+    return serverUrl;
+  }
 
   const pageHost = window.location.hostname;
   try {
