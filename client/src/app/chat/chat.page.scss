@@ -60,6 +60,27 @@
   isolation: isolate;
 }
 
+/* Телефон / узкая колонка чата: полоска скролла не показывается (как в нативных чатах). */
+@media (max-width: 900px) {
+  .tg-chat-page > ion-content::part(scroll) {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .tg-chat-page > ion-content::part(scroll)::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+    background: transparent;
+  }
+}
+
+/* iOS WKWebView: ослабить «резину» родителя и лишние подскроллы при смене высоты ленты. */
+@supports (-webkit-touch-callout: none) {
+  .tg-chat-page > ion-content::part(scroll) {
+    overscroll-behavior-y: contain;
+  }
+}
+
 /* Контекстное меню у нижних сообщений уходит в зону футера: весь ion-content выше нижнего стека */
 :host.tg-context-open .tg-chat-page > ion-content {
   z-index: 2;

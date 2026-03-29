@@ -118,8 +118,13 @@ import { ForwardPickChatModalComponent } from './forward-pick-chat-modal.compone
 import { conversationListPreviewText } from '../shared/conversation-preview';
 import { formatChatLastSeen } from '../shared/format-last-seen';
 
-const SWIPE_REPLY_THRESHOLD = 55;
-const SWIPE_HORIZONTAL_MIN = 18;
+/** Заметный свайп влево, чтобы не цеплять ответ при лёгком касании/скролле. */
+const SWIPE_REPLY_THRESHOLD = 92;
+const SWIPE_HORIZONTAL_MIN = 28;
+/** Вертикаль доминирует — это скролл, не свайп «ответить». */
+const SWIPE_CANCEL_IF_DY_DOMINATES_PX = 22;
+/** Размер страницы истории (`limit` listMessages) — границы батчей для триггера по вьюпорту. */
+const OLDER_HISTORY_PAGE_SIZE = 50;
 /** Совпадает с `chat.page.scss`: узкая колонка чата — камера в меню «Ещё». */
 const CHAT_HEADER_COMPACT_MEDIA = '(max-width: 900px)';
 
@@ -217,6 +222,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private lastScrollBottomMetrics: { top: number; max: number } | null = null;
   private bottomPinResizeObserver: ResizeObserver | null = null;
   private bottomPinDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  /**
+   * iOS: не поджимать низ на каждый ResizeObserver сразу после программного скролла при входе —
+   * иначе WKWebView дёргается при дорисовке медиа.
+   */
+  private chatScrollLayoutCooldownUntilMs = 0;
   private chatHeaderCompactMql: MediaQueryList | null = null;
   private onChatHeaderCompactChange: ((this: MediaQueryList, ev: MediaQueryListEvent) => void) | null = null;
 
@@ -270,6 +280,16 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   /** Дебаунс пометки прочитанным по позиции скролла (как в Telegram). */
   private readCursorScrollTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly readViewportMarginPx = 12;
+  /**
+   * Старые → новые страницы по `OLDER_HISTORY_PAGE_SIZE`: [0] совпадает с верхней (самой старой) порцией в списке.
+   * Автодогрузка: во вьюпорте есть сообщение из segments[0]; следующая страница — только после выхода из [0] и нового входа (arm).
+   */
+  private olderHistoryPageSegments: Set<string>[] = [];
+  private olderTopSegmentArmedForNextLoad = true;
+  private olderAutoloadLayoutSuppressFrames = 0;
+  /** Не пускать частые сетевые запросы без готового буфера. */
+  private lastOlderHistoryScrollTriggerAtMs = 0;
+
   /**
    * После программного скролла при открытии чата IonContent шлёт ionScroll;
    * без этого флага сразу срабатывает пометка прочитанным по вьюпорту / «внизу».
@@ -693,6 +713,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         ...list,
         { ...msg, reactions: msg.reactions ?? [] } as ChatMessage,
       ]);
+      this.appendIncomingMessageToNewestHistoryPageSegment(msg.id);
       // Автоскролл при входящих не делаем — только при своей отправке (send / голос).
       // Нельзя вызывать isNearBottom() сразу после update: scrollHeight ещё без нового пузыря,
       // кажется что «у низа», и уходит markRead до фактического показа — у отправителя ложные галочки.
@@ -743,6 +764,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         this.pinnedMessage.set(null);
       }
       this.messages.update((list) => list.filter((m) => !idsSet.has(m.id)));
+      this.pruneOlderHistoryPageSegments(idsSet);
       this.selectedMessageIds.update((set) => {
         const next = new Set(set);
         messageIds.forEach((id) => next.delete(id));
@@ -864,9 +886,13 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         this.historyNewerSub = null;
         this.loadingHistory.set(false);
         this.loadingNewerHistory.set(false);
+        this.lastOlderHistoryScrollTriggerAtMs = 0;
+        this.olderTopSegmentArmedForNextLoad = true;
+        this.olderAutoloadLayoutSuppressFrames = 0;
         if (!id) {
           this.loading.set(false);
           this.messages.set([]);
+          this.olderHistoryPageSegments = [];
           this.hasMoreHistory.set(false);
           this.hasMoreNewerHistory.set(false);
           this.revokeLocalAttachmentBlobUrls();
@@ -907,6 +933,15 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const deltaX = this.swipeCurrentX - this.swipeStartX;
     const deltaY = Math.abs(e.touches[0].clientY - this.swipeStartY);
 
+    if (
+      deltaY >= SWIPE_CANCEL_IF_DY_DOMINATES_PX &&
+      deltaY > Math.abs(deltaX) * 1.12
+    ) {
+      this.swipeRow = null;
+      this.swipeIsHorizontal = false;
+      return;
+    }
+
     // Если пользователь начал скроллить/двигать палец, отменяем long-press,
     // чтобы контекст-оверлей не "залипал" во время обычной прокрутки.
     if (deltaY >= 10 && this.longPressTimer) {
@@ -915,7 +950,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.longPressMessageId = null;
     }
 
-    if (!this.swipeIsHorizontal && Math.abs(deltaX) >= SWIPE_HORIZONTAL_MIN && Math.abs(deltaX) > deltaY) {
+    if (
+      !this.swipeIsHorizontal &&
+      Math.abs(deltaX) >= SWIPE_HORIZONTAL_MIN &&
+      Math.abs(deltaX) > deltaY + 14
+    ) {
       this.swipeIsHorizontal = true;
     }
     if (this.swipeIsHorizontal && deltaX < 0) {
@@ -925,11 +964,20 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   private onSwipeTouchEnd(e: TouchEvent): void {
     const row = this.swipeRow;
-    const endX = e.changedTouches?.[0]?.clientX ?? this.swipeCurrentX;
-    const delta = this.swipeStartX - endX;
+    const touch = e.changedTouches?.[0];
+    const endX = touch?.clientX ?? this.swipeCurrentX;
+    const endY = touch?.clientY ?? this.swipeStartY;
+    const deltaLeft = this.swipeStartX - endX;
+    const totalDy = Math.abs(endY - this.swipeStartY);
+    const totalDx = Math.abs(endX - this.swipeStartX);
     this.swipeRow = null;
     this.swipeIsHorizontal = false;
-    if (row && delta >= SWIPE_REPLY_THRESHOLD) {
+    const clearlyHorizontalReply =
+      deltaLeft >= SWIPE_REPLY_THRESHOLD &&
+      totalDx >= SWIPE_REPLY_THRESHOLD &&
+      totalDy <= 48 &&
+      totalDx > totalDy * 1.45;
+    if (row && clearlyHorizontalReply) {
       const id = row.dataset['messageId'];
       const msg = this.messages().find((m) => m.id === id);
       if (msg) this.setReplyTo(msg);
@@ -937,21 +985,32 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   onScroll(ev: CustomEvent): void {
-    const fallback = ev.detail as { scrollTop: number; scrollHeight: number; clientHeight: number };
-    const scrollTop = this.contentScrollEl?.scrollTop ?? fallback.scrollTop;
-    const scrollHeight = this.contentScrollEl?.scrollHeight ?? fallback.scrollHeight;
-    const clientHeight = this.contentScrollEl?.clientHeight ?? fallback.clientHeight;
+    const d = ev.detail as { scrollTop?: number; scrollHeight?: number; clientHeight?: number };
+    const scrollTop =
+      typeof d.scrollTop === 'number' && Number.isFinite(d.scrollTop)
+        ? d.scrollTop
+        : (this.contentScrollEl?.scrollTop ?? 0);
+    const scrollHeight =
+      typeof d.scrollHeight === 'number' && Number.isFinite(d.scrollHeight) && d.scrollHeight > 0
+        ? d.scrollHeight
+        : (this.contentScrollEl?.scrollHeight ?? 0);
+    const clientHeight =
+      typeof d.clientHeight === 'number' && Number.isFinite(d.clientHeight) && d.clientHeight > 0
+        ? d.clientHeight
+        : (this.contentScrollEl?.clientHeight ?? 0);
 
-    const nearTopThreshold = 150;
-    if (scrollTop < nearTopThreshold) {
-      this.loadOlderMessages();
-    }
+    const maxTop = Math.max(0, scrollHeight - clientHeight);
+    void this.content?.getScrollElement().then((el) => {
+      this.contentScrollEl = el;
+      if (Math.max(0, el.scrollHeight - el.clientHeight) > 0) {
+        this.maybeLoadOlderHistoryFromViewport(el);
+      }
+    });
 
     const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
     const nearBottomThreshold = 150;
     const atBottom = distanceFromBottom < 120;
     this.isAtBottom.set(atBottom);
-    const maxTop = Math.max(0, scrollHeight - clientHeight);
     this.lastScrollBottomMetrics = { top: scrollTop, max: maxTop };
 
     if (distanceFromBottom < nearBottomThreshold) {
@@ -982,6 +1041,109 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.prefetchOlderSub = null;
     this.prefetchedOlderDesc = null;
     this.prefetchOlderBeforeId = null;
+  }
+
+  private rebuildOlderHistoryPageSegmentsFromMessages(messages: ChatMessage[]): void {
+    if (!messages.length) {
+      this.olderHistoryPageSegments = [];
+      return;
+    }
+    const chunks: Set<string>[] = [];
+    for (let i = 0; i < messages.length; i += OLDER_HISTORY_PAGE_SIZE) {
+      const slice = messages.slice(i, i + OLDER_HISTORY_PAGE_SIZE);
+      chunks.push(new Set(slice.map((m) => m.id)));
+    }
+    this.olderHistoryPageSegments = chunks;
+  }
+
+  private prependOlderHistoryPageSegment(messageIds: string[]): void {
+    if (!messageIds.length) return;
+    this.olderHistoryPageSegments = [new Set(messageIds), ...this.olderHistoryPageSegments];
+  }
+
+  private appendMessageIdsToNewestHistoryPageSegment(messageIds: string[]): void {
+    if (!messageIds.length) return;
+    if (this.olderHistoryPageSegments.length === 0) {
+      this.olderHistoryPageSegments = [new Set(messageIds)];
+      return;
+    }
+    const tail = this.olderHistoryPageSegments[this.olderHistoryPageSegments.length - 1]!;
+    for (const id of messageIds) {
+      tail.add(id);
+    }
+  }
+
+  private appendIncomingMessageToNewestHistoryPageSegment(messageId: string): void {
+    this.appendMessageIdsToNewestHistoryPageSegment([messageId]);
+  }
+
+  private pruneOlderHistoryPageSegments(deletedIds: Set<string>): void {
+    if (!deletedIds.size || !this.olderHistoryPageSegments.length) return;
+    this.olderHistoryPageSegments = this.olderHistoryPageSegments
+      .map((set) => {
+        const next = new Set(set);
+        deletedIds.forEach((id) => next.delete(id));
+        return next;
+      })
+      .filter((s) => s.size > 0);
+  }
+
+  /**
+   * Строки лежат в `<main#scrollContainer>`; у IonContent `getScrollElement()` иногда не обходится
+   * `querySelectorAll` как мы ожидаем — берём корень строк из ViewChild, клип вьюпорта — с scroll-элемента.
+   */
+  private collectVisibleMessageIdsInScrollEl(scrollViewportEl: HTMLElement): Set<string> {
+    const rowRoot = this.scrollContainerRef?.nativeElement ?? scrollViewportEl;
+    const sRect = scrollViewportEl.getBoundingClientRect();
+    const margin = 6;
+    const out = new Set<string>();
+    for (const row of Array.from(rowRoot.querySelectorAll<HTMLElement>('.tg-msg-row[data-message-id]'))) {
+      const id = row.dataset['messageId'] ?? row.getAttribute('data-message-id');
+      if (!id) continue;
+      const r = row.getBoundingClientRect();
+      if (r.bottom < sRect.top - margin || r.top > sRect.bottom + margin) continue;
+      out.add(id);
+    }
+    return out;
+  }
+
+  /**
+   * Догрузка только если в области прокрутки видно сообщение из самой верхней «страницы» (segments[0]);
+   * повтор — после выхода из этой страницы из вьюпорта (olderTopSegmentArmedForNextLoad).
+   */
+  private maybeLoadOlderHistoryFromViewport(scrollEl: HTMLElement): void {
+    const convoId = this.conversationId();
+    if (!convoId || this.loading() || !this.hasMoreHistory() || !this.oldestMessageId) return;
+    if (this.olderHistoryPageSegments.length === 0) return;
+
+    if (this.olderAutoloadLayoutSuppressFrames > 0) {
+      this.olderAutoloadLayoutSuppressFrames--;
+      return;
+    }
+
+    const visible = this.collectVisibleMessageIdsInScrollEl(scrollEl);
+    if (visible.size === 0) {
+      this.olderTopSegmentArmedForNextLoad = true;
+      return;
+    }
+
+    const topSeg = this.olderHistoryPageSegments[0]!;
+    let topSegmentTouchesViewport = false;
+    for (const id of topSeg) {
+      if (visible.has(id)) {
+        topSegmentTouchesViewport = true;
+        break;
+      }
+    }
+
+    if (!topSegmentTouchesViewport) {
+      this.olderTopSegmentArmedForNextLoad = true;
+      return;
+    }
+
+    if (!this.olderTopSegmentArmedForNextLoad) return;
+
+    this.loadOlderMessages();
   }
 
   /**
@@ -1049,6 +1211,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         }
         this.prefetchedOlderDesc = desc;
         this.prefetchOlderBeforeId = beforeId;
+        queueMicrotask(() => this.tryRevealPrefetchedOlderIfViewportNearTop());
       },
       error: () => {
         if (this.conversationId() !== convoId) return;
@@ -1071,6 +1234,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       .reverse()
       .map((r) => ({ ...r, reactions: r.reactions ?? [] })) as ChatMessage[];
     this.messages.update((list) => [...olderAsc, ...list]);
+    this.prependOlderHistoryPageSegment(olderAsc.map((m) => m.id));
+    this.olderAutoloadLayoutSuppressFrames = 3;
     this.oldestMessageId = olderAsc[0].id;
     if (olderDesc.length < 50) {
       this.hasMoreHistory.set(false);
@@ -1103,12 +1268,23 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           scrollEl.scrollTop = prevScrollTop + diff;
           if (anchor) {
             this.nudgeHistoryScrollToAnchor(scrollEl, anchor);
-            const ro = new ResizeObserver(() => {
-              if (!scrollEl.isConnected) return;
-              this.nudgeHistoryScrollToAnchor(scrollEl, anchor);
-            });
-            ro.observe(resizeObserveEl);
-            window.setTimeout(() => ro.disconnect(), 900);
+            const ios = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+            if (ios) {
+              // На iOS ResizeObserver + медиа дают серию микросдвигов scrollTop — без длительного RO.
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  if (!scrollEl.isConnected || !anchor.row.isConnected) return;
+                  this.nudgeHistoryScrollToAnchor(scrollEl, anchor);
+                });
+              });
+            } else {
+              const ro = new ResizeObserver(() => {
+                if (!scrollEl.isConnected) return;
+                this.nudgeHistoryScrollToAnchor(scrollEl, anchor);
+              });
+              ro.observe(resizeObserveEl);
+              window.setTimeout(() => ro.disconnect(), 900);
+            }
           }
         });
       });
@@ -1119,7 +1295,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     scrollEl: HTMLElement,
   ): { row: HTMLElement; offsetInView: number } | null {
     const sRect = scrollEl.getBoundingClientRect();
-    const rows = scrollEl.querySelectorAll<HTMLElement>('.tg-msg-row');
+    const rowRoot = this.scrollContainerRef?.nativeElement ?? scrollEl;
+    const rows = rowRoot.querySelectorAll<HTMLElement>('.tg-msg-row');
     for (const row of Array.from(rows)) {
       const r = row.getBoundingClientRect();
       if (r.bottom <= sRect.top + 1) continue;
@@ -1142,9 +1319,51 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     }
   }
 
+  /**
+   * Префетч уже лежит в памяти — если вьюпорт у верха, вливаем в список без ожидания следующего ionScroll.
+   */
+  private tryRevealPrefetchedOlderIfViewportNearTop(): void {
+    const convoId = this.conversationId();
+    if (!convoId || this.loading() || this.loadingHistory()) return;
+    if (!this.prefetchedOlderDesc?.length || this.prefetchOlderBeforeId !== this.oldestMessageId) {
+      return;
+    }
+    void this.content?.getScrollElement().then((scrollEl) => {
+      if (!scrollEl.isConnected || this.conversationId() !== convoId) return;
+      if (this.loadingHistory()) return;
+      const distBottom = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight;
+      if (distBottom < 168) {
+        return;
+      }
+      const topSeg = this.olderHistoryPageSegments[0];
+      if (topSeg?.size) {
+        const visible = this.collectVisibleMessageIdsInScrollEl(scrollEl);
+        for (const id of topSeg) {
+          if (visible.has(id)) {
+            this.olderTopSegmentArmedForNextLoad = true;
+            break;
+          }
+        }
+      }
+      this.maybeLoadOlderHistoryFromViewport(scrollEl);
+    });
+  }
+
   private loadOlderMessages(): void {
     const convoId = this.conversationId();
     if (!convoId || this.loadingHistory() || !this.hasMoreHistory() || !this.oldestMessageId) return;
+
+    const beforeId = this.oldestMessageId;
+    const hasBuffered =
+      !!this.prefetchedOlderDesc?.length &&
+      this.prefetchOlderBeforeId === beforeId;
+    if (!hasBuffered) {
+      const now = Date.now();
+      if (now - this.lastOlderHistoryScrollTriggerAtMs < 160) return;
+      this.lastOlderHistoryScrollTriggerAtMs = now;
+    }
+
+    this.olderTopSegmentArmedForNextLoad = false;
 
     this.loadingHistory.set(true);
     const targetConvo = convoId;
@@ -1230,6 +1449,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           return;
         }
         this.messages.update((list) => [...list, ...newerAsc]);
+        this.appendMessageIdsToNewestHistoryPageSegment(newerAsc.map((m) => m.id));
         this.newestMessageId = newerAsc[newerAsc.length - 1].id;
         if (newerAsc.length < 50) this.hasMoreNewerHistory.set(false);
         this.threadCache.appendNewerMessages(
@@ -1369,6 +1589,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       reactions: m.reactions ?? [],
     })) as ChatMessage[];
     this.messages.set(list);
+    this.rebuildOlderHistoryPageSegmentsFromMessages(list);
     this.oldestMessageId = list.length ? list[0].id : null;
     this.newestMessageId = list.length ? list[list.length - 1].id : null;
     this.hasMoreHistory.set(res.before.length === 25);
@@ -1452,6 +1673,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   }
 
   private tryPinScrollToBottomAfterContentResize(): void {
+    const ios = Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+    if (ios && Date.now() < this.chatScrollLayoutCooldownUntilMs) {
+      return;
+    }
     void this.content?.getScrollElement().then((el) => {
       this.contentScrollEl = el;
       const max = Math.max(0, el.scrollHeight - el.clientHeight);
@@ -1467,12 +1692,14 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.detachBottomPinObserver();
     const host = this.scrollContainerRef?.nativeElement;
     if (!host || typeof ResizeObserver === 'undefined') return;
+    const pinDebounceMs =
+      Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios' ? 110 : 40;
     const obs = new ResizeObserver(() => {
       if (this.bottomPinDebounceTimer) clearTimeout(this.bottomPinDebounceTimer);
       this.bottomPinDebounceTimer = setTimeout(() => {
         this.bottomPinDebounceTimer = null;
         this.tryPinScrollToBottomAfterContentResize();
-      }, 40);
+      }, pinDebounceMs);
     });
     obs.observe(host);
     this.bottomPinResizeObserver = obs;
@@ -1572,6 +1799,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
 
   private applyThreadCache(state: CachedChatThreadState): void {
     this.messages.set(state.messages as ChatMessage[]);
+    this.rebuildOlderHistoryPageSegmentsFromMessages(state.messages as ChatMessage[]);
     this.oldestMessageId = state.oldestMessageId;
     this.newestMessageId = state.newestMessageId;
     this.hasMoreHistory.set(state.hasMoreHistory);
@@ -1917,6 +2145,9 @@ export class ChatPage implements AfterViewInit, OnDestroy {
             // После стабилизации лейаута: если видимая область уже пересекла линию чтения — обновить курсор.
             this.scheduleVisibleReadSyncAfterUnreadLanding();
           } finally {
+            if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios') {
+              this.chatScrollLayoutCooldownUntilMs = Date.now() + 520;
+            }
             this.endProgrammaticScrollSuppressSoon();
           }
         });
@@ -1981,6 +2212,10 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.historyNewerSub?.unsubscribe();
     this.historyNewerSub = null;
     this.cancelOlderPrefetch();
+    this.olderHistoryPageSegments = [];
+    this.olderTopSegmentArmedForNextLoad = true;
+    this.olderAutoloadLayoutSuppressFrames = 0;
+    this.lastOlderHistoryScrollTriggerAtMs = 0;
 
     this.unreadEntryLandingScrollTop = null;
     this.chatSocket.joinConversation(id);
@@ -1997,6 +2232,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     } else {
       this.applyConversationPayload(null);
       this.messages.set([]);
+      this.olderHistoryPageSegments = [];
       this.oldestMessageId = null;
       this.newestMessageId = null;
       this.hasMoreHistory.set(true);
@@ -2071,6 +2307,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
             .reverse()
             .map((r) => ({ ...r, reactions: r.reactions ?? [] })) as ChatMessage[];
           this.messages.set(list);
+          this.rebuildOlderHistoryPageSegmentsFromMessages(list);
           this.oldestMessageId = list.length ? list[0].id : null;
           this.newestMessageId = list.length ? list[list.length - 1].id : null;
           this.hasMoreHistory.set(payload.hasMoreOlder);
@@ -2081,6 +2318,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           if (this.conversationId() !== targetConversationId) return;
           if (!restoredFromCache) {
             this.messages.set([]);
+            this.olderHistoryPageSegments = [];
             this.hasMoreHistory.set(false);
             this.hasMoreNewerHistory.set(false);
           }
@@ -2817,7 +3055,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.hapticOutgoingAck();
           const here = targetConversationId === this.conversationId();
           if (here) {
-            this.messages.update((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
+            this.messages.update((list) => {
+              if (list.some((x) => x.id === m.id)) return list;
+              this.appendIncomingMessageToNewestHistoryPageSegment(m.id);
+              return [...list, m];
+            });
             setTimeout(() => this.scrollToBottom(), 0);
             const t = await this.toastCtrl.create({
               message: 'Переслано',
@@ -3000,6 +3242,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       next: (res) => {
         const deleted = new Set(res.deletedIds ?? []);
         this.messages.update((list) => list.filter((m) => !deleted.has(m.id)));
+        this.pruneOlderHistoryPageSegments(deleted);
         this.selectedMessageIds.update((set) => {
           const next = new Set(set);
           deleted.forEach((id) => next.delete(id));
@@ -3144,6 +3387,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         this.replyToMessage.set(null);
         this.messages.update((list) => {
           if (list.some((msg) => msg.id === m.id)) return list;
+          this.appendIncomingMessageToNewestHistoryPageSegment(m.id);
           return [...list, m];
         });
         setTimeout(() => this.scrollToBottom(), 0);
@@ -3318,7 +3562,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         next: (m) => {
           this.hapticOutgoingAck();
           this.replyToMessage.set(null);
-          this.messages.update((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
+          this.messages.update((list) => {
+            if (list.some((x) => x.id === m.id)) return list;
+            this.appendIncomingMessageToNewestHistoryPageSegment(m.id);
+            return [...list, m];
+          });
           setTimeout(() => this.scrollToBottom(), 0);
         },
         error: (e) => {
