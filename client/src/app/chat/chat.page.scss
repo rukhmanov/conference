@@ -52,6 +52,14 @@
   z-index: 0;
 }
 
+/**
+ * WebKit: липкая дата слегка «подпрыгивает» при скролле из‑за рассинхрона слоя скролла и sticky.
+ * Изоляция скролл‑хоста + отдельный композитный слой у подписи стабилизируют отрисовку.
+ */
+.tg-chat-page > ion-content::part(scroll) {
+  isolation: isolate;
+}
+
 /* Контекстное меню у нижних сообщений уходит в зону футера: весь ion-content выше нижнего стека */
 :host.tg-context-open .tg-chat-page > ion-content {
   z-index: 2;
@@ -338,7 +346,6 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  align-self: center;
   width: 100%;
   padding: 8px 12px 4px;
   box-sizing: border-box;
@@ -346,6 +353,10 @@
   top: 0;
   z-index: 5;
   flex-shrink: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
 }
 
 .tg-date-separator-text {
@@ -355,6 +366,7 @@
   color: var(--ion-color-medium-shade, var(--ion-color-medium, #8e8e93));
   text-align: center;
   user-select: none;
+  -webkit-font-smoothing: antialiased;
 }
 
 .tg-msg-row {
@@ -372,6 +384,15 @@
 .tg-msg-row.tg-msg-highlight .tg-bubble {
   box-shadow: 0 0 0 2px var(--tg-accent);
   position: relative;
+}
+
+.tg-msg-row.tg-msg-highlight .tg-msg-in .tg-bubble:has(.tg-media-img),
+.tg-msg-row.tg-msg-highlight .tg-msg-in .tg-bubble:has(.tg-media-video),
+.tg-msg-row.tg-msg-highlight .tg-msg-in .tg-bubble:has(.tg-media-broken),
+.tg-msg-row.tg-msg-highlight .tg-msg-out .tg-bubble:has(.tg-media-img),
+.tg-msg-row.tg-msg-highlight .tg-msg-out .tg-bubble:has(.tg-media-video),
+.tg-msg-row.tg-msg-highlight .tg-msg-out .tg-bubble:has(.tg-media-broken) {
+  box-shadow: 0 0 0 2px var(--tg-accent);
 }
 
 .tg-msg-row.tg-msg-out {
@@ -551,16 +572,18 @@
 }
 
 /**
- * Альбом из фото/видео: один тёмный полупрозрачный фон (без оранжевого исходящих).
+ * Фото/видео: прозрачный пузырь — фон и скругления у превью/сетки, не у «карамели».
  */
-.tg-msg-out .tg-bubble:has(.tg-bubble-media--album),
-.tg-msg-in .tg-bubble:has(.tg-bubble-media--album) {
-  background: rgba(16, 20, 28, 0.58);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+.tg-msg-out .tg-bubble:has(.tg-media-img),
+.tg-msg-out .tg-bubble:has(.tg-media-video),
+.tg-msg-out .tg-bubble:has(.tg-media-broken),
+.tg-msg-in .tg-bubble:has(.tg-media-img),
+.tg-msg-in .tg-bubble:has(.tg-media-video),
+.tg-msg-in .tg-bubble:has(.tg-media-broken) {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
 }
 
 .tg-msg-in .tg-bubble-in-group {
@@ -600,8 +623,10 @@
   }
 }
 
-.tg-msg-in .tg-bubble-in-group.tg-bubble-group-tail:has(.tg-bubble-media--album)::after {
-  background: rgba(16, 20, 28, 0.58);
+.tg-msg-in .tg-bubble-in-group.tg-bubble-group-tail:has(.tg-media-img)::after,
+.tg-msg-in .tg-bubble-in-group.tg-bubble-group-tail:has(.tg-media-video)::after,
+.tg-msg-in .tg-bubble-in-group.tg-bubble-group-tail:has(.tg-media-broken)::after {
+  display: none;
 }
 
 /** Обёртка вложений: в обычном режиме не меняет вёрстку (`display: contents`). */
@@ -893,12 +918,34 @@
     background: #000;
   }
 
+  /**
+   * Как у .tg-media-link в ячейке: заполняем область грида, иначе наследуются 80×80 от .tg-bubble-media
+   * и иконка обрезается родителями с overflow.
+   */
   .tg-media-broken {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    justify-self: stretch;
+    min-width: 0;
+    min-height: 0;
     width: 100%;
     height: 100%;
-    min-height: 64px;
+    max-width: 100%;
+    max-height: 100%;
     border-radius: 5px;
     box-sizing: border-box;
+    overflow: hidden;
+    line-height: 0;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+
+    ion-icon {
+      flex-shrink: 0;
+      width: 1em;
+      height: 1em;
+      font-size: clamp(1.1rem, 6vmin, 2.25rem);
+    }
   }
 
   /** Два квадрата в ряд */
@@ -1426,11 +1473,15 @@
   opacity: 0.98;
 }
 
-.tg-msg-in .tg-bubble:has(.tg-bubble-media--album) .tg-bubble-forward {
+.tg-msg-in .tg-bubble:has(.tg-media-img) .tg-bubble-forward,
+.tg-msg-in .tg-bubble:has(.tg-media-video) .tg-bubble-forward,
+.tg-msg-in .tg-bubble:has(.tg-media-broken) .tg-bubble-forward {
   background: rgba(0, 0, 0, 0.28);
 }
 
-.tg-msg-out .tg-bubble:has(.tg-bubble-media--album) .tg-bubble-forward {
+.tg-msg-out .tg-bubble:has(.tg-media-img) .tg-bubble-forward,
+.tg-msg-out .tg-bubble:has(.tg-media-video) .tg-bubble-forward,
+.tg-msg-out .tg-bubble:has(.tg-media-broken) .tg-bubble-forward {
   background: rgba(0, 0, 0, 0.28);
 }
 
