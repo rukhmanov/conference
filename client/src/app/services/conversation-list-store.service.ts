@@ -13,6 +13,10 @@ import { ChatConversationMuteService } from './chat-conversation-mute.service';
 import { ChatIncomingMessageSoundService } from './chat-incoming-message-sound.service';
 import { AppIconBadgeService } from './app-icon-badge.service';
 import { parseDirectBlockStatus } from '../shared/direct-block-status';
+import {
+  CONVERSATION_LIST_STORAGE_PREFIX,
+  readChatSessionOwnerUserId,
+} from '../chat/chat-session-storage';
 
 const DEFAULT_FRESH_MS = 30_000;
 
@@ -28,7 +32,9 @@ export class ConversationListStoreService {
 
   private baseDocumentTitle = '';
   private readonly onVisibilityChange = (): void => this.syncBrowserTabIndicator();
-  private lastFetchAt = { active: 0, archived: 0 };
+  private lastFetchAt = signal<{ active: number; archived: number }>({ active: 0, archived: 0 });
+  /** Уже подтянули снапшот с диска для этого пользователя. */
+  private listHydratedForUserId: string | null = null;
   /** True пока идёт начальная подгрузка активного списка (из TabsPage) — ChatShell не дублирует refresh. */
   private bootstrapInFlight = false;
   private shellEmptyRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -51,6 +57,32 @@ export class ConversationListStoreService {
   readonly openedConversationId = signal<string | null>(null);
 
   private currentUserId = signal<string | null>(null);
+
+  private readonly persistListEffect = effect(() => {
+    const active = this.activeConversations();
+    const archived = this.archivedConversations();
+    const mode = this.archiveViewMode();
+    const last = this.lastFetchAt();
+    const uid = readChatSessionOwnerUserId();
+    if (!uid || typeof localStorage === 'undefined') return;
+    if (active.length === 0 && archived.length === 0 && last.active === 0 && last.archived === 0) {
+      return;
+    }
+    try {
+      localStorage.setItem(
+        CONVERSATION_LIST_STORAGE_PREFIX + uid,
+        JSON.stringify({
+          active,
+          archived,
+          archiveViewMode: mode,
+          lastFetchAt: last,
+          savedAt: Date.now(),
+        }),
+      );
+    } catch {
+      /* quota */
+    }
+  });
 
   constructor() {
     if (typeof document !== 'undefined') {
@@ -83,6 +115,13 @@ export class ConversationListStoreService {
     this.chatSocket.messageDeleted$
       .pipe(takeUntilDestroyed())
       .subscribe(({ conversationId, messageIds }) => this.onMessageDeleted({ conversationId, messageIds }));
+    if (typeof queueMicrotask !== 'undefined') {
+      queueMicrotask(() => {
+        const uid = readChatSessionOwnerUserId();
+        if (uid) this.hydratePersistedIfNeeded(uid);
+      });
+    }
+
     this.chatSocket.readStatus$
       .pipe(takeUntilDestroyed())
       .subscribe(({ conversationId, userId, lastReadSeq, unreadCount }) => {
@@ -130,7 +169,7 @@ export class ConversationListStoreService {
       next: (rows) => {
         const list = this.sortConversations(rows ?? []);
         this.activeConversations.set(list);
-        this.lastFetchAt.active = Date.now();
+        this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
         this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
         this.listReplaced$.next(list.map((c) => c.id));
         this.syncBrowserTabIndicator();
@@ -150,7 +189,8 @@ export class ConversationListStoreService {
   ensureFreshOnShellEnter(maxAgeMs = DEFAULT_FRESH_MS): void {
     const mode = this.archiveViewMode();
     const list = mode === 'archived' ? this.archivedConversations() : this.activeConversations();
-    const last = mode === 'archived' ? this.lastFetchAt.archived : this.lastFetchAt.active;
+    const lf = this.lastFetchAt();
+    const last = mode === 'archived' ? lf.archived : lf.active;
 
     if (list.length === 0) {
       if (this.bootstrapInFlight) {
@@ -189,7 +229,7 @@ export class ConversationListStoreService {
         next: (rows) => {
           const list = this.sortConversations(rows ?? []);
           this.activeConversations.set(list);
-          this.lastFetchAt.active = Date.now();
+          this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
           this.syncBrowserTabIndicator();
           this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
           this.listReplaced$.next(list.map((c) => c.id));
@@ -213,10 +253,10 @@ export class ConversationListStoreService {
           const list = this.sortConversations(rows ?? []);
           if (archived) {
             this.archivedConversations.set(list);
-            this.lastFetchAt.archived = Date.now();
+            this.lastFetchAt.update((t) => ({ ...t, archived: Date.now() }));
           } else {
             this.activeConversations.set(list);
-            this.lastFetchAt.active = Date.now();
+            this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
           }
           this.syncBrowserTabIndicator();
           this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
@@ -234,7 +274,7 @@ export class ConversationListStoreService {
       next: (rows) => {
         const list = this.sortConversations(rows ?? []);
         this.activeConversations.set(list);
-        this.lastFetchAt.active = Date.now();
+        this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
         this.syncBrowserTabIndicator();
         this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
         this.listReplaced$.next(list.map((c) => c.id));
@@ -250,10 +290,10 @@ export class ConversationListStoreService {
         const list = this.sortConversations(rows ?? []);
         if (archived) {
           this.archivedConversations.set(list);
-          this.lastFetchAt.archived = Date.now();
+          this.lastFetchAt.update((t) => ({ ...t, archived: Date.now() }));
         } else {
           this.activeConversations.set(list);
-          this.lastFetchAt.active = Date.now();
+          this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
         }
         this.syncBrowserTabIndicator();
         this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
@@ -272,12 +312,17 @@ export class ConversationListStoreService {
     );
   }
 
-  clear(): void {
+  /**
+   * @param persistedUserId — перед удалением токенов из localStorage при выходе.
+   */
+  clear(persistedUserId?: string | null): void {
+    const uid = persistedUserId !== undefined ? persistedUserId : readChatSessionOwnerUserId();
     this.activeConversations.set([]);
     this.archivedConversations.set([]);
     this.archiveViewMode.set('active');
     this.loading.set(false);
-    this.lastFetchAt = { active: 0, archived: 0 };
+    this.lastFetchAt.set({ active: 0, archived: 0 });
+    this.listHydratedForUserId = null;
     this.currentUserId.set(null);
     this.openedConversationId.set(null);
     this.bootstrapInFlight = false;
@@ -287,6 +332,48 @@ export class ConversationListStoreService {
     }
     if (typeof document !== 'undefined' && this.baseDocumentTitle) {
       document.title = this.baseDocumentTitle;
+    }
+    if (uid && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(CONVERSATION_LIST_STORAGE_PREFIX + uid);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  /** Восстановить списки чатов с диска после перезапуска приложения. */
+  hydratePersistedIfNeeded(userId: string): void {
+    if (!userId || this.listHydratedForUserId === userId) return;
+    this.listHydratedForUserId = userId;
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(CONVERSATION_LIST_STORAGE_PREFIX + userId);
+      if (!raw) return;
+      const p = JSON.parse(raw) as {
+        active?: ConversationListItem[];
+        archived?: ConversationListItem[];
+        archiveViewMode?: 'active' | 'archived';
+        lastFetchAt?: { active: number; archived: number };
+      };
+      if (Array.isArray(p.active)) this.activeConversations.set(p.active);
+      if (Array.isArray(p.archived)) this.archivedConversations.set(p.archived);
+      if (p.archiveViewMode === 'active' || p.archiveViewMode === 'archived') {
+        this.archiveViewMode.set(p.archiveViewMode);
+      }
+      if (
+        p.lastFetchAt &&
+        typeof p.lastFetchAt.active === 'number' &&
+        typeof p.lastFetchAt.archived === 'number'
+      ) {
+        this.lastFetchAt.set(p.lastFetchAt);
+      }
+      const list = this.conversations();
+      if (list.length) {
+        this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
+      }
+    } catch {
+      /* битый JSON */
     }
   }
 

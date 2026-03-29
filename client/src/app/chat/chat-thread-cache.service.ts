@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { readChatSessionOwnerUserId, THREAD_CACHE_STORAGE_PREFIX } from './chat-session-storage';
 import type { FriendshipRelation } from '../services/chat-api.service';
 import type {
   ChatMessageAttachment,
@@ -59,6 +60,17 @@ const MAX_THREADS = 24;
 @Injectable({ providedIn: 'root' })
 export class ChatThreadCacheService {
   private readonly cache = new Map<string, CachedChatThreadState>();
+  /** Чтобы не перечитывать диск при каждом вызове hydrate с тем же id. */
+  private hydratedDiskForUserId: string | null = null;
+
+  constructor() {
+    if (typeof queueMicrotask !== 'undefined') {
+      queueMicrotask(() => {
+        const uid = readChatSessionOwnerUserId();
+        if (uid) this.hydrateForUserId(uid);
+      });
+    }
+  }
 
   get(conversationId: string): CachedChatThreadState | undefined {
     return conversationId ? this.cache.get(conversationId) : undefined;
@@ -69,14 +81,67 @@ export class ChatThreadCacheService {
     const next: CachedChatThreadState = { ...state, cachedAt: Date.now() };
     this.cache.set(conversationId, next);
     this.evictIfNeeded();
+    this.persistToStorage();
   }
 
-  clear(): void {
+  /**
+   * Восстановить кэш потоков с диска (после холодного старта iOS / перезагрузки вкладки).
+   */
+  hydrateForUserId(userId: string): void {
+    if (!userId || typeof localStorage === 'undefined') return;
+    if (this.hydratedDiskForUserId === userId) return;
+    this.hydratedDiskForUserId = userId;
+    try {
+      const raw = localStorage.getItem(THREAD_CACHE_STORAGE_PREFIX + userId);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { threads?: Record<string, CachedChatThreadState> };
+      const rec = parsed?.threads;
+      if (!rec || typeof rec !== 'object') return;
+      this.cache.clear();
+      for (const [k, v] of Object.entries(rec)) {
+        if (v && typeof v === 'object' && Array.isArray(v.messages)) {
+          this.cache.set(k, v as CachedChatThreadState);
+        }
+      }
+    } catch {
+      /* битый JSON / квота */
+    }
+  }
+
+  /**
+   * @param persistedUserId — до очистки localStorage при выходе; иначе читается из сессии.
+   */
+  clear(persistedUserId?: string | null): void {
+    const uid = persistedUserId ?? readChatSessionOwnerUserId();
     this.cache.clear();
+    this.hydratedDiskForUserId = null;
+    if (uid && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(THREAD_CACHE_STORAGE_PREFIX + uid);
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   remove(conversationId: string): void {
     if (conversationId) this.cache.delete(conversationId);
+    this.persistToStorage();
+  }
+
+  private persistToStorage(): void {
+    const userId = readChatSessionOwnerUserId();
+    if (!userId || typeof localStorage === 'undefined') return;
+    try {
+      const threads: Record<string, CachedChatThreadState> = {};
+      for (const [k, v] of this.cache.entries()) threads[k] = v;
+      localStorage.setItem(
+        THREAD_CACHE_STORAGE_PREFIX + userId,
+        JSON.stringify({ threads, savedAt: Date.now() }),
+      );
+    } catch {
+      /* quota / приватный режим */
+    }
   }
 
   private evictIfNeeded(): void {
@@ -101,6 +166,7 @@ export class ChatThreadCacheService {
     e.messages = [...e.messages, { ...msg, reactions: msg.reactions ?? [] }];
     e.newestMessageId = msg.id;
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 
   applyMessageUpdated(conversationId: string, message: IncomingChatMessage & { id: string }): void {
@@ -121,6 +187,7 @@ export class ChatThreadCacheService {
         : m,
     );
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 
   applyMessageDeleted(conversationId: string, messageIds: string[]): void {
@@ -129,6 +196,7 @@ export class ChatThreadCacheService {
     const idSet = new Set(messageIds);
     e.messages = e.messages.filter((m) => !idSet.has(m.id));
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 
   applyMessageReactions(
@@ -142,6 +210,7 @@ export class ChatThreadCacheService {
       m.id === messageId ? { ...m, reactions: reactions.slice() } : m,
     );
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 
   setPinnedMessage(conversationId: string, pinned: PinnedMessagePreview | null): void {
@@ -149,6 +218,7 @@ export class ChatThreadCacheService {
     if (!e) return;
     e.pinnedMessage = pinned;
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 
   applyReadStatus(conversationId: string, userId: string, lastReadSeq: number): void {
@@ -158,6 +228,7 @@ export class ChatThreadCacheService {
     m.set(userId, lastReadSeq);
     e.participantsWithReadAtEntries = [...m.entries()];
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 
   prependOlderMessages(conversationId: string, olderAsc: CachedChatMessage[], newOldestId: string | null): void {
@@ -166,6 +237,7 @@ export class ChatThreadCacheService {
     e.messages = [...olderAsc, ...e.messages];
     if (newOldestId) e.oldestMessageId = newOldestId;
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 
   appendNewerMessages(conversationId: string, newerAsc: CachedChatMessage[], newNewestId: string | null): void {
@@ -174,6 +246,7 @@ export class ChatThreadCacheService {
     e.messages = [...e.messages, ...newerAsc];
     if (newNewestId) e.newestMessageId = newNewestId;
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 
   /** Обновить флаги пагинации (после догрузки на экране). */
@@ -185,5 +258,6 @@ export class ChatThreadCacheService {
     if (!e) return;
     Object.assign(e, patch);
     e.cachedAt = Date.now();
+    this.persistToStorage();
   }
 }

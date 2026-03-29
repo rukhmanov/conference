@@ -14,6 +14,11 @@ import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
 import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
 import { ChatApiService } from '../services/chat-api.service';
 import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
+import {
+  clearChatSessionOwnerUserId,
+  readChatSessionOwnerUserId,
+  writeChatSessionOwnerUserId,
+} from '../chat/chat-session-storage';
 
 export interface AuthUser {
   yandexUser?: YandexUser;
@@ -96,13 +101,15 @@ export class AuthService {
   }
 
   async clearAllAuthData(): Promise<void> {
+    const persistedUid = readChatSessionOwnerUserId();
     await this.injector.get(PushRegistrationService).unregisterFromBackend();
     this.injector.get(ChatSocketService).connect(null);
     this.injector.get(ChatApiService).resetMeCache();
-    this.injector.get(ConversationListStoreService).clear();
-    this.injector.get(ContactsDataStoreService).clear();
-    this.injector.get(ChatThreadCacheService).clear();
+    this.injector.get(ConversationListStoreService).clear(persistedUid);
+    this.injector.get(ContactsDataStoreService).clear(persistedUid);
+    this.injector.get(ChatThreadCacheService).clear(persistedUid);
     this.injector.get(ChatDraftLocalStorageService).clearAll();
+    clearChatSessionOwnerUserId();
     await this.signOut();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('refresh_token');
@@ -147,6 +154,10 @@ export class AuthService {
 
   private updateUserStateFromUser(user: any): void {
     if (!user) return;
+    writeChatSessionOwnerUserId(user.id);
+    this.injector.get(ChatThreadCacheService).hydrateForUserId(user.id);
+    this.injector.get(ConversationListStoreService).hydratePersistedIfNeeded(user.id);
+    this.injector.get(ContactsDataStoreService).hydratePersistedIfNeeded(user.id);
     if (user.authProvider === 'google') {
       const gu: GoogleUser = {
         id: user.id,

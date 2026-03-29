@@ -9,6 +9,11 @@ import { ChatApiService } from '../services/chat-api.service';
 import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
 import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
 import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
+import {
+  clearChatSessionOwnerUserId,
+  readChatSessionOwnerUserId,
+  writeChatSessionOwnerUserId,
+} from '../chat/chat-session-storage';
 
 export interface LoginRequest {
   email: string;
@@ -113,13 +118,15 @@ export class LocalAuthService {
     this.authMeInflight = null;
     this.chatSocket.connect(null);
     this.chatApi.resetMeCache();
+    const persistedUid = readChatSessionOwnerUserId();
+    this.conversationListStore.clear(persistedUid);
+    this.contactsDataStore.clear(persistedUid);
+    this.chatThreadCache.clear(persistedUid);
+    this.chatDraftStorage.clearAll();
+    clearChatSessionOwnerUserId();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('current_user');
-    this.conversationListStore.clear();
-    this.contactsDataStore.clear();
-    this.chatThreadCache.clear();
-    this.chatDraftStorage.clearAll();
     try {
       localStorage.removeItem(CHAT_TAB_SYNC_STORAGE_KEY);
     } catch {
@@ -141,6 +148,10 @@ export class LocalAuthService {
     localStorage.setItem('auth_token', token);
     if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
     localStorage.setItem('current_user', JSON.stringify(user));
+    writeChatSessionOwnerUserId(user.id);
+    this.chatThreadCache.hydrateForUserId(user.id);
+    this.conversationListStore.hydratePersistedIfNeeded(user.id);
+    this.contactsDataStore.hydratePersistedIfNeeded(user.id);
     this.currentUserSubject.next(user);
   }
 
@@ -182,6 +193,10 @@ export class LocalAuthService {
 
   /** Восстановить состояние пользователя из ответа /auth/me (для authGuard и validateTokensAndGetUser). */
   setCurrentUserFromResponse(user: User): void {
+    writeChatSessionOwnerUserId(user.id);
+    this.chatThreadCache.hydrateForUserId(user.id);
+    this.conversationListStore.hydratePersistedIfNeeded(user.id);
+    this.contactsDataStore.hydratePersistedIfNeeded(user.id);
     this.currentUserSubject.next(user);
     localStorage.setItem('current_user', JSON.stringify(user));
   }
@@ -196,6 +211,10 @@ export class LocalAuthService {
           localStorage.removeItem('current_user');
           return;
         }
+        writeChatSessionOwnerUserId(parsed.id);
+        this.chatThreadCache.hydrateForUserId(parsed.id);
+        this.conversationListStore.hydratePersistedIfNeeded(parsed.id);
+        this.contactsDataStore.hydratePersistedIfNeeded(parsed.id);
         this.currentUserSubject.next(parsed);
         // `current_user` в localStorage обновляется только при логине.
         // Поэтому после изменения имени в БД/перезагрузки нужна синхронизация из /users/me.
@@ -226,6 +245,7 @@ export class LocalAuthService {
         avatar: me.avatarUrl ?? fallback.avatar,
       };
 
+      writeChatSessionOwnerUserId(updated.id);
       this.currentUserSubject.next(updated as User);
       localStorage.setItem('current_user', JSON.stringify(updated));
     } catch {

@@ -4,6 +4,10 @@ import { forkJoin } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { ChatApiService, type ApiUser } from './chat-api.service';
 import { ContactsRealtimeService } from './contacts-realtime.service';
+import {
+  CONTACTS_STORE_STORAGE_PREFIX,
+  readChatSessionOwnerUserId,
+} from '../chat/chat-session-storage';
 
 const DEFAULT_FRESH_MS = 30_000;
 
@@ -25,11 +29,18 @@ export class ContactsDataStoreService {
   private lastFetchAt = 0;
   private bootstrapInFlight = false;
   private enterRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private contactsHydratedForUserId: string | null = null;
 
   constructor() {
     this.contactsRt.contactsSync$.pipe(takeUntilDestroyed()).subscribe(() => {
       this.loadRequestsOnly();
     });
+    if (typeof queueMicrotask !== 'undefined') {
+      queueMicrotask(() => {
+        const uid = readChatSessionOwnerUserId();
+        if (uid) this.hydratePersistedIfNeeded(uid);
+      });
+    }
   }
 
   /** Один раз при входе в /chat/tabs, пока ни разу не тянули контакты. */
@@ -107,11 +118,16 @@ export class ContactsDataStoreService {
       });
   }
 
-  clear(): void {
+  /**
+   * @param persistedUserId — перед очисткой localStorage при выходе.
+   */
+  clear(persistedUserId?: string | null): void {
+    const uid = persistedUserId !== undefined ? persistedUserId : readChatSessionOwnerUserId();
     this.friends.set([]);
     this.requests.set([]);
     this.outgoing.set([]);
     this.lastFetchAt = 0;
+    this.contactsHydratedForUserId = null;
     this.listLoading.set(false);
     this.bootstrapInFlight = false;
     if (this.enterRetryTimer != null) {
@@ -119,6 +135,36 @@ export class ContactsDataStoreService {
       this.enterRetryTimer = null;
     }
     this.contactsRt.reset();
+    if (uid && typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(CONTACTS_STORE_STORAGE_PREFIX + uid);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  hydratePersistedIfNeeded(userId: string): void {
+    if (!userId || this.contactsHydratedForUserId === userId) return;
+    this.contactsHydratedForUserId = userId;
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(CONTACTS_STORE_STORAGE_PREFIX + userId);
+      if (!raw) return;
+      const p = JSON.parse(raw) as {
+        friends?: ApiUser[];
+        requests?: FriendRequestRow[];
+        outgoing?: OutgoingRequestRow[];
+        lastFetchAt?: number;
+      };
+      if (Array.isArray(p.friends)) this.friends.set(p.friends);
+      if (Array.isArray(p.requests)) this.requests.set(p.requests);
+      if (Array.isArray(p.outgoing)) this.outgoing.set(p.outgoing);
+      if (typeof p.lastFetchAt === 'number' && p.lastFetchAt > 0) this.lastFetchAt = p.lastFetchAt;
+      this.contactsRt.seedPendingCountsFromHttp(this.requests().length, this.outgoing().length);
+    } catch {
+      /* битый JSON */
+    }
   }
 
   private scheduleEnterRetry(maxAgeMs: number): void {
@@ -150,6 +196,29 @@ export class ContactsDataStoreService {
       (outgoing ?? []).length,
     );
     this.lastFetchAt = Date.now();
+    this.persistToStorage();
+  }
+
+  private persistToStorage(): void {
+    const uid = readChatSessionOwnerUserId();
+    if (!uid || typeof localStorage === 'undefined') return;
+    if (this.friends().length === 0 && this.requests().length === 0 && this.outgoing().length === 0 && this.lastFetchAt === 0) {
+      return;
+    }
+    try {
+      localStorage.setItem(
+        CONTACTS_STORE_STORAGE_PREFIX + uid,
+        JSON.stringify({
+          friends: this.friends(),
+          requests: this.requests(),
+          outgoing: this.outgoing(),
+          lastFetchAt: this.lastFetchAt,
+          savedAt: Date.now(),
+        }),
+      );
+    } catch {
+      /* quota */
+    }
   }
 
   private refreshAllSilently(): void {
@@ -171,6 +240,7 @@ export class ContactsDataStoreService {
           (incoming ?? []).length,
           (outgoing ?? []).length,
         );
+        this.persistToStorage();
       },
       error: () => {},
     });

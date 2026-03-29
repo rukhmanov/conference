@@ -7,6 +7,9 @@ import { LocalAuthService } from './local-auth.service';
 import { ChatSocketService } from '../services/chat-socket.service';
 import { ConversationListStoreService } from '../services/conversation-list-store.service';
 import { ContactsDataStoreService } from '../services/contacts-data-store.service';
+import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
+import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
+import { clearChatSessionOwnerUserId, readChatSessionOwnerUserId } from '../chat/chat-session-storage';
 
 let isRefreshing = false;
 
@@ -26,9 +29,13 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   const handle401 = (error: HttpErrorResponse, originalReq: typeof req) => {
     if (error.error?.message?.includes('заблокирован')) {
+      const uid = readChatSessionOwnerUserId();
       inject(ChatSocketService).connect(null);
-      inject(ConversationListStoreService).clear();
-      inject(ContactsDataStoreService).clear();
+      inject(ChatThreadCacheService).clear(uid);
+      inject(ConversationListStoreService).clear(uid);
+      inject(ContactsDataStoreService).clear(uid);
+      inject(ChatDraftLocalStorageService).clearAll();
+      clearChatSessionOwnerUserId();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('refresh_token');
       localStorage.removeItem('current_user');
