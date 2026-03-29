@@ -798,6 +798,7 @@
     <button
       type="button"
       class="tg-scroll-bottom-btn"
+      [class.tg-scroll-bottom-btn--with-reply]="!!replyToMessage()"
       (click)="onScrollToBottomClick()"
       aria-label="Вниз к последним сообщениям"
     >
