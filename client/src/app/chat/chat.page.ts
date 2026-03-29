@@ -97,6 +97,8 @@ import { ProfileReturnConversationService } from '../services/profile-return-con
 import { MediaService } from '../services/media.service';
 import type { ChatMessageAttachment } from '../services/chat-socket.service';
 import { VoiceRecorderService } from '../services/voice-recorder.service';
+import { Capacitor } from '@capacitor/core';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { environment } from '../../environments/environment';
 import { firstValueFrom, forkJoin, of, Subject, Subscription } from 'rxjs';
@@ -109,6 +111,7 @@ import {
   type CachedChatThreadState,
 } from './chat-thread-cache.service';
 import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
+import { ChatAttachmentMediaCacheService } from '../services/chat-attachment-media-cache.service';
 import { ChatMessageFormatPipe } from './chat-message-format.pipe';
 import { ForwardPickChatModalComponent } from './forward-pick-chat-modal.component';
 import { conversationListPreviewText } from '../shared/conversation-preview';
@@ -239,6 +242,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private profileReturn = inject(ProfileReturnConversationService);
   private threadCache = inject(ChatThreadCacheService);
   private draftStorage = inject(ChatDraftLocalStorageService);
+  private attachmentBlobCache = inject(ChatAttachmentMediaCacheService);
   private mediaService = inject(MediaService);
   private voiceRecorder = inject(VoiceRecorderService);
   private sanitizer = inject(DomSanitizer);
@@ -277,6 +281,13 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   readonly brokenImageKeys = signal<Set<string>>(new Set());
   /** Ключи картинок в сообщениях, для которых сработал `load` (до этого в пузыре — лоадер). */
   readonly mediaImageLoadedKeys = signal<Set<string>>(new Set());
+  /**
+   * Object URL из IndexedDB для вложений — после перезапуска приложения картинки/видео/голос
+   * показываются без повторной загрузки по сети.
+   */
+  private readonly localAttachmentBlobUrls = signal<Record<string, string>>({});
+  private attachmentWarmSeq = 0;
+  private attachmentWarmDebounce: ReturnType<typeof setTimeout> | null = null;
 
   /** Скрытый input для выбора файла */
   private fileInput: HTMLInputElement | null = null;
@@ -799,6 +810,18 @@ export class ChatPage implements AfterViewInit, OnDestroy {
         });
       }
     });
+
+    effect(() => {
+      this.messages();
+      this.currentUserId();
+      if (this.attachmentWarmDebounce != null) {
+        clearTimeout(this.attachmentWarmDebounce);
+      }
+      this.attachmentWarmDebounce = setTimeout(() => {
+        this.attachmentWarmDebounce = null;
+        void this.runWarmAttachmentBlobsFromIdb();
+      }, 24);
+    });
   }
 
   ngAfterViewInit(): void {
@@ -824,6 +847,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.threadCache.put(prev, this.captureThreadState());
           this.draftStorage.save(prev, this.draft());
           this.chatSocket.leaveConversation(prev);
+          this.revokeLocalAttachmentBlobUrls();
         }
         this.conversationId.set(id);
         this.loadPipelineSub?.unsubscribe();
@@ -839,6 +863,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.messages.set([]);
           this.hasMoreHistory.set(false);
           this.hasMoreNewerHistory.set(false);
+          this.revokeLocalAttachmentBlobUrls();
           return;
         }
         this.load();
@@ -1331,6 +1356,11 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.chatSocket.leaveConversation(id);
     }
     this.detachBottomPinObserver();
+    if (this.attachmentWarmDebounce != null) {
+      clearTimeout(this.attachmentWarmDebounce);
+      this.attachmentWarmDebounce = null;
+    }
+    this.revokeLocalAttachmentBlobUrls();
     this.mediaUrlSafeCache.clear();
     this.stopVoicePlayback();
     this.loadPipelineSub?.unsubscribe();
@@ -2086,6 +2116,30 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   contextMenuShiftX = signal(0);
   private contextCloseOnDocumentClick = (e: Event) => this.closeContextIfClickOutside(e);
 
+  /** Короткая вибрация при открытии контекстного меню (как в Telegram). */
+  private hapticMessageContextOpen(): void {
+    if (!Capacitor.isNativePlatform()) return;
+    void Haptics.impact({ style: ImpactStyle.Light });
+  }
+
+  /** Реакция на сообщение: заметный короткий отклик (impact надёжнее selectionChanged на Android). */
+  private hapticReactionToggle(): void {
+    if (!Capacitor.isNativePlatform()) return;
+    void Haptics.impact({ style: ImpactStyle.Medium });
+  }
+
+  /** Режим ответа (свайп или из меню): лёгкий impact. */
+  private hapticReplyActivated(): void {
+    if (!Capacitor.isNativePlatform()) return;
+    void Haptics.impact({ style: ImpactStyle.Light });
+  }
+
+  /** Сообщение ушло на сервер (отправка / голос / сохранение правки): короткое подтверждение. */
+  private hapticOutgoingAck(): void {
+    if (!Capacitor.isNativePlatform()) return;
+    void Haptics.impact({ style: ImpactStyle.Light });
+  }
+
   onMessagePointerDown(event: Event, m: ChatMessage): void {
     if (this.selectionMode()) return;
     this.longPressMessageId = m.id;
@@ -2094,6 +2148,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.longPressTimer = null;
       this.longPressMessageId = null;
       this.messageContextMessageId.set(m.id);
+      this.hapticMessageContextOpen();
       this.contextMenuShiftX.set(0);
       this.refreshContextSavedState(m.id);
       this.scheduleContextLayoutRefresh(m.id);
@@ -2217,6 +2272,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     event.preventDefault();
     event.stopPropagation();
     this.messageContextMessageId.set(m.id);
+    this.hapticMessageContextOpen();
     this.contextMenuShiftX.set(0);
     this.refreshContextSavedState(m.id);
     this.scheduleContextLayoutRefresh(m.id);
@@ -2440,6 +2496,8 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   toggleReactionOnMessage(m: ChatMessage, emoji: string): void {
     const cid = this.conversationId();
     if (!cid) return;
+    this.hapticReactionToggle();
+    this.closeMessageContext();
     this.chatSocket.reactToMessage(cid, m.id, emoji).subscribe({ error: () => {} });
   }
 
@@ -2579,6 +2637,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       })
       .subscribe({
         next: async (m) => {
+          this.hapticOutgoingAck();
           const here = targetConversationId === this.conversationId();
           if (here) {
             this.messages.update((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
@@ -2646,6 +2705,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   /** Установить сообщение для ответа (фокус на ввод, превью над полем). */
   setReplyTo(m: ChatMessage): void {
     const cid = this.conversationId();
+    this.hapticReplyActivated();
     this.replyToMessage.set(m);
     this.editingMessageId.set(null);
     this.draft.set('');
@@ -2855,6 +2915,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       this.sending.set(true);
       this.chatSocket.editMessage(id, editId, text).subscribe({
         next: (m) => {
+          this.hapticOutgoingAck();
           this.editingMessageId.set(null);
           this.draft.set('');
           this.clearDraftSynced(id);
@@ -2898,6 +2959,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     const replyId = this.replyToMessage()?.id ?? null;
     this.chatSocket.sendMessage(id, text, attachmentsToSend, replyId).subscribe({
       next: (m) => {
+        this.hapticOutgoingAck();
         this.draft.set('');
         this.clearDraftSynced(id);
         setTimeout(() => this.resizeDraftHeight(), 0);
@@ -3077,6 +3139,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       .sendMessage(conversationId, '', [{ type: 'voice', key, durationMs }], replyId)
       .subscribe({
         next: (m) => {
+          this.hapticOutgoingAck();
           this.replyToMessage.set(null);
           this.messages.update((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
           setTimeout(() => this.scrollToBottom(), 0);
@@ -3127,6 +3190,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       return;
     }
     // switch to another message
+    this.queuePersistAttachmentBlobToIdb(att.key);
     this.startVoicePlayback(id, this.getMediaUrl(att));
   }
 
@@ -3336,6 +3400,107 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.pendingAttachments.update((prev) => prev.filter((_, i) => i !== index));
   }
 
+  private revokeLocalAttachmentBlobUrls(): void {
+    const cur = this.localAttachmentBlobUrls();
+    for (const u of Object.values(cur)) {
+      try {
+        URL.revokeObjectURL(u);
+      } catch {
+        /* ignore */
+      }
+    }
+    this.localAttachmentBlobUrls.set({});
+  }
+
+  private async runWarmAttachmentBlobsFromIdb(): Promise<void> {
+    const uid = this.currentUserId();
+    const seq = ++this.attachmentWarmSeq;
+    const msgs = this.messages();
+    if (!uid) {
+      this.revokeLocalAttachmentBlobUrls();
+      return;
+    }
+    const keys = new Set<string>();
+    for (const m of msgs) {
+      for (const a of m.attachments ?? []) {
+        if (a.type === 'image' || a.type === 'video' || a.type === 'voice') {
+          keys.add(a.key);
+        }
+      }
+    }
+    if (keys.size === 0) {
+      this.revokeLocalAttachmentBlobUrls();
+      return;
+    }
+    const blobs = await this.attachmentBlobCache.getMany(uid, [...keys]);
+    if (seq !== this.attachmentWarmSeq) return;
+    const prev = this.localAttachmentBlobUrls();
+    const next: Record<string, string> = {};
+    for (const k of keys) {
+      const blob = blobs.get(k);
+      if (blob) {
+        next[k] = prev[k] ?? URL.createObjectURL(blob);
+      }
+    }
+    for (const [k, url] of Object.entries(prev)) {
+      if (next[k] !== url) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    this.localAttachmentBlobUrls.set(next);
+    this.mediaImageLoadedKeys.update((old) => {
+      const n = new Set(old);
+      for (const m of msgs) {
+        for (const a of m.attachments ?? []) {
+          if (a.type === 'image' && blobs.has(a.key)) n.add(a.key);
+        }
+      }
+      return n;
+    });
+  }
+
+  private findAttachmentByMediaKey(mediaKey: string): ChatMessageAttachment | null {
+    for (const m of this.messages()) {
+      for (const a of m.attachments ?? []) {
+        if (a.key === mediaKey) return a;
+      }
+    }
+    return null;
+  }
+
+  /** Прямой URL API (не blob:), для сохранения в IndexedDB после показа. */
+  buildApiMediaUrl(att: ChatMessageAttachment): string {
+    if (att.url) return att.url;
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : '';
+    return `${environment.apiUrl}/media/${encodeURIComponent(att.key)}?token=${encodeURIComponent(token || '')}`;
+  }
+
+  private queuePersistAttachmentBlobToIdb(mediaKey: string): void {
+    const uid = this.currentUserId();
+    if (!uid) return;
+    const att = this.findAttachmentByMediaKey(mediaKey);
+    if (!att || (att.type !== 'image' && att.type !== 'video' && att.type !== 'voice')) return;
+    const url = this.buildApiMediaUrl(att);
+    void fetch(url)
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error('media fetch'))))
+      .then((blob) => {
+        if (blob.size && this.currentUserId() === uid) {
+          void this.attachmentBlobCache.put(uid, mediaKey, blob);
+        }
+      })
+      .catch(() => {});
+  }
+
+  /** Видео: после метаданных сохраняем blob в IndexedDB для офлайн-повтора. */
+  onVideoAttachmentReady(mediaKey: string): void {
+    this.queuePersistAttachmentBlobToIdb(mediaKey);
+    this.onChatMediaLayoutChanged();
+  }
+
   /** Пометить картинку как не загрузившуюся (показать иконку вместо img). */
   markImageBroken(key: string): void {
     this.brokenImageKeys.update((set) => {
@@ -3353,6 +3518,7 @@ export class ChatPage implements AfterViewInit, OnDestroy {
       next.add(key);
       return next;
     });
+    this.queuePersistAttachmentBlobToIdb(key);
     this.onChatMediaLayoutChanged();
   }
 
@@ -3360,11 +3526,12 @@ export class ChatPage implements AfterViewInit, OnDestroy {
   private mediaUrlSafeCache = new Map<string, SafeUrl>();
   private static readonly MEDIA_URL_CACHE_MAX = 500;
 
-  /** URL для отображения медиа: с S3_PUBLIC_URL — готовый url, иначе — через API с токеном. */
+  /** URL для отображения медиа: локальный blob из IndexedDB, иначе S3 url или API с токеном. */
   getMediaUrl(att: ChatMessageAttachment): string {
+    const blobUrl = this.localAttachmentBlobUrls()[att.key];
+    if (blobUrl) return blobUrl;
     if (att.url) return att.url;
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : '';
-    return `${environment.apiUrl}/media/${encodeURIComponent(att.key)}?token=${encodeURIComponent(token || '')}`;
+    return this.buildApiMediaUrl(att);
   }
 
   /** Безопасный URL для привязки к [src] img/video. Кэшируем по URL, чтобы один и тот же src давал один и тот же SafeUrl — иначе при каждом change detection видео перезагружается и мигает. */

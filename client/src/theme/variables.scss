@@ -2,13 +2,13 @@
 // See https://ionicframework.com/docs/theming/color-generator
 
 :root {
-  --tg-sidebar-bg: #242f3d;
-  --tg-list-bg: #242f3d;
-  --tg-chat-bg: #1c2733;
+  --tg-sidebar-bg: #3a4a5f;
+  --tg-list-bg: #3a4a5f;
+  --tg-chat-bg: #2f4054;
   --tg-chat-bg-pattern: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.02) 0%, transparent 50%);
   --tg-bubble-out: #c17f59;
   --tg-bubble-out-text: #ffffff;
-  --tg-bubble-in: #2b3949;
+  --tg-bubble-in: #364b63;
   --tg-bubble-in-text: #e4e4e4;
   --tg-accent: #5288c1;
   --tg-accent-hover: #6b9ed4;
@@ -16,30 +16,69 @@
   --tg-divider: rgba(255,255,255,0.06);
   --tg-text-primary: #e4e4e4;
   --tg-text-secondary: #8b8b8b;
-  --tg-input-bg: #2b3949;
-  --ion-background-color: #1c2733;
-  --ion-background-color-rgb: 28, 39, 51;
+  --tg-input-bg: #364b63;
+  --ion-background-color: #2f4054;
+  --ion-background-color-rgb: 47, 64, 84;
   --ion-text-color: #e4e4e4;
   --ion-text-color-rgb: 228, 228, 228;
-  --ion-color-step-50: #232528;
-  --ion-color-step-100: #282a2e;
-  --ion-color-step-150: #2d2f33;
-  --ion-color-step-200: #323439;
-  --ion-color-step-250: #37393e;
-  --ion-color-step-300: #3c3e43;
-  --ion-color-step-350: #414348;
-  --ion-color-step-400: #46484d;
-  --ion-color-step-450: #4b4d52;
-  --ion-color-step-500: #505257;
-  --ion-color-step-550: #55575c;
-  --ion-color-step-600: #5a5c61;
-  --ion-color-step-650: #5f6166;
-  --ion-color-step-700: #64666b;
-  --ion-color-step-750: #696b70;
-  --ion-color-step-800: #6e7075;
-  --ion-color-step-850: #73757a;
-  --ion-color-step-900: #787a7f;
-  --ion-color-step-950: #7d7f84;
+  /* Шаги фона/текста: и --ion-color-step-* (модалки, фолбэки), и --ion-background-color-step-* (:root.ios / .md из Ionic) */
+  --ion-color-step-50: #1e2834;
+  --ion-color-step-100: #232f3e;
+  --ion-color-step-150: #283648;
+  --ion-color-step-200: #2d3d52;
+  --ion-color-step-250: #32445c;
+  --ion-color-step-300: #374b66;
+  --ion-color-step-350: #3c5270;
+  --ion-color-step-400: #41597a;
+  --ion-color-step-450: #466084;
+  --ion-color-step-500: #4b678e;
+  --ion-color-step-550: #526f96;
+  --ion-color-step-600: #5a779e;
+  --ion-color-step-650: #627fa6;
+  --ion-color-step-700: #6a87ae;
+  --ion-color-step-750: #728fb6;
+  --ion-color-step-800: #7a97be;
+  --ion-color-step-850: #8a9fc6;
+  --ion-color-step-900: #9aabcf;
+  --ion-color-step-950: #b8c0d8;
+  --ion-background-color-step-50: var(--ion-color-step-50);
+  --ion-background-color-step-100: var(--ion-color-step-100);
+  --ion-background-color-step-150: var(--ion-color-step-150);
+  --ion-background-color-step-200: var(--ion-color-step-200);
+  --ion-background-color-step-250: var(--ion-color-step-250);
+  --ion-background-color-step-300: var(--ion-color-step-300);
+  --ion-background-color-step-350: var(--ion-color-step-350);
+  --ion-background-color-step-400: var(--ion-color-step-400);
+  --ion-background-color-step-450: var(--ion-color-step-450);
+  --ion-background-color-step-500: var(--ion-color-step-500);
+  --ion-background-color-step-550: var(--ion-color-step-550);
+  --ion-background-color-step-600: var(--ion-color-step-600);
+  --ion-background-color-step-650: var(--ion-color-step-650);
+  --ion-background-color-step-700: var(--ion-color-step-700);
+  --ion-background-color-step-750: var(--ion-color-step-750);
+  --ion-background-color-step-800: var(--ion-color-step-800);
+  --ion-background-color-step-850: var(--ion-color-step-850);
+  --ion-background-color-step-900: var(--ion-color-step-900);
+  --ion-background-color-step-950: var(--ion-color-step-950);
+  --ion-text-color-step-50: #f2f4f6;
+  --ion-text-color-step-100: #e8eaed;
+  --ion-text-color-step-150: #dddee3;
+  --ion-text-color-step-200: #d2d4d9;
+  --ion-text-color-step-250: #c7c9cf;
+  --ion-text-color-step-300: #bcbec5;
+  --ion-text-color-step-350: #b1b3bb;
+  --ion-text-color-step-400: #a6a8b1;
+  --ion-text-color-step-450: #9b9da7;
+  --ion-text-color-step-500: #90929d;
+  --ion-text-color-step-550: #858793;
+  --ion-text-color-step-600: #7a7c89;
+  --ion-text-color-step-650: #6f717f;
+  --ion-text-color-step-700: #646675;
+  --ion-text-color-step-750: #595b6b;
+  --ion-text-color-step-800: #4e5061;
+  --ion-text-color-step-850: #434557;
+  --ion-text-color-step-900: #383a4d;
+  --ion-text-color-step-950: #2d2f43;
   --ion-item-background: transparent;
   --ion-toolbar-background: var(--tg-sidebar-bg);
   --ion-toolbar-border-color: var(--tg-divider);
@@ -53,12 +92,61 @@
   }
 }
 
-.ios,
-.md {
-  --ion-background-color: #1e2022;
-  --ion-toolbar-background: #2b2d31;
+/*
+ * То же, что :root, но с специфичностью как у dark.always.css (:root.ios / :root.md),
+ * иначе на iOS/Android из палитры Ionic остаются #000 / #121212 и серые ступени.
+ */
+:root.ios,
+:root.md {
+  --ion-background-color: #2f4054;
+  --ion-background-color-rgb: 47, 64, 84;
+  --ion-text-color: #e4e4e4;
+  --ion-text-color-rgb: 228, 228, 228;
+  --ion-toolbar-background: var(--tg-sidebar-bg);
+  --ion-toolbar-border-color: var(--tg-divider);
   --ion-toolbar-color: #e4e4e4;
-  --ion-tab-bar-background: #2b2d31;
+  --ion-tab-bar-background: var(--tg-list-bg);
+  --ion-tab-bar-border-color: var(--tg-divider);
   --ion-tab-bar-color: #8b8b8b;
   --ion-tab-bar-color-selected: #5288c1;
+  --ion-item-background: transparent;
+  --ion-card-background: #364b63;
+  --ion-background-color-step-50: var(--ion-color-step-50);
+  --ion-background-color-step-100: var(--ion-color-step-100);
+  --ion-background-color-step-150: var(--ion-color-step-150);
+  --ion-background-color-step-200: var(--ion-color-step-200);
+  --ion-background-color-step-250: var(--ion-color-step-250);
+  --ion-background-color-step-300: var(--ion-color-step-300);
+  --ion-background-color-step-350: var(--ion-color-step-350);
+  --ion-background-color-step-400: var(--ion-color-step-400);
+  --ion-background-color-step-450: var(--ion-color-step-450);
+  --ion-background-color-step-500: var(--ion-color-step-500);
+  --ion-background-color-step-550: var(--ion-color-step-550);
+  --ion-background-color-step-600: var(--ion-color-step-600);
+  --ion-background-color-step-650: var(--ion-color-step-650);
+  --ion-background-color-step-700: var(--ion-color-step-700);
+  --ion-background-color-step-750: var(--ion-color-step-750);
+  --ion-background-color-step-800: var(--ion-color-step-800);
+  --ion-background-color-step-850: var(--ion-color-step-850);
+  --ion-background-color-step-900: var(--ion-color-step-900);
+  --ion-background-color-step-950: var(--ion-color-step-950);
+  --ion-text-color-step-50: #f2f4f6;
+  --ion-text-color-step-100: #e8eaed;
+  --ion-text-color-step-150: #dddee3;
+  --ion-text-color-step-200: #d2d4d9;
+  --ion-text-color-step-250: #c7c9cf;
+  --ion-text-color-step-300: #bcbec5;
+  --ion-text-color-step-350: #b1b3bb;
+  --ion-text-color-step-400: #a6a8b1;
+  --ion-text-color-step-450: #9b9da7;
+  --ion-text-color-step-500: #90929d;
+  --ion-text-color-step-550: #858793;
+  --ion-text-color-step-600: #7a7c89;
+  --ion-text-color-step-650: #6f717f;
+  --ion-text-color-step-700: #646675;
+  --ion-text-color-step-750: #595b6b;
+  --ion-text-color-step-800: #4e5061;
+  --ion-text-color-step-850: #434557;
+  --ion-text-color-step-900: #383a4d;
+  --ion-text-color-step-950: #2d2f43;
 }

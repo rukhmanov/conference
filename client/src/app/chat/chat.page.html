@@ -425,7 +425,7 @@
                         }
                       }
                       @if (att.type === 'video') {
-                        <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata" playsinline (loadedmetadata)="onChatMediaLayoutChanged()"></video>
+                        <video [src]="getMediaUrlSafe(att)" class="tg-media-video" controls preload="metadata" playsinline (loadedmetadata)="onVideoAttachmentReady(att.key)"></video>
                       }
                       @if (att.type === 'voice') {
                         <div class="tg-voice-bubble">

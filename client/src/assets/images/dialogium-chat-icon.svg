@@ -9,6 +9,11 @@
   <!-- Скругления r=102; хвост в (88,202) -->
   <path
     fill="url(#dlgBubble)"
+    stroke="#ffffff"
+    stroke-width="40"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+    paint-order="stroke fill"
     d="M 190 86
        L 322 86
        A 102 102 0 0 1 424 188

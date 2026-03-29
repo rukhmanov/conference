@@ -9,6 +9,7 @@ import { ConversationListStoreService } from '../services/conversation-list-stor
 import { ContactsDataStoreService } from '../services/contacts-data-store.service';
 import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
 import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
+import { ChatAttachmentMediaCacheService } from '../services/chat-attachment-media-cache.service';
 import { clearChatSessionOwnerUserId, readChatSessionOwnerUserId } from '../chat/chat-session-storage';
 
 let isRefreshing = false;
@@ -35,6 +36,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
       inject(ConversationListStoreService).clear(uid);
       inject(ContactsDataStoreService).clear(uid);
       inject(ChatDraftLocalStorageService).clearAll();
+      if (uid) void inject(ChatAttachmentMediaCacheService).clearForUser(uid);
       clearChatSessionOwnerUserId();
       localStorage.removeItem('auth_token');
       localStorage.removeItem('refresh_token');

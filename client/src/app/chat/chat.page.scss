@@ -733,9 +733,15 @@
     opacity: 0;
   }
 
-  .tg-media-broken {
+  /**
+   * Только одиночное медиа; в альбоме заглушки 80×80 — иначе min-height ломает сетку.
+   * min-width + flex-shrink: 0 — иначе `> * { min-width: 0 }` и flex сжимают полосу почти до нуля.
+   */
+  .tg-bubble-media:not(.tg-bubble-media--album) > .tg-media-broken {
     width: 100%;
-    min-height: 120px;
+    min-width: min(90px, 34.5vw);
+    min-height: 90px;
+    flex-shrink: 0;
     border-radius: 0;
   }
 
@@ -838,15 +844,21 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 80px;
-    height: 80px;
+    width: 60px;
+    height: 60px;
     border-radius: 8px;
     background: var(--ion-color-light);
     color: var(--ion-color-medium);
 
     ion-icon {
-      font-size: 40px;
+      font-size: 30px;
     }
+  }
+
+  /** Одиночная заглушка (не альбом): без сжатия в flex; полоса уже предыдущей на ¼. */
+  &:not(.tg-bubble-media--album) > .tg-media-broken {
+    flex-shrink: 0;
+    min-width: min(90px, 34.5vw);
   }
 
   .tg-media-video {
@@ -864,6 +876,9 @@
  * В разметке два класса (`--album` и `--mosaic-N`); вложенный `&--mosaic` дал бы неверный `.tg-bubble-media--album--mosaic-N`.
  */
 .tg-bubble-media--album {
+  /** Минимум совпадает с одиночной заглушкой 80×80; при загрузке фото ячейки могут расти (1fr). */
+  --tg-album-cell-min: 80px;
+
   display: grid;
   gap: 3px;
   margin-bottom: 4px;
@@ -918,48 +933,18 @@
     background: #000;
   }
 
-  /**
-   * Как у .tg-media-link в ячейке: заполняем область грида, иначе наследуются 80×80 от .tg-bubble-media
-   * и иконка обрезается родителями с overflow.
-   */
-  .tg-media-broken {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    align-self: stretch;
-    justify-self: stretch;
-    min-width: 0;
-    min-height: 0;
-    width: 100%;
-    height: 100%;
-    max-width: 100%;
-    max-height: 100%;
-    border-radius: 5px;
-    box-sizing: border-box;
-    overflow: hidden;
-    line-height: 0;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
-
-    ion-icon {
-      flex-shrink: 0;
-      width: 1em;
-      height: 1em;
-      font-size: clamp(1.1rem, 6vmin, 2.25rem);
-    }
-  }
-
   /** Два квадрата в ряд */
   &.tg-bubble-media--mosaic-2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
+    grid-template-rows: minmax(var(--tg-album-cell-min), 1fr);
     aspect-ratio: 2 / 1;
     max-height: min(42vw, 220px);
   }
 
   /** Крупно слева, два справа столбиком */
   &.tg-bubble-media--mosaic-3 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
+    grid-template-rows: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
     aspect-ratio: 1 / 1;
     max-height: min(48vw, 280px);
 
@@ -980,16 +965,16 @@
 
   /** 2×2 */
   &.tg-bubble-media--mosaic-4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
+    grid-template-rows: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
     aspect-ratio: 1 / 1;
     max-height: min(48vw, 280px);
   }
 
   /** 2×2 + широкий низ */
   &.tg-bubble-media--mosaic-5 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
+    grid-template-rows: repeat(3, minmax(var(--tg-album-cell-min), 1fr));
     aspect-ratio: 2 / 3;
     max-height: min(54vw, 300px);
 
@@ -1016,16 +1001,16 @@
 
   /** Три ряда по два */
   &.tg-bubble-media--mosaic-6 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
+    grid-template-rows: repeat(3, minmax(var(--tg-album-cell-min), 1fr));
     aspect-ratio: 2 / 3;
     max-height: min(56vw, 320px);
   }
 
   /** Три ряда по два + широкий низ */
   &.tg-bubble-media--mosaic-7 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
+    grid-template-rows: repeat(4, minmax(var(--tg-album-cell-min), 1fr));
     aspect-ratio: 2 / 4;
     max-height: min(64vw, 360px);
 
@@ -1060,24 +1045,24 @@
 
   /** Четыре ряда по два */
   &.tg-bubble-media--mosaic-8 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(var(--tg-album-cell-min), 1fr));
+    grid-template-rows: repeat(4, minmax(var(--tg-album-cell-min), 1fr));
     aspect-ratio: 2 / 4;
     max-height: min(68vw, 380px);
   }
 
   /** 3×3 */
   &.tg-bubble-media--mosaic-9 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(var(--tg-album-cell-min), 1fr));
+    grid-template-rows: repeat(3, minmax(var(--tg-album-cell-min), 1fr));
     aspect-ratio: 1 / 1;
     max-height: min(52vw, 300px);
   }
 
   /** 10+ превью: три колонки, ровная плитка */
   &.tg-bubble-media--mosaic-many {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: minmax(68px, min(26vw, 112px));
+    grid-template-columns: repeat(3, minmax(var(--tg-album-cell-min), 1fr));
+    grid-auto-rows: minmax(var(--tg-album-cell-min), min(26vw, 112px));
     aspect-ratio: unset;
     max-height: min(58vh, 440px);
     overflow-y: auto;
@@ -1085,11 +1070,38 @@
     .tg-media-link {
       border-radius: 4px;
     }
-
-    .tg-media-broken {
-      min-height: 68px;
-    }
   }
+}
+
+/**
+ * Заглушки в альбоме: плитка 80×80 по центру ячейки (одиночная без альбома — 60×60).
+ */
+.tg-bubble-media.tg-bubble-media--album > .tg-media-broken {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tg-album-cell-min);
+  height: var(--tg-album-cell-min);
+  max-width: var(--tg-album-cell-min);
+  max-height: var(--tg-album-cell-min);
+  align-self: center;
+  justify-self: center;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: var(--ion-color-light);
+  color: var(--ion-color-medium);
+  line-height: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+
+  ion-icon {
+    font-size: 40px;
+  }
+}
+
+.tg-bubble-media-outer--solo .tg-bubble-media.tg-bubble-media--album > .tg-media-broken {
+  border-radius: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
 }
 
 .tg-bubble-media-outer--solo .tg-bubble-media--album {

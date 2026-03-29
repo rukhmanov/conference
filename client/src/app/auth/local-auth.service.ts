@@ -9,6 +9,7 @@ import { ChatApiService } from '../services/chat-api.service';
 import { ChatThreadCacheService } from '../chat/chat-thread-cache.service';
 import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from '../services/chat-socket.service';
 import { ChatDraftLocalStorageService } from '../services/chat-draft-local-storage.service';
+import { ChatAttachmentMediaCacheService } from '../services/chat-attachment-media-cache.service';
 import {
   clearChatSessionOwnerUserId,
   readChatSessionOwnerUserId,
@@ -72,6 +73,7 @@ export class LocalAuthService {
     private chatSocket: ChatSocketService,
     private chatThreadCache: ChatThreadCacheService,
     private chatDraftStorage: ChatDraftLocalStorageService,
+    private attachmentMediaCache: ChatAttachmentMediaCacheService,
   ) {
     this.loadStoredUser();
   }
@@ -123,6 +125,7 @@ export class LocalAuthService {
     this.contactsDataStore.clear(persistedUid);
     this.chatThreadCache.clear(persistedUid);
     this.chatDraftStorage.clearAll();
+    if (persistedUid) void this.attachmentMediaCache.clearForUser(persistedUid);
     clearChatSessionOwnerUserId();
     localStorage.removeItem('auth_token');
     localStorage.removeItem('refresh_token');
