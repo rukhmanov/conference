@@ -669,6 +669,55 @@ export class MessageService implements OnModuleInit {
     }));
   }
 
+  /** Поиск по тексту сообщений во всех диалогах, где пользователь — участник. */
+  async searchMessagesGlobal(params: {
+    userId: string;
+    query: string;
+    limit?: number;
+  }): Promise<
+    {
+      id: string;
+      conversationId: string;
+      senderId: string;
+      content: string;
+      createdAt: Date;
+      editedAt: Date | null;
+      seq: number;
+      forwardedFrom?: MessageForwardedFromPublic;
+    }[]
+  > {
+    const { userId, query } = params;
+    const term = query.trim();
+    if (!term) return [];
+
+    const limit = Math.max(1, Math.min(50, params.limit ?? 20));
+
+    const rows = await this.msgRepo
+      .createQueryBuilder('m')
+      .innerJoin(
+        ConversationParticipant,
+        'p',
+        'p.conversationId = m.conversationId AND p.userId = :userId',
+        { userId },
+      )
+      .where('m.content ILIKE :q', { q: `%${term}%` })
+      .orderBy('m.createdAt', 'DESC')
+      .addOrderBy('m.id', 'DESC')
+      .take(limit)
+      .getMany();
+
+    return rows.map((m) => ({
+      id: m.id,
+      conversationId: m.conversationId,
+      senderId: m.senderId,
+      content: m.content,
+      createdAt: m.createdAt,
+      editedAt: m.editedAt ?? null,
+      seq: m.seq,
+      forwardedFrom: this.forwardedFromPublic(m),
+    }));
+  }
+
   async listMessagesAround(params: {
     conversationId: string;
     userId: string;

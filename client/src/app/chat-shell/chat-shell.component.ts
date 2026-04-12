@@ -32,6 +32,7 @@ import {
   IonCheckbox,
   IonSpinner,
   IonSkeletonText,
+  IonListHeader,
 } from '@ionic/angular/standalone';
 import { AlertController, PopoverController, ToastController } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
@@ -52,7 +53,12 @@ import {
   volumeHighOutline,
 } from 'ionicons/icons';
 import { ChatSocketService } from '../services/chat-socket.service';
-import { ChatApiService, type ConversationListItem, type ApiUser } from '../services/chat-api.service';
+import {
+  ChatApiService,
+  type ConversationListItem,
+  type ApiUser,
+  type GlobalMessageSearchHit,
+} from '../services/chat-api.service';
 import { ChatConversationMuteService } from '../services/chat-conversation-mute.service';
 import { ConversationListStoreService } from '../services/conversation-list-store.service';
 import { ContactsDataStoreService } from '../services/contacts-data-store.service';
@@ -93,6 +99,7 @@ import { TgListSkeletonComponent } from '../shared/tg-list-skeleton/tg-list-skel
     IonInput,
     IonCheckbox,
     IonSpinner,
+    IonListHeader,
     TgPageHeaderComponent,
     TgListSkeletonComponent,
   ],
@@ -134,6 +141,12 @@ export class ChatShellComponent implements OnDestroy {
   createGroupSelectedIds = signal<Set<string>>(new Set());
   createGroupCreating = signal(false);
   searchQuery = signal('');
+  /** Совпадения глобального поиска по тексту сообщений (все чаты пользователя). */
+  globalMessageHits = signal<GlobalMessageSearchHit[]>([]);
+  globalMessageLoading = signal(false);
+  /** Чтобы не показывать «нет совпадений» до ответа сервера. */
+  globalMessageSearchSettled = signal(false);
+  private globalSearchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Скелетон только при первой загрузке; при pull-to-refresh список уже есть — остаётся refresher. */
   readonly showChatListSkeleton = this.listStore.showChatListSkeleton;
@@ -217,6 +230,10 @@ export class ChatShellComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    if (this.globalSearchDebounceTimer) {
+      clearTimeout(this.globalSearchDebounceTimer);
+      this.globalSearchDebounceTimer = null;
+    }
     this.destroy$.next();
     this.destroy$.complete();
     for (const inner of this.typingExpiryTimers.values()) {
@@ -264,8 +281,48 @@ export class ChatShellComponent implements OnDestroy {
     this.router.navigate(['/chat/tabs/chats', c.id]);
   }
 
+  conversationTitleForSearch(conversationId: string): string {
+    const c = this.listStore.conversations().find((x) => x.id === conversationId);
+    return c?.title?.trim() || 'Чат';
+  }
+
+  openGlobalSearchHit(hit: GlobalMessageSearchHit): void {
+    this.router.navigate(['/chat/tabs/chats', hit.conversationId], {
+      queryParams: { messageId: hit.id },
+    });
+  }
+
   onSearch(ev: Event) {
-    this.searchQuery.set((ev as CustomEvent).detail?.value ?? '');
+    const v = (ev as CustomEvent).detail?.value ?? '';
+    this.searchQuery.set(v);
+    this.scheduleGlobalMessageSearch(v);
+  }
+
+  private scheduleGlobalMessageSearch(raw: string): void {
+    if (this.globalSearchDebounceTimer) {
+      clearTimeout(this.globalSearchDebounceTimer);
+      this.globalSearchDebounceTimer = null;
+    }
+    const q = raw.trim();
+    if (q.length < 2) {
+      this.globalMessageHits.set([]);
+      this.globalMessageLoading.set(false);
+      this.globalMessageSearchSettled.set(false);
+      return;
+    }
+    this.globalSearchDebounceTimer = setTimeout(() => {
+      this.globalSearchDebounceTimer = null;
+      this.globalMessageSearchSettled.set(false);
+      this.globalMessageLoading.set(true);
+      this.api.searchMessagesGlobal(q, 25).subscribe({
+        next: (rows) => this.globalMessageHits.set(rows),
+        error: () => this.globalMessageHits.set([]),
+        complete: () => {
+          this.globalMessageLoading.set(false);
+          this.globalMessageSearchSettled.set(true);
+        },
+      });
+    }, 350);
   }
 
   listPreviewText(last: ConversationListItem['lastMessage']) {

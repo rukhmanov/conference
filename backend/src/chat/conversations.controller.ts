@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { ConversationService } from './conversation.service';
 import { RoomLinkService } from './room-link.service';
 import { ConversationDraftService } from './conversation-draft.service';
+import { MessageService } from './message.service';
 
 @Controller('conversations')
 @UseGuards(JwtAuthGuard)
@@ -23,7 +25,34 @@ export class ConversationsController {
     private readonly roomLinks: RoomLinkService,
     private readonly conversations: ConversationService,
     private readonly drafts: ConversationDraftService,
+    private readonly messages: MessageService,
   ) {}
+
+  /** Глобальный поиск по тексту сообщений (только чаты текущего пользователя). */
+  @Get('search/messages')
+  async searchMessagesGlobal(
+    @Req() req: Request & { user: JwtPayload },
+    @Query('q') q: string,
+    @Query('limit') limitRaw?: string,
+  ) {
+    const parsed =
+      limitRaw != null && limitRaw !== '' ? Number.parseInt(limitRaw, 10) : undefined;
+    const limit = Number.isFinite(parsed) ? parsed : undefined;
+    const rows = await this.messages.searchMessagesGlobal({
+      userId: req.user.sub,
+      query: q ?? '',
+      limit,
+    });
+    return {
+      results: rows.map((m) => ({
+        id: m.id,
+        conversationId: m.conversationId,
+        senderId: m.senderId,
+        content: m.content,
+        createdAt: m.createdAt.toISOString(),
+      })),
+    };
+  }
 
   @Get(':id/draft')
   async getDraft(

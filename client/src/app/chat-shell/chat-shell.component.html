@@ -9,7 +9,7 @@
         <ion-icon name="people-outline"></ion-icon>
       </ion-button>
     </div>
-    <ion-searchbar placeholder="Поиск" [value]="searchQuery()" (ionInput)="onSearch($event)" class="tg-search"
+    <ion-searchbar placeholder="Чаты и сообщения…" [value]="searchQuery()" (ionInput)="onSearch($event)" class="tg-search"
       debounce="200"></ion-searchbar>
     <div class="tg-archive-row">
       <ion-button fill="clear" size="small" class="tg-archive-btn" (click)="toggleArchiveView()"
@@ -26,6 +26,44 @@
       <ion-refresher slot="fixed" (ionRefresh)="refresh($event)">
         <ion-refresher-content pullingIcon="refresh-outline"></ion-refresher-content>
       </ion-refresher>
+      @if (searchQuery().trim().length >= 2 && (globalMessageLoading() || globalMessageHits().length)) {
+      <ion-list lines="none" class="tg-global-msg-results">
+        <ion-list-header>
+          <ion-label>Сообщения</ion-label>
+        </ion-list-header>
+        @if (globalMessageLoading()) {
+        <ion-item lines="none">
+          <ion-spinner name="crescent" class="tg-global-msg-spinner"></ion-spinner>
+        </ion-item>
+        }
+        @if (!globalMessageLoading()) {
+        @for (h of globalMessageHits(); track h.id) {
+        <ion-item button="true" detail="false" lines="full" (click)="openGlobalSearchHit(h)">
+          <ion-label>
+            <p class="tg-global-msg-chat">{{ conversationTitleForSearch(h.conversationId) }}</p>
+            <p class="tg-global-msg-text">{{ h.content }}</p>
+            <p class="tg-global-msg-meta">{{ formatTime(h.createdAt) }}</p>
+          </ion-label>
+        </ion-item>
+        }
+        }
+      </ion-list>
+      }
+      @if (
+        searchQuery().trim().length >= 2 &&
+        !globalMessageLoading() &&
+        globalMessageSearchSettled() &&
+        globalMessageHits().length === 0
+      ) {
+      <ion-list lines="none" class="tg-global-msg-empty">
+        <ion-list-header>
+          <ion-label>Сообщения</ion-label>
+        </ion-list-header>
+        <ion-item lines="none">
+          <ion-label color="medium"><p class="ion-no-margin">Нет совпадений в сообщениях</p></ion-label>
+        </ion-item>
+      </ion-list>
+      }
       <ion-list lines="none" class="tg-chat-list" [attr.aria-busy]="showChatListSkeleton()">
         @if (showChatListSkeleton()) {
         <app-tg-list-skeleton kind="avatar" [rowCount]="12" [chatLayout]="true"></app-tg-list-skeleton>

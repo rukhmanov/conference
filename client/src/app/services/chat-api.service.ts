@@ -59,6 +59,15 @@ export interface MyContentReportsPage {
   nextCursor: string | null;
 }
 
+/** Совпадение глобального поиска по сообщениям (`GET /conversations/search/messages`). */
+export interface GlobalMessageSearchHit {
+  id: string;
+  conversationId: string;
+  senderId: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface MeResponse extends ApiUser {
   username: string | null;
   needsRegistration: boolean;
@@ -347,6 +356,13 @@ export class ChatApiService {
       `${this.api}/conversations/${encodeURIComponent(conversationId)}/draft`,
       { text },
     );
+  }
+
+  searchMessagesGlobal(q: string, limit = 25): Observable<GlobalMessageSearchHit[]> {
+    const params = new HttpParams().set('q', q).set('limit', String(limit));
+    return this.http
+      .get<{ results: GlobalMessageSearchHit[] }>(`${this.api}/conversations/search/messages`, { params })
+      .pipe(map((r) => r.results ?? []));
   }
 
   createContentReport(payload: {
