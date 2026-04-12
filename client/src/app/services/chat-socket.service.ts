@@ -233,6 +233,18 @@ export class ChatSocketService implements OnDestroy {
       this.connecting = false;
       logSocketMeta('socket connect_error: ' + (err?.message ?? String(err)), 'err');
     });
+    this.socket.on('reconnect_attempt', (attempt: number) => {
+      logSocketMeta('socket reconnect_attempt #' + attempt, 'info');
+    });
+    this.socket.on('reconnect', (attempt: number) => {
+      logSocketMeta('socket reconnected after ' + attempt + ' attempt(s)', 'ok');
+    });
+    this.socket.on('reconnect_error', (err: Error & { message?: string }) => {
+      logSocketMeta('socket reconnect_error: ' + (err?.message ?? String(err)), 'err');
+    });
+    this.socket.on('reconnect_failed', () => {
+      logSocketMeta('socket reconnect_failed (giving up)', 'err');
+    });
     this.socket.on('message', (msg: IncomingChatMessage) => {
       logSocketIn('message', msg);
       this.messageSubject.next(msg);

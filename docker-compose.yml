@@ -39,6 +39,9 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    # Для Nest на хосте: docker compose up db, затем DATABASE_URL на localhost (см. .env.example)
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
 
   backend:
     build:
