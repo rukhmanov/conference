@@ -36,7 +36,9 @@ export class ConversationsController {
     @Query('limit') limitRaw?: string,
   ) {
     const parsed =
-      limitRaw != null && limitRaw !== '' ? Number.parseInt(limitRaw, 10) : undefined;
+      limitRaw != null && limitRaw !== ''
+        ? Number.parseInt(limitRaw, 10)
+        : undefined;
     const limit = Number.isFinite(parsed) ? parsed : undefined;
     const rows = await this.messages.searchMessagesGlobal({
       userId: req.user.sub,
@@ -99,12 +101,15 @@ export class ConversationsController {
     @Req() req: Request & { user: JwtPayload },
     @Param('livekitRoomName') livekitRoomName: string,
   ) {
-    const conversationId = await this.roomLinks.resolveConversationForParticipant({
-      livekitRoomName,
-      userId: req.user.sub,
-    });
+    const conversationId =
+      await this.roomLinks.resolveConversationForParticipant({
+        livekitRoomName,
+        userId: req.user.sub,
+      });
     if (!conversationId) {
-      throw new NotFoundException('Комната не привязана к чату или нет доступа');
+      throw new NotFoundException(
+        'Комната не привязана к чату или нет доступа',
+      );
     }
     return { conversationId };
   }

@@ -111,7 +111,9 @@ export class FriendshipService {
     return this.friendshipRepo
       .createQueryBuilder('f')
       .where('f.status = :st', { st: 'pending' })
-      .andWhere('(f.userAId = :uid OR f.userBId = :uid)', { uid: currentUserId })
+      .andWhere('(f.userAId = :uid OR f.userBId = :uid)', {
+        uid: currentUserId,
+      })
       .andWhere('f.requesterId != :uid', { uid: currentUserId })
       .getCount();
   }
@@ -120,7 +122,9 @@ export class FriendshipService {
     return this.friendshipRepo
       .createQueryBuilder('f')
       .where('f.status = :st', { st: 'pending' })
-      .andWhere('(f.userAId = :uid OR f.userBId = :uid)', { uid: currentUserId })
+      .andWhere('(f.userAId = :uid OR f.userBId = :uid)', {
+        uid: currentUserId,
+      })
       .andWhere('f.requesterId = :uid', { uid: currentUserId })
       .getCount();
   }
@@ -328,7 +332,11 @@ export class FriendshipService {
   /** Нельзя отправлять сообщения в личку, если собеседник заблокировал вас. */
   async assertCanSendDirectMessage(
     senderId: string,
-    conversation: { type: string; userAId: string | null; userBId: string | null },
+    conversation: {
+      type: string;
+      userAId: string | null;
+      userBId: string | null;
+    },
   ): Promise<void> {
     if (conversation.type !== 'direct') return;
     const a = conversation.userAId;

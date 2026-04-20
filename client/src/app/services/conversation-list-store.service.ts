@@ -38,6 +38,10 @@ export class ConversationListStoreService {
   /** True пока идёт начальная подгрузка активного списка (из TabsPage) — ChatShell не дублирует refresh. */
   private bootstrapInFlight = false;
   private shellEmptyRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly processedIncomingMessageIds = new Set<string>();
+  private readonly processedIncomingMessageQueue: string[] = [];
+  private readonly maxProcessedIncomingMessages = 500;
+  private readonly pendingConversationRowFetch = new Set<string>();
 
   /** После полной подмены списка с сервера — подрезать typing в shell по известным id. */
   readonly listReplaced$ = new Subject<string[]>();
@@ -170,7 +174,6 @@ export class ConversationListStoreService {
         const list = this.sortConversations(rows ?? []);
         this.activeConversations.set(list);
         this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
-        this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
         this.listReplaced$.next(list.map((c) => c.id));
         this.syncBrowserTabIndicator();
       },
@@ -231,7 +234,6 @@ export class ConversationListStoreService {
           this.activeConversations.set(list);
           this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
           this.syncBrowserTabIndicator();
-          this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
           this.listReplaced$.next(list.map((c) => c.id));
         },
         error: () => {},
@@ -259,12 +261,9 @@ export class ConversationListStoreService {
             this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
           }
           this.syncBrowserTabIndicator();
-          this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
           this.listReplaced$.next(list.map((c) => c.id));
         },
-        error: () => {
-          this.chatSocket.syncListConversationRooms(this.conversations().map((c) => c.id));
-        },
+        error: () => {},
       });
   }
 
@@ -276,7 +275,6 @@ export class ConversationListStoreService {
         this.activeConversations.set(list);
         this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
         this.syncBrowserTabIndicator();
-        this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
         this.listReplaced$.next(list.map((c) => c.id));
       },
       error: () => {},
@@ -296,7 +294,6 @@ export class ConversationListStoreService {
           this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
         }
         this.syncBrowserTabIndicator();
-        this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
         this.listReplaced$.next(list.map((c) => c.id));
       },
       error: () => {},
@@ -367,10 +364,6 @@ export class ConversationListStoreService {
         typeof p.lastFetchAt.archived === 'number'
       ) {
         this.lastFetchAt.set(p.lastFetchAt);
-      }
-      const list = this.conversations();
-      if (list.length) {
-        this.chatSocket.syncListConversationRooms(list.map((c) => c.id));
       }
     } catch {
       /* битый JSON */
@@ -489,7 +482,9 @@ export class ConversationListStoreService {
   }
 
   private onIncomingMessage(msg: IncomingChatMessage): void {
+    if (this.alreadyProcessedIncomingMessage(msg.id)) return;
     const myId = this.currentUserId();
+    const openedConversationId = this.openedConversationId();
 
     const apply = (
       list: ConversationListItem[],
@@ -506,6 +501,7 @@ export class ConversationListStoreService {
       const nextUnreadCount = (() => {
         if (item.type === 'self') return 0;
         if (isFromMe) return item.unreadCount;
+        if (openedConversationId === msg.conversationId) return item.unreadCount;
         if (myId == null) return item.unreadCount;
         return msgAfterMyReadSeq ? item.unreadCount + 1 : item.unreadCount;
       })();
@@ -566,7 +562,45 @@ export class ConversationListStoreService {
     }
     if (resA.changed || resB.changed) {
       this.syncBrowserTabIndicatorWithList(this.conversations());
+      return;
     }
+    this.fetchConversationRowIfMissing(msg.conversationId);
+  }
+
+  private alreadyProcessedIncomingMessage(messageId: string): boolean {
+    if (!messageId) return false;
+    if (this.processedIncomingMessageIds.has(messageId)) return true;
+    this.processedIncomingMessageIds.add(messageId);
+    this.processedIncomingMessageQueue.push(messageId);
+    if (this.processedIncomingMessageQueue.length > this.maxProcessedIncomingMessages) {
+      const evicted = this.processedIncomingMessageQueue.shift();
+      if (evicted) this.processedIncomingMessageIds.delete(evicted);
+    }
+    return false;
+  }
+
+  private fetchConversationRowIfMissing(conversationId: string): void {
+    if (!conversationId || this.pendingConversationRowFetch.has(conversationId)) return;
+    const hasRow = (list: ConversationListItem[]) => list.some((c) => c.id === conversationId);
+    if (hasRow(this.activeConversations()) || hasRow(this.archivedConversations())) return;
+    this.pendingConversationRowFetch.add(conversationId);
+    this.fetchConversationList$(false)
+      .pipe(finalize(() => this.pendingConversationRowFetch.delete(conversationId)))
+      .subscribe({
+        next: (rows) => {
+          const list = this.sortConversations(rows ?? []);
+          const row = list.find((c) => c.id === conversationId);
+          if (!row) {
+            this.invalidatePullActiveSilently();
+            return;
+          }
+          this.activeConversations.update((prev) => this.sortConversations([row, ...prev.filter((c) => c.id !== row.id)]));
+          this.lastFetchAt.update((t) => ({ ...t, active: Date.now() }));
+          this.syncBrowserTabIndicator();
+          this.listReplaced$.next(this.activeConversations().map((c) => c.id));
+        },
+        error: () => {},
+      });
   }
 
   private syncBrowserTabIndicatorWithList(list: ConversationListItem[]): void {

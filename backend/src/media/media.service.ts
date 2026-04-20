@@ -36,7 +36,9 @@ export class MediaService {
     conversationId: string,
   ): Promise<boolean> {
     if (viewerId === senderId) return false;
-    const convo = await this.convoRepo.findOne({ where: { id: conversationId } });
+    const convo = await this.convoRepo.findOne({
+      where: { id: conversationId },
+    });
     if (!convo || convo.type !== 'direct') return false;
     const pair = normalizePair(viewerId, senderId);
     const row = await this.friendshipRepo.findOne({ where: pair });

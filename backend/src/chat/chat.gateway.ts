@@ -152,7 +152,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       void this.users
         .recordLastSeenAt(userId)
         .then((lastSeenAt) => {
-          this.server.to('presence').emit('user:offline', { userId, lastSeenAt });
+          this.server
+            .to('presence')
+            .emit('user:offline', { userId, lastSeenAt });
         })
         .catch(() => {
           this.server.to('presence').emit('user:offline', { userId });
@@ -162,9 +164,53 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.onlineSocketCountByUserId.set(userId, prev - 1);
   }
 
+  /** Push в комнаты `user:{id}` всех участников диалога (модель «как в Telegram»). */
+  private pushToConversationParticipants(
+    conversationId: string,
+    event: string,
+    payload: unknown,
+  ): void {
+    void this.emitToConversationParticipants(
+      conversationId,
+      event,
+      payload,
+    ).catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        `push ${event} to conversation ${conversationId}: ${msg}`,
+      );
+    });
+  }
+
+  private async emitToConversationParticipants(
+    conversationId: string,
+    event: string,
+    payload: unknown,
+  ): Promise<void> {
+    const rawUserIds =
+      await this.conversations.listParticipantUserIds(conversationId);
+    const userIds = [
+      ...new Set(
+        rawUserIds.filter((uid) => typeof uid === 'string' && uid.length > 0),
+      ),
+    ];
+    if (userIds.length === 0) {
+      this.logger.warn(
+        `push ${event} skipped for conversation ${conversationId}: no participants`,
+      );
+      return;
+    }
+    this.socketTraffic(
+      `${G}[OUT] ✓ → ${event}${X} ${JSON.stringify({ conversationId, receivers: userIds.length })}`,
+    );
+    for (const uid of userIds) {
+      this.server.to(`user:${uid}`).emit(event, payload);
+    }
+  }
+
   /**
-   * Подписка на диалог: клиент входит в комнату conversation:{id}.
-   * События новых сообщений приходят в эту комнату.
+   * Устарело: доставка сообщений идёт в `user:{userId}` при подключении.
+   * Оставлено для совместимости со старыми клиентами (join в пустую комнату не мешает).
    */
   @SubscribeMessage('conversation:join')
   handleJoinConversation(
@@ -194,20 +240,32 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   /**
-   * Typing indicator: рассылаем в комнату диалога (кроме отправителя).
+   * Рассылаем typing остальным участникам в их персональные комнаты `user:{id}`.
    */
   @SubscribeMessage('typing')
-  handleTyping(
+  async handleTyping(
     client: AuthenticatedSocket,
     payload: { conversationId: string; isTyping: boolean },
-  ): void {
-    this.socketTraffic(`${B}[IN] ← typing${X} ${JSON.stringify(payload ?? {})}`);
+  ): Promise<void> {
+    this.socketTraffic(
+      `${B}[IN] ← typing${X} ${JSON.stringify(payload ?? {})}`,
+    );
     const { conversationId, isTyping } = payload ?? {};
     if (!conversationId || typeof conversationId !== 'string') return;
-    const room = `conversation:${conversationId}`;
     const out = { conversationId, userId: client.userId, isTyping: !!isTyping };
     this.socketTraffic(`${G}[OUT] ✓ → typing${X} ${JSON.stringify(out)}`);
-    client.to(room).emit('typing', out);
+    const senderId = client.userId;
+    try {
+      const userIds =
+        await this.conversations.listParticipantUserIds(conversationId);
+      for (const uid of userIds) {
+        if (senderId && uid === senderId) continue;
+        this.server.to(`user:${uid}`).emit('typing', out);
+      }
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      this.logger.warn(`typing broadcast failed: ${msg}`);
+    }
   }
 
   @SubscribeMessage('conversation:list')
@@ -269,7 +327,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
     try {
       const conversation = await this.conversations.getConversation(id, userId);
-      this.socketTraffic(`${G}[OUT] ✓ → conversation:get${X} {"conversationId":"${id}"}`);
+      this.socketTraffic(
+        `${G}[OUT] ✓ → conversation:get${X} {"conversationId":"${id}"}`,
+      );
       // Debug: покажем lastReadAt участников (важно для отладки read-receipts).
       const convoAny = conversation as any;
       const participants: Array<{ userId: string; lastReadAt: string | null }> =
@@ -289,7 +349,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return { conversation };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
-      this.socketTraffic(`${R}[OUT] ✗ → conversation:get (error)${X} {"error":"${msg}"}`);
+      this.socketTraffic(
+        `${R}[OUT] ✗ → conversation:get (error)${X} {"error":"${msg}"}`,
+      );
       return { error: msg };
     }
   }
@@ -377,11 +439,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         userId,
         messageId,
       );
-      const room = `conversation:${conversationId}`;
-      this.server.to(room).emit('conversation:pinned', {
+      this.pushToConversationParticipants(
         conversationId,
-        pinnedMessage,
-      });
+        'conversation:pinned',
+        {
+          conversationId,
+          pinnedMessage,
+        },
+      );
       this.socketTraffic(`${G}[OUT] ✓ → conversation:pin${X}`);
       return { pinnedMessage };
     } catch (e: unknown) {
@@ -422,8 +487,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         messageId,
         emoji,
       );
-      const room = `conversation:${conversationId}`;
-      this.server.to(room).emit('message:reactions', {
+      this.pushToConversationParticipants(conversationId, 'message:reactions', {
         conversationId,
         messageId,
         reactions,
@@ -479,7 +543,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         messages: messages.map((m) => ({
           ...m,
           createdAt: toIso(m.createdAt),
-          editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
+          editedAt: m.editedAt ? toIso(m.editedAt) : null,
           reactions: m.reactions ?? [],
         })),
       };
@@ -544,7 +608,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         messages: messages.map((m) => ({
           ...m,
           createdAt: toIso(m.createdAt),
-          editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
+          editedAt: m.editedAt ? toIso(m.editedAt) : null,
           reactions: m.reactions ?? [],
         })),
       };
@@ -595,7 +659,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         content: m.content,
         attachments: [],
         createdAt: toIso(m.createdAt),
-        editedAt: m.editedAt ? toIso(m.editedAt as Date) : null,
+        editedAt: m.editedAt ? toIso(m.editedAt) : null,
         reactions: [],
         ...(m.forwardedFrom ? { forwardedFrom: m.forwardedFrom } : {}),
       }));
@@ -666,7 +730,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         ...res.before.map((x) => x.id),
         ...res.after.map((x) => x.id),
       ];
-      const reactionMap = await this.messages.getReactionGroupsForMessages(allIds);
+      const reactionMap =
+        await this.messages.getReactionGroupsForMessages(allIds);
       const mapMsg = (m: any): ChatMessagePayload => ({
         id: m.id,
         conversationId: m.conversationId,
@@ -767,7 +832,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const payloadOut: ChatMessagePayload = {
         ...message,
         createdAt: toIso(message.createdAt),
-        editedAt: message.editedAt ? toIso(message.editedAt as Date) : null,
+        editedAt: message.editedAt ? toIso(message.editedAt) : null,
         reactions: message.reactions ?? [],
       };
       this.emitNewMessage(conversationId, payloadOut);
@@ -777,7 +842,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return { message: payloadOut };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
-      this.socketTraffic(`${R}[OUT] ✗ → message:send (error)${X} {"error":"${msg}"}`);
+      this.socketTraffic(
+        `${R}[OUT] ✗ → message:send (error)${X} {"error":"${msg}"}`,
+      );
       return { error: msg };
     }
   }
@@ -822,20 +889,22 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const payloadOut: ChatMessagePayload = {
         ...message,
         createdAt: toIso(message.createdAt),
-        editedAt: message.editedAt ? toIso(message.editedAt as Date) : null,
+        editedAt: message.editedAt ? toIso(message.editedAt) : null,
         reactions: message.reactions ?? [],
       };
-      const room = `conversation:${conversationId}`;
-      this.server
-        .to(room)
-        .emit('message:updated', { conversationId, message: payloadOut });
+      this.pushToConversationParticipants(conversationId, 'message:updated', {
+        conversationId,
+        message: payloadOut,
+      });
       this.socketTraffic(
         `${G}[OUT] ✓ → message:edit${X} {"messageId":"${payloadOut.id}"}`,
       );
       return { message: payloadOut };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
-      this.socketTraffic(`${R}[OUT] ✗ → message:edit (error)${X} {"error":"${msg}"}`);
+      this.socketTraffic(
+        `${R}[OUT] ✗ → message:edit (error)${X} {"error":"${msg}"}`,
+      );
       return { error: msg };
     }
   }
@@ -849,7 +918,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       keepAttachmentKeys?: string[];
     },
   ): Promise<
-    { message: ChatMessagePayload } | { deletedIds: string[] } | { error: string }
+    | { message: ChatMessagePayload }
+    | { deletedIds: string[] }
+    | { error: string }
   > {
     this.socketTraffic(
       `${B}[IN] ← message:attachments${X} ${JSON.stringify({
@@ -862,7 +933,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = payload?.conversationId;
     const messageId = payload?.messageId;
     const keepAttachmentKeys = Array.isArray(payload?.keepAttachmentKeys)
-      ? payload.keepAttachmentKeys.filter((k): k is string => typeof k === 'string')
+      ? payload.keepAttachmentKeys.filter(
+          (k): k is string => typeof k === 'string',
+        )
       : [];
     if (!userId) {
       this.socketTraffic(
@@ -889,17 +962,20 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         messageId,
         keepAttachmentKeys,
       );
-      const room = `conversation:${conversationId}`;
       if (result.deleted) {
-        this.server.to(room).emit('message:deleted', {
+        this.pushToConversationParticipants(conversationId, 'message:deleted', {
           conversationId,
           messageIds: [result.messageId],
         });
         if (result.pinCleared) {
-          this.server.to(room).emit('conversation:pinned', {
+          this.pushToConversationParticipants(
             conversationId,
-            pinnedMessage: null,
-          });
+            'conversation:pinned',
+            {
+              conversationId,
+              pinnedMessage: null,
+            },
+          );
         }
         this.socketTraffic(
           `${G}[OUT] ✓ → message:attachments (deleted)${X} {"messageId":"${result.messageId}"}`,
@@ -914,16 +990,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         content: result.content,
         attachments: result.attachments,
         createdAt: toIso(result.createdAt),
-        editedAt: result.editedAt ? toIso(result.editedAt as Date) : null,
+        editedAt: result.editedAt ? toIso(result.editedAt) : null,
         replyToId: result.replyToId ?? null,
         reactions: result.reactions ?? [],
         ...(result.forwardedFrom
           ? { forwardedFrom: result.forwardedFrom }
           : {}),
       };
-      this.server
-        .to(room)
-        .emit('message:updated', { conversationId, message: payloadOut });
+      this.pushToConversationParticipants(conversationId, 'message:updated', {
+        conversationId,
+        message: payloadOut,
+      });
       this.socketTraffic(
         `${G}[OUT] ✓ → message:attachments${X} {"messageId":"${payloadOut.id}"}`,
       );
@@ -974,14 +1051,19 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         userId,
         messageIds,
       );
-      const room = `conversation:${conversationId}`;
-      this.server
-        .to(room)
-        .emit('message:deleted', { conversationId, messageIds: deletedIds });
+      this.pushToConversationParticipants(conversationId, 'message:deleted', {
+        conversationId,
+        messageIds: deletedIds,
+      });
       if (pinCleared) {
-        this.server
-          .to(room)
-          .emit('conversation:pinned', { conversationId, pinnedMessage: null });
+        this.pushToConversationParticipants(
+          conversationId,
+          'conversation:pinned',
+          {
+            conversationId,
+            pinnedMessage: null,
+          },
+        );
       }
       this.socketTraffic(
         `${G}[OUT] ✓ → message:delete${X} {"deletedIds":${deletedIds.length}}`,
@@ -989,7 +1071,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return { deletedIds };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
-      this.socketTraffic(`${R}[OUT] ✗ → message:delete (error)${X} {"error":"${msg}"}`);
+      this.socketTraffic(
+        `${R}[OUT] ✗ → message:delete (error)${X} {"error":"${msg}"}`,
+      );
       return { error: msg };
     }
   }
@@ -998,9 +1082,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleConversationRead(
     client: AuthenticatedSocket,
     payload: { conversationId?: string; lastReadSeq?: number },
-  ): Promise<
-    { lastReadSeq: number; unreadCount: number } | { error: string }
-  > {
+  ): Promise<{ lastReadSeq: number; unreadCount: number } | { error: string }> {
     this.socketTraffic(
       `${B}[IN] ← conversation:read${X} ${JSON.stringify({
         conversationId: payload?.conversationId,
@@ -1074,7 +1156,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         userId,
         otherUserId,
       );
-      this.socketTraffic(`${G}[OUT] ✓ → conversation:direct${X} {"id":"${convo.id}"}`);
+      this.socketTraffic(
+        `${G}[OUT] ✓ → conversation:direct${X} {"id":"${convo.id}"}`,
+      );
       return { id: convo.id };
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Unknown error';
@@ -1098,8 +1182,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         senderId: message.senderId,
       })}`,
     );
-    const room = `conversation:${conversationId}`;
-    this.server.to(room).emit('message', message);
+    this.pushToConversationParticipants(conversationId, 'message', message);
   }
 
   /**
@@ -1117,10 +1200,11 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         conversationId,
         userId,
         lastReadSeq,
-        ...(readerUnreadCount !== undefined ? { unreadCount: readerUnreadCount } : {}),
+        ...(readerUnreadCount !== undefined
+          ? { unreadCount: readerUnreadCount }
+          : {}),
       })}`,
     );
-    const room = `conversation:${conversationId}`;
     const payload: {
       conversationId: string;
       userId: string;
@@ -1134,7 +1218,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (readerUnreadCount !== undefined) {
       payload.unreadCount = readerUnreadCount;
     }
-    this.server.to(room).emit('read-status', payload);
+    this.pushToConversationParticipants(conversationId, 'read-status', payload);
   }
 
   /** Заблокированный — сразу обновить клиент (фото/статус), без смены чата. */
@@ -1149,7 +1233,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     notifyUserId: string,
     payload: { unblockedByUserId: string; conversationId: string | null },
   ): void {
-    this.server.to(`user:${notifyUserId}`).emit('friendship:unblocked', payload);
+    this.server
+      .to(`user:${notifyUserId}`)
+      .emit('friendship:unblocked', payload);
   }
 
   /**

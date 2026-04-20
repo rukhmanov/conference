@@ -7,6 +7,8 @@ import { CHAT_TAB_SYNC_STORAGE_KEY, ChatSocketService } from './services/chat-so
 import { PushRegistrationService } from './services/push-registration.service';
 import { AppIconBadgeService } from './services/app-icon-badge.service';
 import { ConversationListRefreshService } from './services/conversation-list-refresh.service';
+import { ConversationListStoreService } from './services/conversation-list-store.service';
+import { ChatRuntimeNotificationService } from './services/chat-runtime-notification.service';
 
 @Component({
   selector: 'app-root',
@@ -20,6 +22,8 @@ export class AppComponent implements OnInit, OnDestroy {
   private push = inject(PushRegistrationService);
   private iconBadge = inject(AppIconBadgeService);
   private convListRefresh = inject(ConversationListRefreshService);
+  private conversationListStore = inject(ConversationListStoreService);
+  private runtimeNotifications = inject(ChatRuntimeNotificationService);
 
   private readonly onStorageTabSync = (e: StorageEvent): void => {
     if (e.key !== CHAT_TAB_SYNC_STORAGE_KEY || e.newValue == null) return;
@@ -28,6 +32,8 @@ export class AppComponent implements OnInit, OnDestroy {
   };
 
   ngOnInit(): void {
+    this.runtimeNotifications.init();
+    this.conversationListStore.bootstrapActiveIfEmpty();
     const token = localStorage.getItem('auth_token');
     if (token) {
       this.chatSocket.connect(token);

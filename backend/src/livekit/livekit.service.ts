@@ -42,11 +42,15 @@ export class LivekitService {
     let pub = process.env.LIVEKIT_PUBLIC_URL?.trim() || '';
     let lk = process.env.LIVEKIT_URL?.trim() || '';
     if (pub && this.isDeadLegacyLiveKitHost(pub)) {
-      this.logger.warn('LIVEKIT_PUBLIC_URL указывает на недоступный conference.parsefal.ru — игнорируется');
+      this.logger.warn(
+        'LIVEKIT_PUBLIC_URL указывает на недоступный conference.parsefal.ru — игнорируется',
+      );
       pub = '';
     }
     if (lk && this.isDeadLegacyLiveKitHost(lk)) {
-      this.logger.warn('LIVEKIT_URL указывает на недоступный conference.parsefal.ru — игнорируется');
+      this.logger.warn(
+        'LIVEKIT_URL указывает на недоступный conference.parsefal.ru — игнорируется',
+      );
       lk = '';
     }
 

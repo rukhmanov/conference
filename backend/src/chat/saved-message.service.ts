@@ -1,7 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { SavedMessage } from './entities/saved-message.entity';
@@ -30,15 +27,18 @@ export class SavedMessageService {
     return this.savedRepo.exist({ where: { userId, messageId } });
   }
 
-  async saveMessage(userId: string, messageId: string): Promise<{ saved: true }> {
+  async saveMessage(
+    userId: string,
+    messageId: string,
+  ): Promise<{ saved: true }> {
     const msg = await this.msgRepo.findOne({ where: { id: messageId } });
     if (!msg) throw new NotFoundException('Message not found');
     await this.ensureParticipant(msg.conversationId, userId);
-    const existing = await this.savedRepo.findOne({ where: { userId, messageId } });
+    const existing = await this.savedRepo.findOne({
+      where: { userId, messageId },
+    });
     if (existing) return { saved: true };
-    await this.savedRepo.save(
-      this.savedRepo.create({ userId, messageId }),
-    );
+    await this.savedRepo.save(this.savedRepo.create({ userId, messageId }));
     return { saved: true };
   }
 
@@ -46,7 +46,10 @@ export class SavedMessageService {
     await this.savedRepo.delete({ userId, messageId });
   }
 
-  async listSaved(userId: string, limit = 40): Promise<{
+  async listSaved(
+    userId: string,
+    limit = 40,
+  ): Promise<{
     items: Array<{
       messageId: string;
       conversationId: string;

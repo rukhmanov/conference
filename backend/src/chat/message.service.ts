@@ -13,7 +13,10 @@ import { Message } from './entities/message.entity';
 import { MessageReaction } from './entities/message-reaction.entity';
 import { SavedMessage } from './entities/saved-message.entity';
 import { ConversationParticipant } from './entities/conversation-participant.entity';
-import { Conversation, type ConversationType } from './entities/conversation.entity';
+import {
+  Conversation,
+  type ConversationType,
+} from './entities/conversation.entity';
 import { StorageService } from '../media/storage.service';
 import { peerRestrictsViewerInDirect } from './block-status.util';
 import { FriendshipService } from './friendship.service';
@@ -186,7 +189,9 @@ export class MessageService implements OnModuleInit {
     return map.get(messageId) ?? [];
   }
 
-  private async loadConversation(conversationId: string): Promise<Conversation | null> {
+  private async loadConversation(
+    conversationId: string,
+  ): Promise<Conversation | null> {
     return this.convoRepo.findOne({ where: { id: conversationId } });
   }
 
@@ -318,7 +323,9 @@ export class MessageService implements OnModuleInit {
   }
 
   /** Параллельные presign/getUrl с ограничением одновременных запросов к хранилищу. */
-  private async prefetchUrlsForKeys(keys: string[]): Promise<Map<string, string>> {
+  private async prefetchUrlsForKeys(
+    keys: string[],
+  ): Promise<Map<string, string>> {
     const unique = [...new Set(keys.filter(Boolean))];
     if (!unique.length) return new Map();
     const concurrency = 16;
@@ -351,7 +358,9 @@ export class MessageService implements OnModuleInit {
     }));
   }
 
-  private forwardedFromPublic(m: Message): MessageForwardedFromPublic | undefined {
+  private forwardedFromPublic(
+    m: Message,
+  ): MessageForwardedFromPublic | undefined {
     if (!m.forwardedFromMessageId || !m.forwardedFromSenderId) return undefined;
     return {
       messageId: m.forwardedFromMessageId,
@@ -363,18 +372,14 @@ export class MessageService implements OnModuleInit {
   private async resolveSenderDisplayName(senderId: string): Promise<string> {
     const u = await this.users.findById(senderId);
     return (
-      u?.displayName?.trim() ||
-      (u?.username ? `@${u.username}` : '') ||
-      'User'
+      u?.displayName?.trim() || (u?.username ? `@${u.username}` : '') || 'User'
     );
   }
 
   /** Карта цитат replyTo по id (один запрос с IN вместо OR по id). */
   private async fetchReplySnapshotMap(
     replyToIds: string[],
-  ): Promise<
-    Map<string, { id: string; content: string; senderId: string }>
-  > {
+  ): Promise<Map<string, { id: string; content: string; senderId: string }>> {
     const replyMap = new Map<
       string,
       { id: string; content: string; senderId: string }
@@ -415,12 +420,15 @@ export class MessageService implements OnModuleInit {
     );
     const keys: string[] = [];
     for (const m of rows) {
-      if (this.directHidesPeerAttachments(convo, viewerId, m.senderId, hideMap)) continue;
+      if (this.directHidesPeerAttachments(convo, viewerId, m.senderId, hideMap))
+        continue;
       for (const a of m.attachments ?? []) keys.push(a.key);
     }
     const urlByKey = await this.prefetchUrlsForKeys(keys);
     return rows.map((m) => {
-      if (this.directHidesPeerAttachments(convo, viewerId, m.senderId, hideMap)) {
+      if (
+        this.directHidesPeerAttachments(convo, viewerId, m.senderId, hideMap)
+      ) {
         return [];
       }
       return this.mapAttachmentsWithUrlMap(m.attachments, urlByKey);
@@ -481,7 +489,9 @@ export class MessageService implements OnModuleInit {
       ),
     ]);
 
-    const reactionMap = await this.reactionGroupsByMessageIds(rows.map((r) => r.id));
+    const reactionMap = await this.reactionGroupsByMessageIds(
+      rows.map((r) => r.id),
+    );
 
     const result: Array<{
       id: string;
@@ -572,7 +582,9 @@ export class MessageService implements OnModuleInit {
       ),
     ]);
 
-    const reactionMap = await this.reactionGroupsByMessageIds(rows.map((r) => r.id));
+    const reactionMap = await this.reactionGroupsByMessageIds(
+      rows.map((r) => r.id),
+    );
 
     const result: Array<{
       id: string;
@@ -631,7 +643,7 @@ export class MessageService implements OnModuleInit {
     userId: string;
     query: string;
     limit?: number;
-  }  ): Promise<
+  }): Promise<
     {
       id: string;
       conversationId: string;
@@ -847,7 +859,7 @@ export class MessageService implements OnModuleInit {
         throw new BadRequestException('content or attachments required');
       }
       if (text.length > 5000) throw new BadRequestException('content too long');
-      if (hasAttachments && attachments!.length > 10) {
+      if (hasAttachments && attachments.length > 10) {
         throw new BadRequestException('max 10 attachments per message');
       }
 
@@ -872,7 +884,7 @@ export class MessageService implements OnModuleInit {
       }
 
       attachmentRows = hasAttachments
-        ? attachments!.map((a) => ({
+        ? attachments.map((a) => ({
             type: a.type,
             key: a.key,
             durationMs: a.durationMs,
@@ -881,7 +893,9 @@ export class MessageService implements OnModuleInit {
     }
 
     const hasAttachmentsForPush = attachmentRows.length > 0;
-    const effectiveReplyToId = forwardFrom?.messageId ? null : (replyToId ?? null);
+    const effectiveReplyToId = forwardFrom?.messageId
+      ? null
+      : (replyToId ?? null);
 
     const participantRows = await this.partRepo.find({
       where: { conversationId },
@@ -972,8 +986,7 @@ export class MessageService implements OnModuleInit {
         ? {
             messageId: forwardedFromMessageId,
             senderId: forwardedFromSenderId,
-            senderDisplayName:
-              (forwardedFromSenderName ?? '').trim() || '…',
+            senderDisplayName: (forwardedFromSenderName ?? '').trim() || '…',
           }
         : undefined;
 
@@ -1073,10 +1086,7 @@ export class MessageService implements OnModuleInit {
         where: { id: conversationId },
         select: ['id', 'pinnedMessageId'],
       });
-      if (
-        convo?.pinnedMessageId &&
-        ids.includes(convo.pinnedMessageId)
-      ) {
+      if (convo?.pinnedMessageId && ids.includes(convo.pinnedMessageId)) {
         convo.pinnedMessageId = null;
         await this.convoRepo.save(convo);
         pinCleared = true;
@@ -1092,7 +1102,9 @@ export class MessageService implements OnModuleInit {
   }
 
   /** Удалить все сообщения диалога и файлы вложений (для удаления группы). */
-  async deleteAllMessagesForConversation(conversationId: string): Promise<void> {
+  async deleteAllMessagesForConversation(
+    conversationId: string,
+  ): Promise<void> {
     const messages = await this.msgRepo.find({ where: { conversationId } });
     const keysToDelete = new Set<string>();
     for (const m of messages) {
@@ -1227,7 +1239,9 @@ export class MessageService implements OnModuleInit {
       throw new BadRequestException('attachment key mismatch');
     }
 
-    const removedKeys = current.map((a) => a.key).filter((k) => !keepSet.has(k));
+    const removedKeys = current
+      .map((a) => a.key)
+      .filter((k) => !keepSet.has(k));
     const text = (msg.content ?? '').trim();
 
     if (nextRows.length === 0 && !text) {

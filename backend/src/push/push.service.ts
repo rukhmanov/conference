@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { PushDevice } from './entities/push-device.entity';
@@ -44,8 +40,7 @@ export class PushService {
     if (!deviceToken) {
       throw new BadRequestException('invalid token');
     }
-    const platform =
-      dto.platform === 'android' ? 'android' : 'ios';
+    const platform = dto.platform === 'android' ? 'android' : 'ios';
 
     const existing = await this.deviceRepo.findOne({
       where: { userId, deviceToken },

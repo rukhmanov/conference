@@ -17,7 +17,10 @@ import { JwtAuthGuard, JwtPayload } from '../auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { UserService } from './user.service';
 import type { DirectBlockStatus } from './block-status.util';
-import { FriendshipService, type FriendshipRelation } from './friendship.service';
+import {
+  FriendshipService,
+  type FriendshipRelation,
+} from './friendship.service';
 
 function toMeResponse(user: {
   id: string;
@@ -112,7 +115,10 @@ export class UsersController {
     let blockStatus: DirectBlockStatus = 'none';
     let friendshipStatus: FriendshipRelation | undefined;
     if (viewerId) {
-      hide = await this.friendships.shouldHideProfileFromOwner(user.id, viewerId);
+      hide = await this.friendships.shouldHideProfileFromOwner(
+        user.id,
+        viewerId,
+      );
       blockStatus = await this.friendships.getBlockStatus(viewerId, user.id);
       friendshipStatus = await this.friendships.getFriendshipRelation(
         viewerId,

@@ -874,7 +874,6 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.flushDraftPersistTimer();
           this.threadCache.put(prev, this.captureThreadState());
           this.draftStorage.save(prev, this.draft());
-          this.chatSocket.leaveConversation(prev);
           this.revokeLocalAttachmentBlobUrls();
         }
         this.conversationId.set(id);
@@ -1753,7 +1752,6 @@ export class ChatPage implements AfterViewInit, OnDestroy {
           this.chatSocket.markAsRead(id, readSeq).subscribe({ error: () => {} });
         }
       }
-      this.chatSocket.leaveConversation(id);
     }
     this.detachBottomPinObserver();
     if (this.attachmentWarmDebounce != null) {
@@ -2218,7 +2216,6 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.lastOlderHistoryScrollTriggerAtMs = 0;
 
     this.unreadEntryLandingScrollTop = null;
-    this.chatSocket.joinConversation(id);
 
     const cached = useDeepLinkAnchor ? undefined : this.threadCache.get(id);
     const restoredFromCache = !!cached;

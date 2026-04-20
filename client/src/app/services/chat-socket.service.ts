@@ -134,16 +134,13 @@ export class ChatSocketService implements OnDestroy {
   private token: string | null = null;
   private connecting = false;
 
-  /**
-   * Диалоги из последнего списка чатов: подписка сохраняется при уходе на «Контакты» / другой таб Ionic,
-   * иначе сокет выходит из всех conversation:* и перестаёт получать message/read-status.
-   */
-  private listSubscriptionIds = new Set<string>();
   private bumpListTimer: ReturnType<typeof setTimeout> | null = null;
 
   private friendshipChangedSubject = new Subject<FriendshipChangedEvent>();
   /** Блок / разблок с сервера (другая сторона) — обновить UI без ожидания list. */
   readonly friendshipChanged$ = this.friendshipChangedSubject.asObservable();
+  private reconnectSubject = new Subject<void>();
+  readonly reconnect$ = this.reconnectSubject.asObservable();
 
   /** Новое сообщение в диалоге (от других участников) */
   private messageSubject = new Subject<IncomingChatMessage>();
@@ -183,7 +180,7 @@ export class ChatSocketService implements OnDestroy {
   }>();
   readonly messageReactions$ = this.messageReactionsSubject.asObservable();
 
-  /** userId пользователей с хотя бы одним активным сокетом (вкладка открыта и чат подключён). */
+  /** userId пользователей с хотя бы одним активным сокетом (подключены к чату). */
   private onlineUserIdsState = signal<ReadonlySet<string>>(new Set());
   readonly onlineUserIds = this.onlineUserIdsState.asReadonly();
 
@@ -213,7 +210,6 @@ export class ChatSocketService implements OnDestroy {
     this.connecting = true;
     this.socket?.removeAllListeners();
     this.socket?.disconnect();
-    this.joinedConversationCounts.clear();
     this.socket = io(environment.socketUrl, {
       path: '/socket.io',
       auth: { token: authToken },
@@ -224,7 +220,6 @@ export class ChatSocketService implements OnDestroy {
     this.socket.on('connect', () => {
       this.connecting = false;
       logSocketMeta('socket connected', 'ok');
-      this.rejoinListSubscriptionRoomsAfterConnect();
     });
     this.socket.on('disconnect', (reason: string) => {
       logSocketMeta('socket disconnect: ' + reason, 'info');
@@ -238,6 +233,8 @@ export class ChatSocketService implements OnDestroy {
     });
     this.socket.on('reconnect', (attempt: number) => {
       logSocketMeta('socket reconnected after ' + attempt + ' attempt(s)', 'ok');
+      this.reconnectSubject.next();
+      this.scheduleConversationListResync('reconnect');
     });
     this.socket.on('reconnect_error', (err: Error & { message?: string }) => {
       logSocketMeta('socket reconnect_error: ' + (err?.message ?? String(err)), 'err');
@@ -363,7 +360,7 @@ export class ChatSocketService implements OnDestroy {
           blockedByUserId,
           conversationId,
         });
-        this.convListRefresh.invalidate();
+        this.scheduleConversationListResync('friendship:blocked');
       },
     );
 
@@ -382,7 +379,7 @@ export class ChatSocketService implements OnDestroy {
           unblockedByUserId,
           conversationId,
         });
-        this.convListRefresh.invalidate();
+        this.scheduleConversationListResync('friendship:unblocked');
       },
     );
 
@@ -410,70 +407,6 @@ export class ChatSocketService implements OnDestroy {
         /* приватный режим и т.п. */
       }
     }, 450);
-  }
-
-  /** Синхронизация комнаты сокета с текущим списком диалогов (маска живёт в сервисе, не в ChatShell). */
-  syncListConversationRooms(conversationIds: string[]): void {
-    if (!this.socket?.connected) {
-      const next = new Set(conversationIds.filter((id) => typeof id === 'string' && id));
-      this.listSubscriptionIds = next;
-      return;
-    }
-    const next = new Set(conversationIds.filter((id) => typeof id === 'string' && id));
-    for (const id of this.listSubscriptionIds) {
-      if (!next.has(id)) {
-        this.leaveConversation(id);
-      }
-    }
-    for (const id of next) {
-      if (!this.listSubscriptionIds.has(id)) {
-        this.joinConversation(id);
-      }
-    }
-    this.listSubscriptionIds = next;
-  }
-
-  /** После переподключения сервер забыл комнаты — восстанавливаем подписки по последнему списку чатов. */
-  private rejoinListSubscriptionRoomsAfterConnect(): void {
-    if (!this.socket?.connected || this.listSubscriptionIds.size === 0) return;
-    for (const id of this.listSubscriptionIds) {
-      const prev = this.joinedConversationCounts.get(id) ?? 0;
-      if (prev > 0) continue;
-      this.joinedConversationCounts.set(id, 1);
-      logSocketOut('conversation:join', { conversationId: id });
-      this.socket.emit('conversation:join', { conversationId: id });
-    }
-  }
-
-  private currentConversationId: string | null = null;
-  /** Счётчик ссылок на join: один и тот же сокет может быть подписан на комнату из разных компонентов. */
-  private joinedConversationCounts = new Map<string, number>();
-
-  /** Подписаться на диалог: входить в комнату и слушать сообщения. */
-  joinConversation(conversationId: string): void {
-    if (!this.socket?.connected) return;
-    const prev = this.joinedConversationCounts.get(conversationId) ?? 0;
-    this.joinedConversationCounts.set(conversationId, prev + 1);
-    if (prev === 0) {
-      this.currentConversationId = conversationId;
-      logSocketOut('conversation:join', { conversationId });
-      this.socket.emit('conversation:join', { conversationId });
-    }
-  }
-
-  /** Отписаться от диалога. */
-  leaveConversation(conversationId: string): void {
-    if (!this.socket?.connected) return;
-    const prev = this.joinedConversationCounts.get(conversationId) ?? 0;
-    if (prev === 0) return;
-    if (prev <= 1) {
-      this.joinedConversationCounts.delete(conversationId);
-      logSocketOut('conversation:leave', { conversationId });
-      this.socket.emit('conversation:leave', { conversationId });
-      if (this.currentConversationId === conversationId) this.currentConversationId = null;
-      return;
-    }
-    this.joinedConversationCounts.set(conversationId, prev - 1);
   }
 
   /** Отправить typing indicator. */
@@ -765,9 +698,6 @@ export class ChatSocketService implements OnDestroy {
     this.socket = null;
     this.token = null;
     this.connecting = false;
-    this.currentConversationId = null;
-    this.joinedConversationCounts.clear();
-    this.listSubscriptionIds.clear();
     if (this.bumpListTimer != null) {
       clearTimeout(this.bumpListTimer);
       this.bumpListTimer = null;

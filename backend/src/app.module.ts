@@ -15,7 +15,8 @@ import { MediaModule } from './media/media.module';
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => {
         const rawMax = config.get<string>('DB_POOL_MAX');
-        const poolMax = rawMax != null && rawMax !== '' ? Number.parseInt(rawMax, 10) : 10;
+        const poolMax =
+          rawMax != null && rawMax !== '' ? Number.parseInt(rawMax, 10) : 10;
         return {
           type: 'postgres',
           url: config.get<string>('DATABASE_URL'),
@@ -23,7 +24,9 @@ import { MediaModule } from './media/media.module';
           synchronize: true,
           // pg: меньше лишних connect при нагрузке; тюнинг через DB_POOL_MAX
           extra: {
-            max: Number.isFinite(poolMax) ? Math.min(50, Math.max(2, poolMax)) : 10,
+            max: Number.isFinite(poolMax)
+              ? Math.min(50, Math.max(2, poolMax))
+              : 10,
             idleTimeoutMillis: 30_000,
             connectionTimeoutMillis: 15_000,
           },

@@ -71,7 +71,10 @@ export class UserService {
    * Установить никнейм один раз (только если у пользователя ещё нет username).
    * Нельзя изменить после установки.
    */
-  async updateBio(userId: string, bio: string | null | undefined): Promise<User> {
+  async updateBio(
+    userId: string,
+    bio: string | null | undefined,
+  ): Promise<User> {
     const user = await this.userRepo.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('Пользователь не найден');
     if (bio === undefined) return user;

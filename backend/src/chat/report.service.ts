@@ -77,7 +77,10 @@ export class ReportService {
     if (!ok) throw new ForbiddenException('Not a member of this group');
   }
 
-  async create(reporterId: string, dto: CreateReportDto): Promise<ContentReport> {
+  async create(
+    reporterId: string,
+    dto: CreateReportDto,
+  ): Promise<ContentReport> {
     const targetType = dto.targetType;
     if (targetType !== 'group' && targetType !== 'message') {
       throw new BadRequestException('targetType must be group or message');
@@ -142,11 +145,17 @@ export class ReportService {
       where: { conversationId: cid, userId: reporterId },
     });
     if (!participant) {
-      throw new ForbiddenException('You are not a participant of this conversation');
+      throw new ForbiddenException(
+        'You are not a participant of this conversation',
+      );
     }
 
     const convoRow = await this.convoRepo.findOne({ where: { id: cid } });
-    if (!convoRow || convoRow.type !== 'group' || convoRow.groupId !== groupId) {
+    if (
+      !convoRow ||
+      convoRow.type !== 'group' ||
+      convoRow.groupId !== groupId
+    ) {
       throw new BadRequestException('Not a group conversation for this group');
     }
 
@@ -218,7 +227,7 @@ export class ReportService {
     const items = hasMore ? rows.slice(0, limit) : rows;
     const nextCursor =
       hasMore && items.length > 0
-        ? this.encodeReportCursor(items[items.length - 1]!)
+        ? this.encodeReportCursor(items[items.length - 1])
         : null;
     return { items, nextCursor };
   }

@@ -16,7 +16,10 @@ import { User } from './entities/user.entity';
 import { Message } from './entities/message.entity';
 import { peerRestrictsViewerInDirect } from './block-status.util';
 import type { DirectBlockStatus } from './block-status.util';
-import { FriendshipService, type FriendshipRelation } from './friendship.service';
+import {
+  FriendshipService,
+  type FriendshipRelation,
+} from './friendship.service';
 
 function normalizePair(
   a: string,
@@ -134,6 +137,15 @@ export class ConversationService implements OnModuleInit {
     if (!ok) throw new ForbiddenException('Not a participant');
   }
 
+  /** Все участники диалога — для push в персональные комнаты сокета `user:{id}`. */
+  async listParticipantUserIds(conversationId: string): Promise<string[]> {
+    const rows = await this.partRepo.find({
+      where: { conversationId },
+      select: { userId: true },
+    });
+    return rows.map((r) => r.userId);
+  }
+
   /** Обновляет lastReadAt текущего участника. Возвращает обновлённый lastReadAt. */
   async markAsRead(
     conversationId: string,
@@ -169,7 +181,9 @@ export class ConversationService implements OnModuleInit {
     conversationId: string,
     readerUserId: string,
   ): Promise<number> {
-    const convo = await this.convoRepo.findOne({ where: { id: conversationId } });
+    const convo = await this.convoRepo.findOne({
+      where: { id: conversationId },
+    });
     if (!convo || convo.type === 'self') return 0;
 
     const row = await this.msgRepo
@@ -197,7 +211,9 @@ export class ConversationService implements OnModuleInit {
     userIds: string[],
     manager?: EntityManager,
   ): Promise<Map<string, number>> {
-    const unique = [...new Set(userIds.filter((id) => typeof id === 'string' && id))];
+    const unique = [
+      ...new Set(userIds.filter((id) => typeof id === 'string' && id)),
+    ];
     const result = new Map<string, number>();
     for (const id of unique) result.set(id, 0);
     if (!unique.length) return result;
@@ -437,13 +453,15 @@ export class ConversationService implements OnModuleInit {
       friendshipWithPartner = rel;
     }
 
-    const pinnedMessage = await this.buildPinnedPreview(convo.id, convo.pinnedMessageId);
+    const pinnedMessage = await this.buildPinnedPreview(
+      convo.id,
+      convo.pinnedMessageId,
+    );
 
     return {
       id: convo.id,
       type: convo.type,
-      directCannotSend:
-        convo.type === 'direct' ? directCannotSend : undefined,
+      directCannotSend: convo.type === 'direct' ? directCannotSend : undefined,
       directBlockStatus:
         convo.type === 'direct' ? (directBlockStatus ?? 'none') : undefined,
       friendshipWithPartner:
@@ -457,32 +475,32 @@ export class ConversationService implements OnModuleInit {
           }
         : null,
       participants: participants.map((p) => {
-          const u = users.find((x) => x.id === p.userId);
-          const blockSt =
-            convo.type === 'direct' && p.userId !== userId && u != null
-              ? partnerBlockForParticipants
-              : 'none';
-          const maskPeer = peerRestrictsViewerInDirect(blockSt);
-          return {
-            userId: p.userId,
-            joinedAt: p.joinedAt,
-            lastReadSeq: p.lastReadSeq,
-            lastReadAt: p.lastReadAt,
-            user: u
-              ? {
-                  id: u.id,
-                  email: u.email,
-                  displayName: u.displayName,
-                  avatarUrl: maskPeer ? null : u.avatarUrl,
-                  username: u.username ?? null,
-                  lastSeenAt:
-                    maskPeer || !u.lastSeenAt
-                      ? null
-                      : new Date(u.lastSeenAt as string | Date).toISOString(),
-                }
-              : null,
-          };
-        }),
+        const u = users.find((x) => x.id === p.userId);
+        const blockSt =
+          convo.type === 'direct' && p.userId !== userId && u != null
+            ? partnerBlockForParticipants
+            : 'none';
+        const maskPeer = peerRestrictsViewerInDirect(blockSt);
+        return {
+          userId: p.userId,
+          joinedAt: p.joinedAt,
+          lastReadSeq: p.lastReadSeq,
+          lastReadAt: p.lastReadAt,
+          user: u
+            ? {
+                id: u.id,
+                email: u.email,
+                displayName: u.displayName,
+                avatarUrl: maskPeer ? null : u.avatarUrl,
+                username: u.username ?? null,
+                lastSeenAt:
+                  maskPeer || !u.lastSeenAt
+                    ? null
+                    : new Date(u.lastSeenAt as string | Date).toISOString(),
+              }
+            : null,
+        };
+      }),
       pinnedMessage,
       createdAt: convo.createdAt,
       updatedAt: convo.updatedAt,
@@ -530,7 +548,9 @@ export class ConversationService implements OnModuleInit {
     } | null;
   }> {
     await this.ensureParticipant(conversationId, userId);
-    const convo = await this.convoRepo.findOne({ where: { id: conversationId } });
+    const convo = await this.convoRepo.findOne({
+      where: { id: conversationId },
+    });
     if (!convo) throw new NotFoundException('Conversation not found');
     if (convo.type === 'self') {
       throw new BadRequestException('Cannot pin in this chat');
@@ -543,7 +563,10 @@ export class ConversationService implements OnModuleInit {
     }
     convo.pinnedMessageId = messageId;
     await this.convoRepo.save(convo);
-    const pinnedMessage = await this.buildPinnedPreview(conversationId, messageId);
+    const pinnedMessage = await this.buildPinnedPreview(
+      conversationId,
+      messageId,
+    );
     return { pinnedMessage };
   }
 
@@ -633,8 +656,14 @@ export class ConversationService implements OnModuleInit {
       .map((c) => c.groupId!)
       .filter(Boolean);
 
-    const [myGroupMemberships, groupMemberCountRows, others, groups, lastMsg, unreadRows] =
-      await Promise.all([
+    const [
+      myGroupMemberships,
+      groupMemberCountRows,
+      others,
+      groups,
+      lastMsg,
+      unreadRows,
+    ] = await Promise.all([
       groupIds.length
         ? this.groupMemberRepo.find({
             where: { groupId: In(groupIds), userId },
@@ -672,7 +701,7 @@ export class ConversationService implements OnModuleInit {
         .addSelect('COUNT(m.id)', 'unreadCount')
         .groupBy('m.conversationId')
         .getRawMany<{ conversationId: string; unreadCount: string }>(),
-      ]);
+    ]);
     const myGroupRoleById = new Map(
       myGroupMemberships.map((m) => [
         m.groupId,
@@ -750,7 +779,7 @@ export class ConversationService implements OnModuleInit {
             id: c.id,
             type: c.type,
             title: u?.displayName ?? 'Диалог',
-            avatarUrl: hideAvatar ? null : u?.avatarUrl ?? null,
+            avatarUrl: hideAvatar ? null : (u?.avatarUrl ?? null),
             otherUserId: otherId,
             directBlockStatus,
             myLastReadSeq:
@@ -784,8 +813,7 @@ export class ConversationService implements OnModuleInit {
           title: g?.name ?? 'Группа',
           avatarUrl: g?.avatarUrl ?? null,
           groupId: c.groupId,
-          myGroupRole:
-            gid != null ? (myGroupRoleById.get(gid) ?? null) : null,
+          myGroupRole: gid != null ? (myGroupRoleById.get(gid) ?? null) : null,
           groupMemberCount:
             gid != null ? (memberCountByGroupId.get(gid) ?? 0) : 0,
           myLastReadSeq:
@@ -800,7 +828,9 @@ export class ConversationService implements OnModuleInit {
                 content: m.content,
                 createdAt: m.createdAt,
                 senderId: m.senderId,
-                ...(m.attachments?.length ? { attachments: m.attachments } : {}),
+                ...(m.attachments?.length
+                  ? { attachments: m.attachments }
+                  : {}),
               }
             : null,
           // Важно: сортируем список диалогов по времени последнего сообщения.
