@@ -28,6 +28,7 @@ export class TabsPage {
   private contactsDataStore = inject(ContactsDataStoreService);
 
   /** Только входящие заявки (сокет `contacts:sync`). */
+  readonly chatsUnreadBadge = this.conversationListStore.chatsUnreadBadge;
   readonly contactsRequestsBadge = this.contactsRt.incomingPendingCount;
 
   constructor() {

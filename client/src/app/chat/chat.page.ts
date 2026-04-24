@@ -709,11 +709,13 @@ export class ChatPage implements AfterViewInit, OnDestroy {
     this.chatSocket.message$.pipe(takeUntil(this.destroy$)).subscribe((msg) => {
       this.threadCache.applyIncomingMessage(msg as IncomingChatMessage & { id: string });
       if (msg.conversationId !== this.conversationId()) return;
-      this.messages.update((list) => [
-        ...list,
-        { ...msg, reactions: msg.reactions ?? [] } as ChatMessage,
-      ]);
-      this.appendIncomingMessageToNewestHistoryPageSegment(msg.id);
+      let inserted = false;
+      this.messages.update((list) => {
+        if (list.some((m) => m.id === msg.id)) return list;
+        inserted = true;
+        return [...list, { ...msg, reactions: msg.reactions ?? [] } as ChatMessage];
+      });
+      if (inserted) this.appendIncomingMessageToNewestHistoryPageSegment(msg.id);
       // Автоскролл при входящих не делаем — только при своей отправке (send / голос).
       // Нельзя вызывать isNearBottom() сразу после update: scrollHeight ещё без нового пузыря,
       // кажется что «у низа», и уходит markRead до фактического показа — у отправителя ложные галочки.

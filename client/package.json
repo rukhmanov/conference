@@ -9,6 +9,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "ios": "cd client && npm run build && npx cap sync ios && npx cap open ios",
     "lint": "ng lint"
   },
   "private": true,

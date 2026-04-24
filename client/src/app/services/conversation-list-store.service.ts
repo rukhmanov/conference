@@ -54,6 +54,7 @@ export class ConversationListStoreService {
   readonly conversations = computed(() =>
     this.archiveViewMode() === 'archived' ? this.archivedConversations() : this.activeConversations(),
   );
+  readonly chatsUnreadBadge = computed(() => this.getTabUnreadCount(this.activeConversations()));
 
   readonly showChatListSkeleton = computed(() => this.loading() && this.conversations().length === 0);
 

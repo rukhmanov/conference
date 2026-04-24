@@ -3,8 +3,15 @@
   <nav class="tabs-bar" aria-label="Основные разделы">
     <a routerLink="/chat/tabs/chats" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: false }" class="tab-btn"
       aria-label="Все чаты">
-      <ion-icon name="chatbubble-outline"></ion-icon>
-      <span class="tab-label">Все чаты</span>
+      <span class="tab-btn-stack">
+        <span class="tab-icon-wrap">
+          <ion-icon name="chatbubble-outline"></ion-icon>
+          @if (chatsUnreadBadge() > 0) {
+            <span class="tab-count-badge">{{ chatsUnreadBadge() }}</span>
+          }
+        </span>
+        <span class="tab-label">Все чаты</span>
+      </span>
     </a>
     <a routerLink="/chat/tabs/contacts" routerLinkActive="active" class="tab-btn" aria-label="Контакты">
       <span class="tab-btn-stack">
